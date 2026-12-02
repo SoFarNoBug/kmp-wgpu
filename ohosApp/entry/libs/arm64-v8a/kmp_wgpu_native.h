@@ -94,6 +94,85 @@ uint32_t kmp_wgpu_headless_compute_readback(
     float *out_floats,
     uint32_t out_cap);
 
+/**
+ * ModelPass — mesh Present Session（与 Fullscreen Session / Headless 分表）。
+ * Create bound to CAMetalLayer (iOS) or OHNativeWindow (Ohos). Surface not retained; must outlive handle.
+ * Failures: handle 0 + kmp_wgpu_last_create_error.
+ */
+uint64_t kmp_wgpu_model_create_metal(void *metal_layer, uint32_t width, uint32_t height);
+uint64_t kmp_wgpu_model_create_ohos(void *native_window, uint32_t width, uint32_t height);
+
+void kmp_wgpu_model_destroy(uint64_t handle);
+
+void kmp_wgpu_model_resize(uint64_t handle, uint32_t width, uint32_t height);
+
+/**
+ * Upload interleaved pos3+nrm3+uv2 verts (vert_floats % 8 == 0) and uint32 indices
+ * (passed as int32_t*; cast to u32). Empty verts or indices clears mesh.
+ * @return 1 on success, 0 on failure / bad handle
+ */
+uint32_t kmp_wgpu_model_set_meshes(
+    uint64_t handle,
+    const float *verts,
+    uint32_t vert_floats,
+    const int32_t *indices,
+    uint32_t index_count);
+
+/**
+ * Per-frame uniforms: column-major mvp16, rgba color4, lit flag, light_dir xyz.
+ * Null / short pointers are no-ops (same guard style as Android JNI).
+ * Prefer set_material / set_eye / set_lights / set_base_color_rgba for ADR 0021.
+ */
+void kmp_wgpu_model_set_frame(
+    uint64_t handle,
+    const float *mvp16,
+    const float *color4,
+    uint32_t lit,
+    const float *light_dir3);
+
+/** metallic / roughness in [0,1]. */
+void kmp_wgpu_model_set_material(uint64_t handle, float metallic, float roughness);
+
+/** eye xyz for PBR view vector. */
+void kmp_wgpu_model_set_eye(uint64_t handle, const float *eye3);
+
+/**
+ * Up to 8 lights. dirs/colors are packed xyz triples; intensities length = light_count.
+ * light_count 0 = unlit.
+ */
+void kmp_wgpu_model_set_lights(
+    uint64_t handle,
+    const float *dirs,
+    const float *colors,
+    const float *intensities,
+    uint32_t light_count);
+
+/**
+ * Upload RGBA8888 baseColor; enables texturing. width/height > 0; rgba length >= w*h*4.
+ * @return 1 on success, 0 on failure
+ */
+uint32_t kmp_wgpu_model_set_base_color_rgba(
+    uint64_t handle,
+    const uint8_t *rgba,
+    uint32_t byte_len,
+    uint32_t width,
+    uint32_t height);
+
+/** Clear baseColor texture (solid color / factor path). */
+void kmp_wgpu_model_clear_base_color(uint64_t handle);
+
+void kmp_wgpu_model_set_playing(uint64_t handle, uint32_t playing);
+
+/**
+ * Advance one frame.
+ * @return 1 on success, 0 on failure / invalid handle
+ */
+uint32_t kmp_wgpu_model_tick(uint64_t handle, float dt_secs);
+
+uint32_t kmp_wgpu_model_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
+uint32_t kmp_wgpu_model_last_error_code(uint64_t handle, char *out_buf, uint32_t out_len);
+uint32_t kmp_wgpu_model_last_error_message(uint64_t handle, char *out_buf, uint32_t out_len);
+
 #ifdef __cplusplus
 }
 #endif

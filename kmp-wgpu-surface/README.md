@@ -4,11 +4,11 @@
 
 | 端 | 入口 |
 |---|---|
-| Android | `AndroidSurfaces.create` / `createFullscreenPass` |
-| iOS | `IosSurfaces.create` |
-| 鸿蒙 | `OhosSurfaces.create` |
-| H5 | `JsSurfaces.create`（异步） |
+| Android | `AndroidSurfaces.create` / `createFullscreenPass` / `createModelPass` |
+| iOS | `IosSurfaces.create`；`ModelPass.create(metalLayer, …)` |
+| 鸿蒙 | `OhosSurfaces.create`；`ModelPass.create(nativeWindow, …)` |
+| H5 | `JsSurfaces.create`（异步）；`ModelPass.create(canvas, …)`（仅 WebGPU） |
 
-核心类型：`GpuSurface`、`FullscreenPass`（`setFragmentShader` / `tick` / `backendId`）。
+核心类型：`GpuSurface`、`FullscreenPass`（片元）、`ModelPass`（网格 + baseColor/MR；与 Fullscreen **分表**）。
 
 依赖 [`:kmp-wgpu`](../kmp-wgpu)。接入示例见 [docs/guide.md](../docs/guide.md)。

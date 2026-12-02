@@ -5,6 +5,21 @@ package com.jlj.kmp.wgpu
 import kmp.wgpu.native.cinterop.kmp_wgpu_abi_version
 import kmp.wgpu.native.cinterop.kmp_wgpu_has_wgpu
 import kmp.wgpu.native.cinterop.kmp_wgpu_last_create_error
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_backend_id
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_create_ohos
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_destroy
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_last_error_code
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_last_error_message
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_resize
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_clear_base_color
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_base_color_rgba
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_eye
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_frame
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_lights
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_material
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_meshes
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_playing
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_tick
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_backend_id
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_create_ohos
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_destroy
@@ -18,10 +33,14 @@ import kotlin.concurrent.Volatile
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
 
 /**
  * @CreateDate: 2026/11/16
@@ -145,6 +164,194 @@ object OhosWgpuPlatform : WgpuPlatform {
         if (handle == 0L) return emptyList()
         val code = lastErrorCode(handle)
         val msg = lastErrorMessage(handle)
+        if (code.isBlank() && msg.isBlank()) return emptyList()
+        return listOf(code to msg)
+    }
+
+    // --- ModelPass ---
+
+    fun createModelFromNativeWindow(window: COpaquePointer?, width: Int, height: Int): Long {
+        if (window == null || !isLibraryLoaded()) return 0L
+        return runCatching {
+            kmp_wgpu_model_create_ohos(
+                window,
+                width.coerceAtLeast(1).toUInt(),
+                height.coerceAtLeast(1).toUInt(),
+            ).toLong()
+        }.getOrDefault(0L)
+    }
+
+    fun destroyModel(handle: Long) {
+        if (handle == 0L || !isLibraryLoaded()) return
+        runCatching { kmp_wgpu_model_destroy(handle.toULong()) }
+    }
+
+    fun resizeModel(handle: Long, width: Int, height: Int) {
+        if (handle == 0L) return
+        runCatching {
+            kmp_wgpu_model_resize(
+                handle.toULong(),
+                width.coerceAtLeast(1).toUInt(),
+                height.coerceAtLeast(1).toUInt(),
+            )
+        }
+    }
+
+    fun setMeshesModel(handle: Long, verts: FloatArray, indices: IntArray): Boolean {
+        if (handle == 0L) return false
+        return runCatching {
+            if (verts.isEmpty() || indices.isEmpty()) {
+                kmp_wgpu_model_set_meshes(handle.toULong(), null, 0u, null, 0u) == 1u
+            } else {
+                verts.usePinned { vp ->
+                    indices.usePinned { ip ->
+                        kmp_wgpu_model_set_meshes(
+                            handle.toULong(),
+                            vp.addressOf(0),
+                            verts.size.toUInt(),
+                            ip.addressOf(0),
+                            indices.size.toUInt(),
+                        ) == 1u
+                    }
+                }
+            }
+        }.getOrDefault(false)
+    }
+
+    fun setFrameModel(
+        handle: Long,
+        mvp: FloatArray,
+        color: FloatArray,
+        lit: Boolean,
+        lightDir: FloatArray,
+    ) {
+        if (handle == 0L) return
+        if (mvp.size < 16 || color.size < 4 || lightDir.size < 3) return
+        runCatching {
+            mvp.usePinned { mp ->
+                color.usePinned { cp ->
+                    lightDir.usePinned { lp ->
+                        kmp_wgpu_model_set_frame(
+                            handle.toULong(),
+                            mp.addressOf(0),
+                            cp.addressOf(0),
+                            if (lit) 1u else 0u,
+                            lp.addressOf(0),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun setModelMaterial(handle: Long, metallic: Float, roughness: Float) {
+        if (handle == 0L) return
+        runCatching {
+            kmp_wgpu_model_set_material(handle.toULong(), metallic, roughness)
+        }
+    }
+
+    fun setModelEye(handle: Long, eye: FloatArray) {
+        if (handle == 0L || eye.size < 3) return
+        runCatching {
+            eye.usePinned { ep ->
+                kmp_wgpu_model_set_eye(handle.toULong(), ep.addressOf(0))
+            }
+        }
+    }
+
+    fun setModelLights(
+        handle: Long,
+        dirs: FloatArray,
+        colors: FloatArray,
+        intensities: FloatArray,
+    ) {
+        if (handle == 0L) return
+        val n = (dirs.size / 3).coerceAtMost(colors.size / 3).coerceAtMost(intensities.size).coerceAtMost(8)
+        if (n <= 0) {
+            runCatching {
+                kmp_wgpu_model_set_lights(handle.toULong(), null, null, null, 0u)
+            }
+            return
+        }
+        runCatching {
+            dirs.usePinned { dp ->
+                colors.usePinned { cp ->
+                    intensities.usePinned { ip ->
+                        kmp_wgpu_model_set_lights(
+                            handle.toULong(),
+                            dp.addressOf(0),
+                            cp.addressOf(0),
+                            ip.addressOf(0),
+                            n.toUInt(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun setModelBaseColorRgba(handle: Long, rgba: ByteArray, width: Int, height: Int): Boolean {
+        if (handle == 0L || width <= 0 || height <= 0) return false
+        return runCatching {
+            rgba.usePinned { rp ->
+                kmp_wgpu_model_set_base_color_rgba(
+                    handle.toULong(),
+                    rp.addressOf(0).reinterpret<UByteVar>(),
+                    rgba.size.toUInt(),
+                    width.toUInt(),
+                    height.toUInt(),
+                ) == 1u
+            }
+        }.getOrDefault(false)
+    }
+
+    fun clearModelBaseColor(handle: Long) {
+        if (handle == 0L) return
+        runCatching {
+            kmp_wgpu_model_clear_base_color(handle.toULong())
+        }
+    }
+
+    fun setPlayingModel(handle: Long, playing: Boolean) {
+        if (handle == 0L || !isLibraryLoaded()) return
+        runCatching {
+            kmp_wgpu_model_set_playing(handle.toULong(), if (playing) 1u else 0u)
+        }
+    }
+
+    fun tickModel(handle: Long, dtSecs: Float): Boolean {
+        if (handle == 0L) return false
+        return runCatching {
+            kmp_wgpu_model_tick(handle.toULong(), dtSecs) == 1u
+        }.getOrDefault(false)
+    }
+
+    fun backendIdModel(handle: Long): String {
+        if (handle == 0L) return "wgpu-blocked"
+        return readCStringBuf { buf, len ->
+            kmp_wgpu_model_backend_id(handle.toULong(), buf, len)
+        }.ifBlank { "wgpu-m0" }
+    }
+
+    fun lastErrorCodeModel(handle: Long): String {
+        if (handle == 0L) return ""
+        return readCStringBuf { buf, len ->
+            kmp_wgpu_model_last_error_code(handle.toULong(), buf, len)
+        }
+    }
+
+    fun lastErrorMessageModel(handle: Long): String {
+        if (handle == 0L) return ""
+        return readCStringBuf { buf, len ->
+            kmp_wgpu_model_last_error_message(handle.toULong(), buf, len)
+        }
+    }
+
+    fun drainErrorsModel(handle: Long): List<Pair<String, String>> {
+        if (handle == 0L) return emptyList()
+        val code = lastErrorCodeModel(handle)
+        val msg = lastErrorMessageModel(handle)
         if (code.isBlank() && msg.isBlank()) return emptyList()
         return listOf(code to msg)
     }
