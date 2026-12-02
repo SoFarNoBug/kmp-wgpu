@@ -53,6 +53,70 @@ class ModelPass private constructor(
         )
     }
 
+    fun setMaterial(metallic: Float, roughness: Float) {
+        val s = _session ?: return
+        js(
+            """
+            (function(s, m, r){
+              if (s && typeof s.setMaterial === 'function') s.setMaterial(m, r);
+            })
+            """,
+        ).unsafeCast<(dynamic, Float, Float) -> Unit>()(s, metallic, roughness)
+    }
+
+    fun setEye(eye: FloatArray) {
+        val s = _session ?: return
+        js(
+            """
+            (function(s, eye){
+              if (s && typeof s.setEye === 'function') s.setEye(eye);
+            })
+            """,
+        ).unsafeCast<(dynamic, FloatArray) -> Unit>()(s, eye)
+    }
+
+    fun setLights(dirs: FloatArray, colors: FloatArray, intensities: FloatArray) {
+        val s = _session ?: return
+        js(
+            """
+            (function(s, dirs, colors, intensities){
+              if (s && typeof s.setLights === 'function') s.setLights(dirs, colors, intensities);
+            })
+            """,
+        ).unsafeCast<(dynamic, FloatArray, FloatArray, FloatArray) -> Unit>()(
+            s, dirs, colors, intensities,
+        )
+    }
+
+    fun setBaseColorRgba(rgba: ByteArray, width: Int, height: Int): Boolean {
+        val s = _session ?: return false
+        return try {
+            js(
+                """
+                (function(s, rgba, w, h){
+                  if (!s || typeof s.setBaseColorRgba !== 'function') return false;
+                  var u8 = (rgba && rgba.length != null) ? rgba : new Uint8Array(0);
+                  s.setBaseColorRgba(u8, w|0, h|0);
+                  return true;
+                })
+                """,
+            ).unsafeCast<(dynamic, ByteArray, Int, Int) -> Boolean>()(s, rgba, width, height)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun clearBaseColor() {
+        val s = _session ?: return
+        js(
+            """
+            (function(s){
+              if (s && typeof s.clearBaseColor === 'function') s.clearBaseColor();
+            })
+            """,
+        ).unsafeCast<(dynamic) -> Unit>()(s)
+    }
+
     fun setPlaying(playing: Boolean) {
         val s = _session ?: return
         js("(function(s,p){ if (s && typeof s.setPlaying === 'function') s.setPlaying(!!p); })")

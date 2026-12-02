@@ -18,12 +18,31 @@ class ModelPass private constructor(
         androidPlatform().resizeModel(_handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
     }
 
-    /** interleaved pos3+nrm3；indices 为三角索引。 */
+    /** interleaved pos3+nrm3+uv2；indices 为三角索引。 */
     fun setMeshes(verts: FloatArray, indices: IntArray): Boolean =
         androidPlatform().setMeshes(_handle, verts, indices)
 
     fun setFrame(mvp: FloatArray, color: FloatArray, lit: Boolean, lightDir: FloatArray) {
         androidPlatform().setFrame(_handle, mvp, color, lit, lightDir)
+    }
+
+    fun setMaterial(metallic: Float, roughness: Float) {
+        androidPlatform().setModelMaterial(_handle, metallic, roughness)
+    }
+
+    fun setEye(eye: FloatArray) {
+        androidPlatform().setModelEye(_handle, eye)
+    }
+
+    fun setLights(dirs: FloatArray, colors: FloatArray, intensities: FloatArray) {
+        androidPlatform().setModelLights(_handle, dirs, colors, intensities)
+    }
+
+    fun setBaseColorRgba(rgba: ByteArray, width: Int, height: Int): Boolean =
+        androidPlatform().setModelBaseColorRgba(_handle, rgba, width, height)
+
+    fun clearBaseColor() {
+        androidPlatform().clearModelBaseColor(_handle)
     }
 
     fun setPlaying(playing: Boolean) {

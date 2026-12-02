@@ -1,14 +1,19 @@
-//! ModelPass — 独立网格 Present（非 FullscreenPass）。Android 先通。
+//! ModelPass — 独立网格 Present（非 FullscreenPass）。ADR 0021：UV + baseColor 贴图 + MR。
 
 use crate::error_bridge::{install_uncaptured_handler, ErrorSink, CODE_SURFACE};
 use crate::fullscreen_pass::backend_label;
+
+const MAX_LIGHTS: usize = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ModelFrameUniforms {
     pub mvp: [[f32; 4]; 4],
     pub color: [f32; 4],
-    pub light_dir: [f32; 4], // xyz + lit in w
+    pub eye_pos: [f32; 4], // xyz + use_tex in w
+    pub mr_lit_count: [f32; 4], // metallic, roughness, lit, light_count
+    pub light_dirs: [[f32; 4]; MAX_LIGHTS],
+    pub light_cols: [[f32; 4]; MAX_LIGHTS], // rgb + intensity
 }
 
 unsafe impl bytemuck::Pod for ModelFrameUniforms {}
@@ -18,17 +23,25 @@ const MODEL_WGSL: &str = r#"
 struct Uniforms {
   mvp: mat4x4<f32>,
   color: vec4<f32>,
-  light_dir: vec4<f32>,
+  eye_pos: vec4<f32>,
+  mr_lit_count: vec4<f32>,
+  light_dirs: array<vec4<f32>, 8>,
+  light_cols: array<vec4<f32>, 8>,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
+@group(0) @binding(1) var base_tex: texture_2d<f32>;
+@group(0) @binding(2) var base_samp: sampler;
 
 struct VsIn {
   @location(0) pos: vec3<f32>,
   @location(1) nrm: vec3<f32>,
+  @location(2) uv: vec2<f32>,
 };
 struct VsOut {
   @builtin(position) clip: vec4<f32>,
   @location(0) nrm: vec3<f32>,
+  @location(1) pos: vec3<f32>,
+  @location(2) uv: vec2<f32>,
 };
 
 @vertex
@@ -36,18 +49,64 @@ fn vs_main(v: VsIn) -> VsOut {
   var o: VsOut;
   o.clip = u.mvp * vec4<f32>(v.pos, 1.0);
   o.nrm = v.nrm;
+  o.pos = v.pos;
+  o.uv = v.uv;
   return o;
+}
+
+fn fresnel_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
+  return f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - cos_theta, 5.0);
+}
+fn distribution_ggx(n: vec3<f32>, h: vec3<f32>, roughness: f32) -> f32 {
+  let a = roughness * roughness;
+  let a2 = a * a;
+  let nh = max(dot(n, h), 0.0);
+  let nh2 = nh * nh;
+  let denom = (nh2 * (a2 - 1.0) + 1.0);
+  return a2 / (3.14159265 * denom * denom);
+}
+fn geometry_schlick_ggx(nv: f32, roughness: f32) -> f32 {
+  let r = roughness + 1.0;
+  let k = (r * r) / 8.0;
+  return nv / (nv * (1.0 - k) + k);
+}
+fn geometry_smith(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, roughness: f32) -> f32 {
+  let ndotv = max(dot(n, v), 0.0);
+  let ndotl = max(dot(n, l), 0.0);
+  return geometry_schlick_ggx(ndotv, roughness) * geometry_schlick_ggx(ndotl, roughness);
 }
 
 @fragment
 fn fs_main(i: VsOut) -> @location(0) vec4<f32> {
-  if (u.light_dir.w < 0.5) {
-    return u.color;
+  var base = u.color;
+  if (u.eye_pos.w > 0.5) {
+    base = textureSample(base_tex, base_samp, i.uv) * u.color;
+  }
+  if (u.mr_lit_count.z < 0.5) {
+    return base;
   }
   let n = normalize(i.nrm);
-  let l = normalize(u.light_dir.xyz);
-  let ndl = max(dot(n, l), 0.15);
-  return vec4<f32>(u.color.rgb * ndl, u.color.a);
+  let v = normalize(u.eye_pos.xyz - i.pos);
+  let metallic = clamp(u.mr_lit_count.x, 0.0, 1.0);
+  let roughness = clamp(u.mr_lit_count.y, 0.04, 1.0);
+  let f0 = mix(vec3<f32>(0.04), base.rgb, metallic);
+  var accum = vec3<f32>(0.0);
+  let count = i32(u.mr_lit_count.w);
+  for (var idx = 0; idx < 8; idx++) {
+    if (idx >= count) { break; }
+    let l = normalize(-u.light_dirs[idx].xyz);
+    let h = normalize(v + l);
+    let ndotl = max(dot(n, l), 0.0);
+    let radiance = u.light_cols[idx].xyz * u.light_cols[idx].w;
+    let ndf = distribution_ggx(n, h, roughness);
+    let g = geometry_smith(n, v, l, roughness);
+    let f = fresnel_schlick(max(dot(h, v), 0.0), f0);
+    let specular = (ndf * g * f) / max(4.0 * max(dot(n, v), 0.0) * ndotl, 0.001);
+    let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
+    accum += (kd * base.rgb / 3.14159265 + specular) * radiance * ndotl;
+  }
+  accum += base.rgb * 0.03;
+  return vec4<f32>(accum, base.a);
 }
 "#;
 
@@ -59,8 +118,12 @@ pub struct ModelSessionCore {
     pub depth_tex: wgpu::Texture,
     pub depth_view: wgpu::TextureView,
     pub uniform_buf: wgpu::Buffer,
+    pub bind_group_layout: wgpu::BindGroupLayout,
     pub bind_group: wgpu::BindGroup,
     pub pipeline: wgpu::RenderPipeline,
+    pub sampler: wgpu::Sampler,
+    pub base_tex: wgpu::Texture,
+    pub base_view: wgpu::TextureView,
     pub vertex_buf: Option<wgpu::Buffer>,
     pub index_buf: Option<wgpu::Buffer>,
     pub index_count: u32,
@@ -68,6 +131,26 @@ pub struct ModelSessionCore {
     pub playing: bool,
     pub backend_id: &'static str,
     pub error_sink: ErrorSink,
+}
+
+fn identity_mvp() -> [[f32; 4]; 4] {
+    let mut m = [[0.0f32; 4]; 4];
+    m[0][0] = 1.0;
+    m[1][1] = 1.0;
+    m[2][2] = 1.0;
+    m[3][3] = 1.0;
+    m
+}
+
+fn default_frame() -> ModelFrameUniforms {
+    ModelFrameUniforms {
+        mvp: identity_mvp(),
+        color: [0.85, 0.55, 0.25, 1.0],
+        eye_pos: [0.0, 0.0, 3.0, 0.0],
+        mr_lit_count: [0.0, 1.0, 0.0, 0.0],
+        light_dirs: [[0.0; 4]; MAX_LIGHTS],
+        light_cols: [[1.0, 1.0, 1.0, 1.0]; MAX_LIGHTS],
+    }
 }
 
 impl ModelSessionCore {
@@ -120,83 +203,78 @@ impl ModelSessionCore {
             .formats
             .iter()
             .copied()
-            .find(|f| !f.is_srgb())
-            .or_else(|| caps.formats.iter().copied().find(|f| f.is_srgb()))
-            .or_else(|| caps.formats.first().copied())
-            .ok_or_else(|| "no surface formats".to_string())?;
-
-        let present_mode = if caps
-            .present_modes
-            .iter()
-            .any(|m| *m == wgpu::PresentMode::AutoNoVsync)
-        {
-            wgpu::PresentMode::AutoNoVsync
-        } else {
-            caps.present_modes
-                .iter()
-                .copied()
-                .find(|m| {
-                    matches!(
-                        *m,
-                        wgpu::PresentMode::Immediate
-                            | wgpu::PresentMode::Mailbox
-                            | wgpu::PresentMode::FifoRelaxed
-                    )
-                })
-                .or_else(|| caps.present_modes.first().copied())
-                .unwrap_or(wgpu::PresentMode::Fifo)
-        };
-
+            .find(|f| f.is_srgb())
+            .unwrap_or(caps.formats[0]);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             color_space: wgpu::SurfaceColorSpace::Auto,
             width: width.max(1),
             height: height.max(1),
-            present_mode,
-            alpha_mode: caps
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            present_mode: wgpu::PresentMode::Fifo,
+            alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
-            desired_maximum_frame_latency: 1,
+            desired_maximum_frame_latency: 2,
         };
         surface.configure(&device, &config);
-
         let (depth_tex, depth_view) = Self::make_depth(&device, config.width, config.height);
 
         let uniform_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("kmp-model-uniforms"),
+            label: Some("kmp-model-ubo"),
             size: std::mem::size_of::<ModelFrameUniforms>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
 
-        let bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("kmp-model-samp"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let (base_tex, base_view) = Self::make_white_tex(&device, &queue);
+
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("kmp-model-bgl"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
         });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("kmp-model-bg"),
-            layout: &bind_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform_buf.as_entire_binding(),
-            }],
-        });
+        let bind_group = Self::make_bind_group(
+            &device,
+            &bind_group_layout,
+            &uniform_buf,
+            &base_view,
+            &sampler,
+        );
         let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("kmp-model-pipe-layout"),
-            bind_group_layouts: &[Some(&bind_layout)],
+            bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
 
@@ -213,7 +291,7 @@ impl ModelSessionCore {
                 entry_point: Some("vs_main"),
                 compilation_options: Default::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 24,
+                    array_stride: 32,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &[
                         wgpu::VertexAttribute {
@@ -225,6 +303,11 @@ impl ModelSessionCore {
                             offset: 12,
                             shader_location: 1,
                             format: wgpu::VertexFormat::Float32x3,
+                        },
+                        wgpu::VertexAttribute {
+                            offset: 24,
+                            shader_location: 2,
+                            format: wgpu::VertexFormat::Float32x2,
                         },
                     ],
                 })],
@@ -255,12 +338,6 @@ impl ModelSessionCore {
             cache: None,
         });
 
-        let mut identity = [[0.0f32; 4]; 4];
-        identity[0][0] = 1.0;
-        identity[1][1] = 1.0;
-        identity[2][2] = 1.0;
-        identity[3][3] = 1.0;
-
         Ok(Self {
             device,
             queue,
@@ -269,20 +346,89 @@ impl ModelSessionCore {
             depth_tex,
             depth_view,
             uniform_buf,
+            bind_group_layout,
             bind_group,
             pipeline,
+            sampler,
+            base_tex,
+            base_view,
             vertex_buf: None,
             index_buf: None,
             index_count: 0,
-            frame: ModelFrameUniforms {
-                mvp: identity,
-                color: [0.85, 0.55, 0.25, 1.0],
-                light_dir: [0.3, 0.8, 0.4, 0.0],
-            },
+            frame: default_frame(),
             playing: true,
             backend_id,
             error_sink,
         })
+    }
+
+    fn make_bind_group(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        uniform_buf: &wgpu::Buffer,
+        view: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("kmp-model-bg"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+            ],
+        })
+    }
+
+    fn make_white_tex(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> (wgpu::Texture, wgpu::TextureView) {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("kmp-model-white"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            // 与 baseColor 同 sRGB：采样解到线性；surface 亦 sRGB（对齐 glTF / GLES 观感）
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &[255u8, 255, 255, 255],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+        (tex, view)
     }
 
     fn make_depth(
@@ -329,8 +475,8 @@ impl ModelSessionCore {
             self.index_count = 0;
             return Ok(());
         }
-        if verts.len() % 6 != 0 {
-            return Err("verts must be interleaved pos3+nrm3".into());
+        if verts.len() % 8 != 0 {
+            return Err("verts must be interleaved pos3+nrm3+uv2".into());
         }
         let vbuf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("kmp-model-vbo"),
@@ -354,6 +500,7 @@ impl ModelSessionCore {
         Ok(())
     }
 
+    /// 兼容旧 JNI：单灯 + 无贴图/MR 默认。
     pub fn set_frame(
         &mut self,
         mvp: &[f32; 16],
@@ -361,19 +508,130 @@ impl ModelSessionCore {
         lit: bool,
         light_dir: &[f32; 3],
     ) {
-        // column-major mat4
         for c in 0..4 {
             for r in 0..4 {
                 self.frame.mvp[c][r] = mvp[c * 4 + r];
             }
         }
         self.frame.color = *color;
-        self.frame.light_dir = [
-            light_dir[0],
-            light_dir[1],
-            light_dir[2],
-            if lit { 1.0 } else { 0.0 },
-        ];
+        self.frame.mr_lit_count[2] = if lit { 1.0 } else { 0.0 };
+        self.frame.mr_lit_count[3] = if lit { 1.0 } else { 0.0 };
+        self.frame.light_dirs[0] = [light_dir[0], light_dir[1], light_dir[2], 0.0];
+        self.frame.light_cols[0] = [1.0, 1.0, 1.0, 1.0];
+    }
+
+    pub fn set_material(&mut self, metallic: f32, roughness: f32) {
+        self.frame.mr_lit_count[0] = metallic.clamp(0.0, 1.0);
+        self.frame.mr_lit_count[1] = roughness.clamp(0.0, 1.0);
+    }
+
+    pub fn set_eye(&mut self, eye: &[f32; 3]) {
+        self.frame.eye_pos[0] = eye[0];
+        self.frame.eye_pos[1] = eye[1];
+        self.frame.eye_pos[2] = eye[2];
+    }
+
+    pub fn set_use_texture(&mut self, use_tex: bool) {
+        self.frame.eye_pos[3] = if use_tex { 1.0 } else { 0.0 };
+    }
+
+    pub fn set_lights(
+        &mut self,
+        dirs: &[[f32; 3]],
+        colors: &[[f32; 3]],
+        intensities: &[f32],
+    ) {
+        let n = dirs
+            .len()
+            .min(colors.len())
+            .min(intensities.len())
+            .min(MAX_LIGHTS);
+        self.frame.mr_lit_count[2] = if n > 0 { 1.0 } else { 0.0 };
+        self.frame.mr_lit_count[3] = n as f32;
+        for i in 0..MAX_LIGHTS {
+            if i < n {
+                self.frame.light_dirs[i] = [dirs[i][0], dirs[i][1], dirs[i][2], 0.0];
+                self.frame.light_cols[i] = [
+                    colors[i][0],
+                    colors[i][1],
+                    colors[i][2],
+                    intensities[i].max(0.0),
+                ];
+            } else {
+                self.frame.light_dirs[i] = [0.0; 4];
+                self.frame.light_cols[i] = [1.0, 1.0, 1.0, 0.0];
+            }
+        }
+    }
+
+    pub fn set_base_color_rgba(&mut self, rgba: &[u8], width: u32, height: u32) -> Result<(), String> {
+        if width == 0 || height == 0 {
+            return Err("texture size 0".into());
+        }
+        let expected = (width as usize) * (height as usize) * 4;
+        if rgba.len() < expected {
+            return Err("rgba short".into());
+        }
+        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("kmp-model-base"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            // glTF baseColor 为 sRGB；surface 选 sRGB 时须 UnormSrgb，否则与 GLES 双轨偏色
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &rgba[..expected],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+        self.base_tex = tex;
+        self.base_view = view;
+        self.bind_group = Self::make_bind_group(
+            &self.device,
+            &self.bind_group_layout,
+            &self.uniform_buf,
+            &self.base_view,
+            &self.sampler,
+        );
+        self.set_use_texture(true);
+        Ok(())
+    }
+
+    pub fn clear_base_color_texture(&mut self) {
+        let (tex, view) = Self::make_white_tex(&self.device, &self.queue);
+        self.base_tex = tex;
+        self.base_view = view;
+        self.bind_group = Self::make_bind_group(
+            &self.device,
+            &self.bind_group_layout,
+            &self.uniform_buf,
+            &self.base_view,
+            &self.sampler,
+        );
+        self.set_use_texture(false);
     }
 
     pub fn set_playing(&mut self, playing: bool) {

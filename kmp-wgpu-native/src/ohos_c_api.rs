@@ -457,6 +457,101 @@ pub extern "C" fn kmp_wgpu_model_set_frame(
 }
 
 #[no_mangle]
+pub extern "C" fn kmp_wgpu_model_set_material(handle: u64, metallic: f32, roughness: f32) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(s) = unsafe { from_model(handle) } {
+            s.core.set_material(metallic, roughness);
+        }
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_model_set_eye(handle: u64, eye3: *const f32) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_model(handle) }) else {
+            return;
+        };
+        if eye3.is_null() {
+            return;
+        }
+        let eye = unsafe { std::slice::from_raw_parts(eye3, 3) };
+        s.core.set_eye(&[eye[0], eye[1], eye[2]]);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_model_set_lights(
+    handle: u64,
+    dirs: *const f32,
+    colors: *const f32,
+    intensities: *const f32,
+    light_count: u32,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_model(handle) }) else {
+            return;
+        };
+        let n = light_count.min(8) as usize;
+        if n == 0 || dirs.is_null() || colors.is_null() || intensities.is_null() {
+            s.core.set_lights(&[], &[], &[]);
+            return;
+        }
+        let d = unsafe { std::slice::from_raw_parts(dirs, n * 3) };
+        let c = unsafe { std::slice::from_raw_parts(colors, n * 3) };
+        let ints = unsafe { std::slice::from_raw_parts(intensities, n) };
+        let mut ds = Vec::with_capacity(n);
+        let mut cs = Vec::with_capacity(n);
+        for i in 0..n {
+            ds.push([d[i * 3], d[i * 3 + 1], d[i * 3 + 2]]);
+            cs.push([c[i * 3], c[i * 3 + 1], c[i * 3 + 2]]);
+        }
+        s.core.set_lights(&ds, &cs, ints);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_model_set_base_color_rgba(
+    handle: u64,
+    rgba: *const u8,
+    byte_len: u32,
+    width: u32,
+    height: u32,
+) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_model(handle) }) else {
+            return 0u32;
+        };
+        if rgba.is_null() || width == 0 || height == 0 {
+            return 0u32;
+        }
+        let expected = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(4);
+        if (byte_len as usize) < expected {
+            return 0u32;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(rgba, expected) };
+        match s.core.set_base_color_rgba(bytes, width, height) {
+            Ok(()) => 1u32,
+            Err(_) => 0u32,
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_model_clear_base_color(handle: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(s) = unsafe { from_model(handle) } {
+            s.core.clear_base_color_texture();
+        }
+    }));
+}
+
+#[no_mangle]
 pub extern "C" fn kmp_wgpu_model_set_playing(handle: u64, playing: u32) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if let Some(s) = unsafe { from_model(handle) } {

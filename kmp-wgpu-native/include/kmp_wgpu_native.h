@@ -107,7 +107,7 @@ void kmp_wgpu_model_destroy(uint64_t handle);
 void kmp_wgpu_model_resize(uint64_t handle, uint32_t width, uint32_t height);
 
 /**
- * Upload interleaved pos3+nrm3 verts (vert_floats % 6 == 0) and uint32 indices
+ * Upload interleaved pos3+nrm3+uv2 verts (vert_floats % 8 == 0) and uint32 indices
  * (passed as int32_t*; cast to u32). Empty verts or indices clears mesh.
  * @return 1 on success, 0 on failure / bad handle
  */
@@ -121,6 +121,7 @@ uint32_t kmp_wgpu_model_set_meshes(
 /**
  * Per-frame uniforms: column-major mvp16, rgba color4, lit flag, light_dir xyz.
  * Null / short pointers are no-ops (same guard style as Android JNI).
+ * Prefer set_material / set_eye / set_lights / set_base_color_rgba for ADR 0021.
  */
 void kmp_wgpu_model_set_frame(
     uint64_t handle,
@@ -128,6 +129,37 @@ void kmp_wgpu_model_set_frame(
     const float *color4,
     uint32_t lit,
     const float *light_dir3);
+
+/** metallic / roughness in [0,1]. */
+void kmp_wgpu_model_set_material(uint64_t handle, float metallic, float roughness);
+
+/** eye xyz for PBR view vector. */
+void kmp_wgpu_model_set_eye(uint64_t handle, const float *eye3);
+
+/**
+ * Up to 8 lights. dirs/colors are packed xyz triples; intensities length = light_count.
+ * light_count 0 = unlit.
+ */
+void kmp_wgpu_model_set_lights(
+    uint64_t handle,
+    const float *dirs,
+    const float *colors,
+    const float *intensities,
+    uint32_t light_count);
+
+/**
+ * Upload RGBA8888 baseColor; enables texturing. width/height > 0; rgba length >= w*h*4.
+ * @return 1 on success, 0 on failure
+ */
+uint32_t kmp_wgpu_model_set_base_color_rgba(
+    uint64_t handle,
+    const uint8_t *rgba,
+    uint32_t byte_len,
+    uint32_t width,
+    uint32_t height);
+
+/** Clear baseColor texture (solid color / factor path). */
+void kmp_wgpu_model_clear_base_color(uint64_t handle);
 
 void kmp_wgpu_model_set_playing(uint64_t handle, uint32_t playing);
 

@@ -4,7 +4,9 @@
 use crate::compute_readback::HeadlessCompute;
 use crate::fullscreen_pass::FullscreenSessionCore;
 use crate::model_pass::ModelSessionCore;
-use jni::objects::{JClass, JFloatArray, JIntArray, JObject, JString, JValue, ReleaseMode};
+use jni::objects::{
+    JByteArray, JClass, JFloatArray, JIntArray, JObject, JString, JValue, ReleaseMode,
+};
 use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use raw_window_handle::{
@@ -670,6 +672,114 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetFrame(
     drop(l_a);
     s.core
         .set_frame(&mvp16, &color4, lit != JNI_FALSE, &ld);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelMaterial(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    metallic: jfloat,
+    roughness: jfloat,
+) {
+    if let Some(s) = unsafe { from_model(handle) } {
+        s.core.set_material(metallic, roughness);
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelEye(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    eye: JFloatArray,
+) {
+    let Some(s) = (unsafe { from_model(handle) }) else {
+        return;
+    };
+    let Ok(a) = (unsafe { env.get_array_elements(&eye, ReleaseMode::NoCopyBack) }) else {
+        return;
+    };
+    if a.len() < 3 {
+        return;
+    }
+    let e = [a[0], a[1], a[2]];
+    drop(a);
+    s.core.set_eye(&e);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelLights(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    dirs: JFloatArray,
+    colors: JFloatArray,
+    intensities: JFloatArray,
+) {
+    let Some(s) = (unsafe { from_model(handle) }) else {
+        return;
+    };
+    let Ok(d_a) = (unsafe { env.get_array_elements(&dirs, ReleaseMode::NoCopyBack) }) else {
+        return;
+    };
+    let Ok(c_a) = (unsafe { env.get_array_elements(&colors, ReleaseMode::NoCopyBack) }) else {
+        return;
+    };
+    let Ok(i_a) = (unsafe { env.get_array_elements(&intensities, ReleaseMode::NoCopyBack) }) else {
+        return;
+    };
+    let n = (d_a.len() / 3).min(c_a.len() / 3).min(i_a.len()).min(8);
+    let mut ds = Vec::with_capacity(n);
+    let mut cs = Vec::with_capacity(n);
+    let mut is = Vec::with_capacity(n);
+    for i in 0..n {
+        ds.push([d_a[i * 3], d_a[i * 3 + 1], d_a[i * 3 + 2]]);
+        cs.push([c_a[i * 3], c_a[i * 3 + 1], c_a[i * 3 + 2]]);
+        is.push(i_a[i]);
+    }
+    drop(d_a);
+    drop(c_a);
+    drop(i_a);
+    s.core.set_lights(&ds, &cs, &is);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelBaseColorRgba(
+    mut env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    rgba: JByteArray,
+    width: jint,
+    height: jint,
+) -> jboolean {
+    let Some(s) = (unsafe { from_model(handle) }) else {
+        return JNI_FALSE;
+    };
+    let Ok(bytes) = env.convert_byte_array(&rgba) else {
+        return JNI_FALSE;
+    };
+    match s
+        .core
+        .set_base_color_rgba(&bytes, width.max(1) as u32, height.max(1) as u32)
+    {
+        Ok(()) => JNI_TRUE,
+        Err(e) => {
+            log_e(&mut env, &format!("nativeSetModelBaseColorRgba: {e}"));
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeClearModelBaseColor(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if let Some(s) = unsafe { from_model(handle) } {
+        s.core.clear_base_color_texture();
+    }
 }
 
 #[no_mangle]

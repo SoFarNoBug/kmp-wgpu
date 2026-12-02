@@ -241,7 +241,7 @@ impl KmpWgpuModelSession {
         self.inner.resize(width, height);
     }
 
-    /// interleaved pos3+nrm3；indices 为三角索引（u32）。
+    /// interleaved pos3+nrm3+uv2；indices 为三角索引（u32）。
     #[wasm_bindgen(js_name = setMeshes)]
     pub fn set_meshes(
         &mut self,
@@ -285,6 +285,71 @@ impl KmpWgpuModelSession {
         ];
         self.inner.set_frame(&mvp_arr, &color_arr, lit, &ld);
         Ok(())
+    }
+
+    #[wasm_bindgen(js_name = setMaterial)]
+    pub fn set_material(&mut self, metallic: f32, roughness: f32) {
+        self.inner.set_material(metallic, roughness);
+    }
+
+    #[wasm_bindgen(js_name = setEye)]
+    pub fn set_eye(&mut self, eye: js_sys::Float32Array) -> Result<(), JsValue> {
+        if eye.length() < 3 {
+            return Err(JsValue::from_str("setEye: need xyz[3]"));
+        }
+        self.inner
+            .set_eye(&[eye.get_index(0), eye.get_index(1), eye.get_index(2)]);
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = setLights)]
+    pub fn set_lights(
+        &mut self,
+        dirs: js_sys::Float32Array,
+        colors: js_sys::Float32Array,
+        intensities: js_sys::Float32Array,
+    ) {
+        let n = (dirs.length() as usize / 3)
+            .min(colors.length() as usize / 3)
+            .min(intensities.length() as usize)
+            .min(8);
+        let mut ds = Vec::with_capacity(n);
+        let mut cs = Vec::with_capacity(n);
+        let mut is = Vec::with_capacity(n);
+        for i in 0..n {
+            let di = (i * 3) as u32;
+            ds.push([
+                dirs.get_index(di),
+                dirs.get_index(di + 1),
+                dirs.get_index(di + 2),
+            ]);
+            cs.push([
+                colors.get_index(di),
+                colors.get_index(di + 1),
+                colors.get_index(di + 2),
+            ]);
+            is.push(intensities.get_index(i as u32));
+        }
+        self.inner.set_lights(&ds, &cs, &is);
+    }
+
+    #[wasm_bindgen(js_name = setBaseColorRgba)]
+    pub fn set_base_color_rgba(
+        &mut self,
+        rgba: js_sys::Uint8Array,
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
+        let mut bytes = vec![0u8; rgba.length() as usize];
+        rgba.copy_to(&mut bytes);
+        self.inner
+            .set_base_color_rgba(&bytes, width, height)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = clearBaseColor)]
+    pub fn clear_base_color(&mut self) {
+        self.inner.clear_base_color_texture();
     }
 
     #[wasm_bindgen(js_name = setPlaying)]

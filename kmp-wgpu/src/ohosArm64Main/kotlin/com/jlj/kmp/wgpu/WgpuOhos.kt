@@ -11,7 +11,12 @@ import kmp.wgpu.native.cinterop.kmp_wgpu_model_destroy
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_last_error_code
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_last_error_message
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_resize
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_clear_base_color
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_base_color_rgba
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_eye
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_frame
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_lights
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_material
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_meshes
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_playing
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_tick
@@ -30,8 +35,10 @@ import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 
@@ -234,6 +241,75 @@ object OhosWgpuPlatform : WgpuPlatform {
                     }
                 }
             }
+        }
+    }
+
+    fun setModelMaterial(handle: Long, metallic: Float, roughness: Float) {
+        if (handle == 0L) return
+        runCatching {
+            kmp_wgpu_model_set_material(handle.toULong(), metallic, roughness)
+        }
+    }
+
+    fun setModelEye(handle: Long, eye: FloatArray) {
+        if (handle == 0L || eye.size < 3) return
+        runCatching {
+            eye.usePinned { ep ->
+                kmp_wgpu_model_set_eye(handle.toULong(), ep.addressOf(0))
+            }
+        }
+    }
+
+    fun setModelLights(
+        handle: Long,
+        dirs: FloatArray,
+        colors: FloatArray,
+        intensities: FloatArray,
+    ) {
+        if (handle == 0L) return
+        val n = (dirs.size / 3).coerceAtMost(colors.size / 3).coerceAtMost(intensities.size).coerceAtMost(8)
+        if (n <= 0) {
+            runCatching {
+                kmp_wgpu_model_set_lights(handle.toULong(), null, null, null, 0u)
+            }
+            return
+        }
+        runCatching {
+            dirs.usePinned { dp ->
+                colors.usePinned { cp ->
+                    intensities.usePinned { ip ->
+                        kmp_wgpu_model_set_lights(
+                            handle.toULong(),
+                            dp.addressOf(0),
+                            cp.addressOf(0),
+                            ip.addressOf(0),
+                            n.toUInt(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun setModelBaseColorRgba(handle: Long, rgba: ByteArray, width: Int, height: Int): Boolean {
+        if (handle == 0L || width <= 0 || height <= 0) return false
+        return runCatching {
+            rgba.usePinned { rp ->
+                kmp_wgpu_model_set_base_color_rgba(
+                    handle.toULong(),
+                    rp.addressOf(0).reinterpret<UByteVar>(),
+                    rgba.size.toUInt(),
+                    width.toUInt(),
+                    height.toUInt(),
+                ) == 1u
+            }
+        }.getOrDefault(false)
+    }
+
+    fun clearModelBaseColor(handle: Long) {
+        if (handle == 0L) return
+        runCatching {
+            kmp_wgpu_model_clear_base_color(handle.toULong())
         }
     }
 

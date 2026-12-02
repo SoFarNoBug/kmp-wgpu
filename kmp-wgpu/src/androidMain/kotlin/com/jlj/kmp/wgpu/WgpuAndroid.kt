@@ -169,6 +169,38 @@ object AndroidWgpuPlatform : WgpuPlatform {
         runCatching { nativeSetFrame(handle, mvp, color, lit, lightDir) }
     }
 
+    fun setModelMaterial(handle: Long, metallic: Float, roughness: Float) {
+        if (handle == 0L) return
+        runCatching { nativeSetModelMaterial(handle, metallic, roughness) }
+    }
+
+    fun setModelEye(handle: Long, eye: FloatArray) {
+        if (handle == 0L) return
+        runCatching { nativeSetModelEye(handle, eye) }
+    }
+
+    fun setModelLights(
+        handle: Long,
+        dirs: FloatArray,
+        colors: FloatArray,
+        intensities: FloatArray,
+    ) {
+        if (handle == 0L) return
+        runCatching { nativeSetModelLights(handle, dirs, colors, intensities) }
+    }
+
+    fun setModelBaseColorRgba(handle: Long, rgba: ByteArray, width: Int, height: Int): Boolean {
+        if (handle == 0L) return false
+        return runCatching {
+            nativeSetModelBaseColorRgba(handle, rgba, width, height)
+        }.getOrDefault(false)
+    }
+
+    fun clearModelBaseColor(handle: Long) {
+        if (handle == 0L) return
+        runCatching { nativeClearModelBaseColor(handle) }
+    }
+
     fun setPlayingModel(handle: Long, playing: Boolean) {
         if (handle == 0L) return
         runCatching { nativeSetPlayingModel(handle, playing) }
@@ -239,6 +271,21 @@ object AndroidWgpuPlatform : WgpuPlatform {
         lit: Boolean,
         lightDir: FloatArray,
     )
+    private external fun nativeSetModelMaterial(handle: Long, metallic: Float, roughness: Float)
+    private external fun nativeSetModelEye(handle: Long, eye: FloatArray)
+    private external fun nativeSetModelLights(
+        handle: Long,
+        dirs: FloatArray,
+        colors: FloatArray,
+        intensities: FloatArray,
+    )
+    private external fun nativeSetModelBaseColorRgba(
+        handle: Long,
+        rgba: ByteArray,
+        width: Int,
+        height: Int,
+    ): Boolean
+    private external fun nativeClearModelBaseColor(handle: Long)
     private external fun nativeSetPlayingModel(handle: Long, playing: Boolean)
     private external fun nativeTickModel(handle: Long, dtSecs: Float): Boolean
     private external fun nativeBackendIdModel(handle: Long): String

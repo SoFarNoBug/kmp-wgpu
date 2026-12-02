@@ -27,6 +27,25 @@ class ModelPass private constructor(
         iosPlatform().setFrameModel(_handle, mvp, color, lit, lightDir)
     }
 
+    fun setMaterial(metallic: Float, roughness: Float) {
+        iosPlatform().setModelMaterial(_handle, metallic, roughness)
+    }
+
+    fun setEye(eye: FloatArray) {
+        iosPlatform().setModelEye(_handle, eye)
+    }
+
+    fun setLights(dirs: FloatArray, colors: FloatArray, intensities: FloatArray) {
+        iosPlatform().setModelLights(_handle, dirs, colors, intensities)
+    }
+
+    fun setBaseColorRgba(rgba: ByteArray, width: Int, height: Int): Boolean =
+        iosPlatform().setModelBaseColorRgba(_handle, rgba, width, height)
+
+    fun clearBaseColor() {
+        iosPlatform().clearModelBaseColor(_handle)
+    }
+
     fun setPlaying(playing: Boolean) {
         iosPlatform().setPlayingModel(_handle, playing)
     }
