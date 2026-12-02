@@ -199,11 +199,13 @@ impl ModelSessionCore {
         install_uncaptured_handler(&device, error_sink.clone());
 
         let caps = surface.get_capabilities(&adapter);
+        // 对齐 FullscreenPass / GLES：优先非 sRGB，避免与 WebGL/GL_RGBA 双轨偏暗偏色
         let format = caps
             .formats
             .iter()
             .copied()
-            .find(|f| f.is_srgb())
+            .find(|f| !f.is_srgb())
+            .or_else(|| caps.formats.iter().copied().find(|f| f.is_srgb()))
             .unwrap_or(caps.formats[0]);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -403,8 +405,8 @@ impl ModelSessionCore {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            // 与 baseColor 同 sRGB：采样解到线性；surface 亦 sRGB（对齐 glTF / GLES 观感）
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            // 与 baseColor 同 Unorm：对齐 GLES GL_RGBA（勿 UnormSrgb + 非 sRGB surface 再偏一档）
+            format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -582,8 +584,8 @@ impl ModelSessionCore {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            // glTF baseColor 为 sRGB；surface 选 sRGB 时须 UnormSrgb，否则与 GLES 双轨偏色
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            // 对齐 GLES GL_RGBA：按字节直采（与双轨 Present 观感一致；真线性 glTF 另单）
+            format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
