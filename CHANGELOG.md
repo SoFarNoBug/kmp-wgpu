@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [MODIFY] README / CONTRIBUTING / `docs/guide.md`：补 ModelPass 第三条 Present、色域约定、避坑与工厂表
+- [FIX] ModelPass 色域对齐 GLES 双轨：surface **优先非 sRGB**；baseColor/白贴图 `Rgba8Unorm`（勿再优先 sRGB + `UnormSrgb`）；wasm / iOS xcframework 已重编（Holm ADR 0021 四端验收）。
+- [ADD] ModelPass UV + baseColor RGBA + metallic/roughness + 多灯（供 Holm ADR 0021）。
 - [ADD] Ohos `ModelPass`：`kmp_wgpu_model_create_ohos` + 共用 `kmp_wgpu_model_*`；`ModelPass` / `WgpuOhos` ohosArm64（ADR 0019）。
 - [ADD] iOS `ModelPass`：`kmp_wgpu_model_*` Metal C ABI + `ModelPass` iosMain；重建 `KmpWgpuNative.xcframework`（与 Fullscreen 分表）。
 - [ADD] Android `ModelPass`：独立网格 Present（`model_pass.rs` + JNI `nativeCreateModel` / `setMeshes` / `setFrame` / `tickModel`）；Kotlin `com.jlj.kmp.wgpu.surface.ModelPass`；与 FullscreenPass 分表。

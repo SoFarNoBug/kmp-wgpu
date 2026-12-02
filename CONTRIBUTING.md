@@ -8,13 +8,13 @@
 | 路径 | 职责 |
 |---|---|
 | `kmp-wgpu/` | KMP 原语（Headless Compute、Runtime / Device 壳） |
-| `kmp-wgpu-surface/` | 可选 Present · `FullscreenPass` · `*Surfaces` |
-| `kmp-wgpu-native/` | Rust + wgpu 30 · 各端 `.so` / xcframework / wasm |
+| `kmp-wgpu-surface/` | 可选 Present · `FullscreenPass` · `ModelPass` · `*Surfaces` |
+| `kmp-wgpu-native/` | Rust + wgpu 30 · 各端 `.so` / xcframework / wasm（Fullscreen + Model **分表**） |
 | `ohosInclude/` | 下游 Ohos `includeBuild` 用的 KBA composite（主 settings 无 `ohosArm64`） |
 | `sample/` | 独立冒烟说明 |
 | `docs/guide.md` | 接入手册 |
 
-本仓是跨端 **wgpu 原语层**：通用算力与 Present 粗块。不要把上层业务 Session / 特效目录塞回本仓。
+本仓是跨端 **wgpu 原语层**：通用算力与 Present 粗块（Fullscreen / Model）。不要把上层业务 Session / glTF 解析 / 特效目录塞回本仓。
 
 ## 本地构建 Native
 
@@ -25,9 +25,12 @@ cd kmp-wgpu-native
 ./build-android.sh    # → jniLibs / 下游拷贝路径见脚本
 ./build-ios.sh        # → dist/ios/KmpWgpuNative.xcframework（headers 与 .a 分目录，避免体积翻倍）
 ./build-ohos.sh       # → ohpm/src/main + ohosApp libs
-# H5（Windows 示例）
+./build-wasm.sh       # → npm/ + 可选 HOLM_H5_RES=…/h5App/.../kmp-wgpu-native
+# H5（Windows）
 .\build-wasm.ps1
 ```
+
+改 **`model_pass.rs`（色域 / UV / 贴图）** 后四端脚本都要重跑，并同步下游（如 Holm `androidApp` jniLibs、`iosApp` Pod、`ohosApp` libs、`h5App` resources）。ModelPass：**surface 优先非 sRGB**；baseColor **`Rgba8Unorm`**（对齐 GLES；见 CHANGELOG Unreleased）。
 
 工具链要点：
 
@@ -116,5 +119,6 @@ kmp.wgpu.local=true
 
 1. 改 native ABI / 符号 → 同步头文件、Kotlin 绑定、各端产物与 CHANGELOG。
 2. 改示例 WGSL → 同步 Kotlin `COMPUTE_SAMPLE_DOUBLE_WGSL` 与 Rust `SAMPLE_DOUBLE_WGSL`。
-3. Present / create 失败时保持诚实报错，不要用别的图形栈顶替成功。
-4. 提交说明建议：`feat` / `fix` / `docs` / `refactor` / `chore` 前缀。
+3. Present / create 失败时保持诚实报错，不要用别的图形栈顶替成功（ModelPass **无** WebGL 冒充）。
+4. FullscreenPass 与 ModelPass **分表**；勿把 glTF/PNG 解码塞进 native。
+5. 提交说明建议：`feat` / `fix` / `docs` / `refactor` / `chore` 前缀。

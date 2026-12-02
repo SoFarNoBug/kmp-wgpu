@@ -6,16 +6,16 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 0.1.0 只承诺两条**粗粒度**能力块（见下）；`Buffer` / `Texture` / `Pipeline` 等类型多为壳，不要按完整 WebGPU 细 API 来用。
+3. 粗粒度能力块：Headless Compute、**FullscreenPass**、**ModelPass**（见下）；`Buffer` / `Texture` / `Pipeline` 等类型多为壳，不要按完整 WebGPU 细 API 来用。
 
 ## 各端依赖清单
 
 | 端 | Maven | Native | 接完标准 |
 |---|---|---|---|
-| **Android** | `kmp-wgpu`（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（当前臂：arm64） | Headless 可回读；或 `AndroidSurfaces.createFullscreenPass` 出画，`backendId()` 可读 |
-| **iOS** | 同上（进 KN / KMP framework） | CocoaPods `KmpWgpuNative` **0.1.0**（trunk 已收；CDN 可能滞后） | `IosSurfaces` + Metal；开 **xcworkspace** |
-| **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.1.1`（**已发**） | XComponent → `OHNativeWindow` → `OhosSurfaces`；外泵 OnFrame |
-| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.1.0`（**已发**） | `JsSurfaces.create`；Headless **仅 Async** |
+| **Android** | `kmp-wgpu`（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（当前臂：arm64） | Headless；`FullscreenPass` / `ModelPass.create`；`backendId()` 可读 |
+| **iOS** | 同上（进 KN / KMP framework） | CocoaPods `KmpWgpuNative` **0.1.0**（trunk 已收；CDN 可能滞后） | `IosSurfaces` + Metal；`ModelPass`；开 **xcworkspace** |
+| **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.1.1`（**已发**） | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass`；外泵 OnFrame |
+| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.1.0`（**已发**；Model 须较新 wasm） | `JsSurfaces` / `ModelPass.create`；Headless **仅 Async**；Model **仅 WebGPU** |
 
 ```kotlin
 repositories { mavenCentral() }
@@ -58,29 +58,35 @@ npm i @sofarnobug/kmp-wgpu-native@0.1.0
 | 端 / 产物 | 约 |
 |---|---|
 | Android / 鸿蒙 arm64 `libkmp_wgpu_native.so` | **~4.0～4.05 MB** |
-| H5 `kmp_wgpu_native_bg.wasm` | **~2.32 MB** |
+| H5 `kmp_wgpu_native_bg.wasm` | **~2.4～2.5 MB**（含 ModelPass 后略增） |
 | iOS xcframework | 以实秤为准，同属数 MB 级 |
 
 只加 Maven、不打 native → 包体几乎不增，但运行时不可用。多 ABI 近似按份数叠加。
 
-## 概念：两条路径（分表）
+## 概念：三条路径（分表）
 
 ```text
 Headless（无窗口）—— 包 kmp-wgpu
   createHeadlessDevice[Async]
-    → computeReadback[Async](WGSL, FloatArray)
-    → Result<FloatArray> → destroy()
+  → computeReadback[Async](WGSL, FloatArray)
+  → Result<FloatArray> → destroy()
 
-Present（有窗口）—— 再加 kmp-wgpu-surface
+Present · FullscreenPass —— 再加 kmp-wgpu-surface
   *Surfaces.create(...) → GpuSurface
     → FullscreenPass
     → setFragmentShader(WGSL)
+    → 每帧 tick(dt)   ← 宿主外泵
+
+Present · ModelPass —— 与 Fullscreen **分表**
+  ModelPass.create(窗口…)
+    → setMeshes(verts pos3+nrm3+uv2, indices)
+    → setBaseColorRgba / setFrame / setMaterial / setLights…
     → 每帧 tick(dt)   ← 宿主外泵
 ```
 
 **粗粒度约定：** 一次 `tick` / 一次 `computeReadback` = 一次完整 GPU 回合（encode + submit；Present 再加 present）。不要期望在 Kotlin 里拼半条 render pass。
 
-**分表：** Present Session 与 Headless Device **不是同一类句柄**。勿对 headless 调用 `tick` / `setFragmentShader` / Surface `resize`；也不要对 Present Device 走 `computeReadback*`。
+**分表：** Headless、FullscreenPass、ModelPass **三类句柄**。勿对 headless 调用 `tick` / `setFragmentShader`；勿对 Fullscreen 调 `setMeshes`；ModelPass **不**解析 glTF/PNG。
 
 包名：
 
@@ -201,10 +207,10 @@ createHeadlessDeviceAsync { created ->
 
 | 端 | 对象 | 创建 | 错误 |
 |---|---|---|---|
-| Android | `AndroidSurfaces` | `create(surface, w, h): GpuSurface?` · **`createFullscreenPass(surface, w, h): FullscreenPass?`** | `lastCreateError(): String` |
-| iOS | `IosSurfaces` | `create(metalLayer, w, h): GpuSurface?`（`COpaquePointer?` → `CAMetalLayer*`） | `lastCreateError()` |
-| 鸿蒙 | `OhosSurfaces` | `create(nativeWindow, w, h): GpuSurface?`（`OHNativeWindow*`） | `lastCreateError()` |
-| H5 | `JsSurfaces` | **`create(canvas, w, h, onSuccess, onError)`**（异步） | 失败走 `onError(message)` |
+| Android | `AndroidSurfaces` | `create` / **`createFullscreenPass`** / **`createModelPass`**（或 `ModelPass.create`） | `lastCreateError(): String` |
+| iOS | `IosSurfaces` | `create(metalLayer, w, h)`；**`ModelPass.create(metalLayer, w, h)`** | `lastCreateError()` |
+| 鸿蒙 | `OhosSurfaces` | `create(nativeWindow, w, h)`；**`ModelPass.create(...)`** | `lastCreateError()` |
+| H5 | `JsSurfaces` | **`create(canvas, …)`**（异步）；**`ModelPass.create(canvas, …, onSuccess, onError)`**（仅 WebGPU） | 失败走 `onError(message)` |
 
 宽高内部会 `coerceAtLeast(1)`。create 返回 `null` / 走 `onError` 时先读 `lastCreateError()` 或错误回调，再查 `WgpuRuntime.blockedMessage()`。
 
@@ -302,9 +308,40 @@ fn fs_main(in: VsOut) -> @location(0) vec4f {
 
 ---
 
+## API · `ModelPass`（网格 Present）
+
+与 `FullscreenPass` **分表**的网格 Present（包 `com.jlj.kmp.wgpu.surface`）。上层（如 Holm）负责 glTF→网格/贴图像素；本 API **只吃已展开数据**。
+
+| 方法（概念） | 含义 |
+|---|---|
+| `create(...)` | 绑窗口 / canvas；H5 仅 WebGPU，否则 `onError` |
+| `setMeshes(verts, indices)` | 交错 `pos3+nrm3+uv2`（stride 8 float）+ `u32` 索引；空数组清网格 |
+| `setBaseColorRgba(rgba, w, h)` / `clearBaseColor()` | 上传 / 清除 baseColor（`Rgba8Unorm`；对齐 GLES `GL_RGBA`） |
+| `setFrame` / `setMaterial` / `setEye` / `setLights` | MVP、色、金属/粗糙、眼位、最多 8 灯 |
+| `setPlaying` / `tick` / `resize` / `backendId` / `lastError*` / `drainErrors` / `destroy` | 与 Fullscreen 同构的泵帧与错误面 |
+
+色域约定（与 Fullscreen 一致、对齐 GLES 观感）：
+
+- Surface format：**优先非 sRGB**
+- baseColor / 白占位纹理：`Rgba8Unorm`（**不要**再优先 sRGB + `UnormSrgb` 冒充对齐 GLES）
+- 真线性 glTF 色管另单
+
+```kotlin
+val pass = ModelPass.create(surface, width, height) ?: error("ModelPass create failed")
+pass.setMeshes(verts, indices)          // verts: FloatArray len % 8 == 0
+pass.setBaseColorRgba(rgba, texW, texH)
+pass.setMaterial(metallic = 0.1f, roughness = 0.6f)
+pass.setPlaying(true)
+pass.tick(dtSecs)
+```
+
+H5：无 WebGPU → create 失败（诚实 `BLOCKED` 语义由上层映射）；须使用含 Model 绑定的较新 `kmp_wgpu_native` wasm。
+
+---
+
 ## API · 类型壳（0.1.0 多数不可当细 FFI 用）
 
-包 `com.jlj.kmp.wgpu` 里还有近 wgpu 的概念壳，**热路径仍是上面两条粗块**：
+包 `com.jlj.kmp.wgpu` 里还有近 wgpu 的概念壳，**热路径仍是 Headless / FullscreenPass / ModelPass 粗块**：
 
 | 类型 | 0.1.0 状态 |
 |---|---|
@@ -340,9 +377,13 @@ WgpuRuntime.blockedMessage()
 | Android 主线程大 compute | 卡顿 / ANR 风险 | 短样本同步；大负载 Async |
 | 回调里直接改 UI | 线程错误 | `onDone` 可能不在调用线程 |
 | headless 去 `tick` | 未定义 | 分表，各用各的 API |
-| 期望细粒度 Buffer/draw FFI | 类型多为壳 | 0.1.0 只承诺粗块 |
+| Fullscreen 上调 `setMeshes` | 未定义 | ModelPass 另表创建 |
+| ModelPass 塞 glb/PNG 字节 | 无此 API | 上层解码后再 `setMeshes` / `setBaseColorRgba` |
+| Model 比 GLES 明显偏暗 | 曾优先 sRGB + `UnormSrgb` | 非 sRGB surface + `Rgba8Unorm`；重编 native |
+| H5 Model 无 WebGPU | create 失败 | 诚实失败；勿用 WebGL 冒充 |
+| 期望细粒度 Buffer/draw FFI | 类型多为壳 | 热路径只承诺粗块 |
 | iOS 开裸 `xcodeproj` | 链不上 | 开 **xcworkspace** |
-| 改了 Rust 只编 Kotlin | 旧 `.so` 行为 | 重跑 `build-*.sh` |
+| 改了 Rust 只编 Kotlin | 旧 `.so` 行为 | 重跑 `build-*.sh`（含 wasm） |
 | 鸿蒙当 Vulkan 必成 | 建 surface 失败 | 当前主路径 GLES；查 `backendId()` |
 | 只要 Kuikly 页内岛 | 接错层 | 用 [Holm](https://github.com/SoFarNoBug/KuiklyHolm)（其 wgpu 轨再依赖本库） |
 
@@ -352,7 +393,7 @@ WgpuRuntime.blockedMessage()
 |---|---|
 | [`sample/`](../sample/) | 独立冒烟说明 |
 | [`kmp-wgpu/`](../kmp-wgpu/) | Kotlin 原语（含 Headless） |
-| [`kmp-wgpu-surface/`](../kmp-wgpu-surface/) | Surface + FullscreenPass |
-| [`kmp-wgpu-native/`](../kmp-wgpu-native/) | Rust · 各端产物 |
+| [`kmp-wgpu-surface/`](../kmp-wgpu-surface/) | Surface + FullscreenPass + ModelPass |
+| [`kmp-wgpu-native/`](../kmp-wgpu-native/) | Rust · 各端产物（Fullscreen / Model 分表） |
 | 根 [README.md](../README.md) | 路人 |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 维护 / 发版 |

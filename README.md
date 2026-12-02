@@ -7,9 +7,10 @@
 你可以用它：
 
 - **算**：无窗口把大批并行计算丢给 GPU，结果再拿回 CPU（Headless Compute）
-- **画**：往 Surface / MetalLayer / XComponent / Canvas 上跑全屏片元，热换 shader（FullscreenPass）
+- **画（全屏片元）**：往 Surface / MetalLayer / XComponent / Canvas 上跑全屏片元，热换 shader（FullscreenPass）
+- **画（网格）**：独立 **ModelPass**——灌交错网格（pos+nrm+uv）+ baseColor RGBA + MR / 多灯，与 Fullscreen **分表**
 
-任意 KMP 工程或原生壳都能接；特效内容、业务算法由你自己写 WGSL，库不内置特效目录。
+任意 KMP 工程或原生壳都能接；特效内容、业务算法由你自己写（片元 WGSL 或自备网格）；库不内置特效目录。glTF / PNG 解析不在本库——ModelPass 只吃已展开的网格与像素。
 
 | | |
 |---|---|
@@ -56,19 +57,22 @@ kmp_wgpu_native（Rust + wgpu 30）
 | 场景 | 状态 | 说明 |
 |---|---|---|
 | 全屏 / 局部自定义片元特效、后处理、可视化 | **已有** | `FullscreenPass`：换 WGSL 片元 + 宿主外泵 `tick` |
+| 网格 Present（UV + baseColor + MR） | **已有** | `ModelPass`：与 Fullscreen **分表**；色域对齐 GLES（非 sRGB + `Rgba8Unorm`） |
 | 无窗口并行数值计算（结果回 CPU） | **已有** | Headless：`FloatArray` → GPU → `FloatArray` |
 | 图像 / 视频类并行处理、LUT、卷积尖刺 | **规划中** | 今日可用粗块 compute 打样；更丰富缓冲 / 纹理路径待补 |
 | 粒子 / 物理 / 流体等仿真（compute + 可选 Present） | **规划中** | 能力在 WebGPU 模型内；本库细粒度 dispatch 未齐 |
 | 端侧 ML 推理加速（GPGPU） | **规划中** | 生态常见于 WebGPU compute；本库尚未做成推理 SDK |
 | 多物体 CAD / 游戏级完整渲染引擎 | **规划中** | 类型壳已占位；逐条 draw FFI 另议 |
 | 系统级毛玻璃 / 内置业务特效目录 | **非目标** | 特效内容由业务自己写 WGSL |
+| 在本库内解析 glTF / PNG | **非目标** | ModelPass 只吃已展开的网格/像素；解析留给上层 |
 
-**0.1.0 已交付两条粗块：**
+**已交付粗块：**
 
-1. **Headless Compute 回读**——无窗口算完拿数  
-2. **FullscreenPass Present**——有窗口换片元出画  
+1. **Headless Compute 回读**——无窗口算完拿数（0.1.0）  
+2. **FullscreenPass Present**——有窗口换片元出画（0.1.0）  
+3. **ModelPass Present**——网格 + 贴图/MR（Unreleased；四端）
 
-`Buffer` / `Texture` / `Pipeline` 等类型多为壳；更细的 CommandEncoder FFI 不在本波范围。细节见模块 [kmp-wgpu/README.md](kmp-wgpu/README.md)。
+`Buffer` / `Texture` / `Pipeline` 等类型多为壳；更细的 CommandEncoder FFI 不在本波范围。细节见模块 [kmp-wgpu/README.md](kmp-wgpu/README.md) · [docs/guide.md](docs/guide.md)。
 
 ---
 
@@ -101,8 +105,8 @@ pass.backendId()
 | 模块 | Maven / 分发 | 你得到什么 |
 |---|---|---|
 | **kmp-wgpu** | `io.github.sofarnobug:kmp-wgpu:0.1.0` | Headless Device、`computeReadback*`、Runtime / Device 句柄 |
-| **kmp-wgpu-surface** | `io.github.sofarnobug:kmp-wgpu-surface:0.1.0` | `*Surfaces`、`FullscreenPass` |
-| **kmp-wgpu-native** | 按端：`.so` / Pod / ohpm / npm | Rust 运行时（`libkmp_wgpu_native`） |
+| **kmp-wgpu-surface** | `io.github.sofarnobug:kmp-wgpu-surface:0.1.0` | `*Surfaces`、`FullscreenPass`、`ModelPass` |
+| **kmp-wgpu-native** | 按端：`.so` / Pod / ohpm / npm | Rust 运行时（`libkmp_wgpu_native`；含 Model 分表） |
 
 ```kotlin
 repositories { mavenCentral() }
@@ -138,20 +142,25 @@ dependencies {
 │  Result<FloatArray>  →  destroy()              │
 └────────────────────────────────────────────────┘
 
-┌─ Present ──────────────────────────────────────┐
+┌─ Present · FullscreenPass ─────────────────────┐
 │  *Surfaces.create(窗口)  →  GpuSurface          │
 │       ↓                                        │
 │  FullscreenPass                                │
 │       ↓ setFragmentShader(WGSL)                │
 │  每帧 tick(dt)  ← 宿主外泵                     │
-│     （Choreographer / DisplayLink / OnFrame）  │
+└────────────────────────────────────────────────┘
+
+┌─ Present · ModelPass（与 Fullscreen 分表）──────┐
+│  ModelPass.create(窗口…)                       │
+│       ↓ setMeshes / setBaseColorRgba / setFrame│
+│  每帧 tick(dt)  ← 宿主外泵                     │
 └────────────────────────────────────────────────┘
 ```
 
 约定：
 
 - **一次** `tick` / **一次** `computeReadback` = **一轮**完整 GPU 工作（encode + submit，Present 再加 present）
-- Headless 与 Present **分表**：不要对 headless 句柄调用 `tick` / 换片元 / resize
+- Headless、FullscreenPass、ModelPass **三表分立**：勿混句柄；ModelPass **不懂** glTF/PNG（只吃已展开数据）
 
 ---
 
@@ -245,6 +254,7 @@ println(pass.backendId())
 |---|---|---|---|---|
 | Headless Compute | ✅ | ✅ | ✅ | ✅（仅 Async） |
 | FullscreenPass | ✅ Surface | ✅ CAMetalLayer | ✅ OHNativeWindow | ✅ Canvas |
+| ModelPass（网格+贴图/MR） | ✅ | ✅ | ✅ | ✅（仅 WebGPU；无则 create 失败） |
 | 片元热换 | ✅ | ✅ | ✅ | ✅ |
 | 运行时查后端 | `backendId()` | 同左 | 同左 | 同左 |
 | 缺 native | 失败可见 | 失败可见 | 失败可见 | 失败可见 |
@@ -257,7 +267,10 @@ println(pass.backendId())
 A. 你写的是 **统一的 wgpu / WGSL**；各端后端由 wgpu 选择。业务算法与特效能跨端复用，而不是四套原生 API 各写一遍。
 
 **Q. 0.1.0 能做完整游戏引擎吗？**  
-A. 还不能按「细粒度 draw 调用」来用。当前适合：**全屏片元特效**、**无窗口 compute 回读**，以及在此之上的尖刺 / Demo。更细的 Buffer / Pipeline FFI 在规划中。
+A. 还不能按「细粒度 draw 调用」来用。当前适合：**全屏片元特效**、**网格 ModelPass**、**无窗口 compute 回读**，以及在此之上的尖刺 / Demo。更细的 Buffer / Pipeline FFI 在规划中。
+
+**Q. ModelPass 和 FullscreenPass 能共用一个 Session 吗？**  
+A. **不能。** 分表创建；色域上 ModelPass 与 Fullscreen 一样优先非 sRGB surface，baseColor 用 `Rgba8Unorm`（对齐 GLES `GL_RGBA` 观感）。
 
 **Q. 鸿蒙是不是 Vulkan？**  
 A. **以真机 `backendId()` 为准。** Mate 60 Pro 实测为 **OpenGL ES 3**；Vulkan 在鸿蒙理论可行，但需专门适配，本仓当前主路径是 GLES。
