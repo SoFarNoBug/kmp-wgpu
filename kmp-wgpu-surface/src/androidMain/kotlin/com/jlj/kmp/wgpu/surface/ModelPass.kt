@@ -18,9 +18,19 @@ class ModelPass private constructor(
         androidPlatform().resizeModel(_handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
     }
 
-    /** interleaved pos3+nrm3+uv2；indices 为三角索引。 */
+    /** interleaved pos3+nrm3+uv2+bary3；indices 为三角索引。 */
     fun setMeshes(verts: FloatArray, indices: IntArray): Boolean =
         androidPlatform().setMeshes(_handle, verts, indices)
+
+    /** 0=textured, 1=solid, 2=wireframe（ADR 0022）。 */
+    fun setDisplayMode(mode: Int) {
+        androidPlatform().setModelDisplayMode(_handle, mode)
+    }
+
+    /** 采样 baseColor；mode 热切时须每帧显式恢复，勿依赖清贴图后再灌。 */
+    fun setUseTexture(useTex: Boolean) {
+        androidPlatform().setModelUseTexture(_handle, useTex)
+    }
 
     fun setFrame(mvp: FloatArray, color: FloatArray, lit: Boolean, lightDir: FloatArray) {
         androidPlatform().setFrame(_handle, mvp, color, lit, lightDir)

@@ -117,6 +117,28 @@ class ModelPass private constructor(
         ).unsafeCast<(dynamic) -> Unit>()(s)
     }
 
+    fun setDisplayMode(mode: Int) {
+        val s = _session ?: return
+        js(
+            """
+            (function(s, mode){
+              if (s && typeof s.setDisplayMode === 'function') s.setDisplayMode(mode|0);
+            })
+            """,
+        ).unsafeCast<(dynamic, Int) -> Unit>()(s, mode)
+    }
+
+    fun setUseTexture(useTex: Boolean) {
+        val s = _session ?: return
+        js(
+            """
+            (function(s, useTex){
+              if (s && typeof s.setUseTexture === 'function') s.setUseTexture(!!useTex);
+            })
+            """,
+        ).unsafeCast<(dynamic, Boolean) -> Unit>()(s, useTex)
+    }
+
     fun setPlaying(playing: Boolean) {
         val s = _session ?: return
         js("(function(s,p){ if (s && typeof s.setPlaying === 'function') s.setPlaying(!!p); })")

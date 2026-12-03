@@ -107,7 +107,7 @@ void kmp_wgpu_model_destroy(uint64_t handle);
 void kmp_wgpu_model_resize(uint64_t handle, uint32_t width, uint32_t height);
 
 /**
- * Upload interleaved pos3+nrm3+uv2 verts (vert_floats % 8 == 0) and uint32 indices
+ * Upload interleaved pos3+nrm3+uv2+bary3 verts (vert_floats % 11 == 0) and uint32 indices
  * (passed as int32_t*; cast to u32). Empty verts or indices clears mesh.
  * @return 1 on success, 0 on failure / bad handle
  */
@@ -160,6 +160,11 @@ uint32_t kmp_wgpu_model_set_base_color_rgba(
 
 /** Clear baseColor texture (solid color / factor path). */
 void kmp_wgpu_model_clear_base_color(uint64_t handle);
+
+/** displayMode: 0=textured, 1=solid, 2=wireframe (ADR 0022). */
+void kmp_wgpu_model_set_display_mode(uint64_t handle, uint32_t mode);
+/** Toggle baseColor sampling without replacing the GPU texture (mode hot-switch). */
+void kmp_wgpu_model_set_use_texture(uint64_t handle, uint32_t use_tex);
 
 void kmp_wgpu_model_set_playing(uint64_t handle, uint32_t playing);
 

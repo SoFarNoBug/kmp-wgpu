@@ -241,7 +241,7 @@ impl KmpWgpuModelSession {
         self.inner.resize(width, height);
     }
 
-    /// interleaved pos3+nrm3+uv2；indices 为三角索引（u32）。
+    /// interleaved pos3+nrm3+uv2+bary3；indices 为三角索引（u32）。
     #[wasm_bindgen(js_name = setMeshes)]
     pub fn set_meshes(
         &mut self,
@@ -345,6 +345,17 @@ impl KmpWgpuModelSession {
         self.inner
             .set_base_color_rgba(&bytes, width, height)
             .map_err(|e| JsValue::from_str(&e))
+    }
+
+    
+    #[wasm_bindgen(js_name = setDisplayMode)]
+    pub fn set_display_mode(&mut self, mode: u32) {
+        self.inner.set_display_mode(mode);
+    }
+
+    #[wasm_bindgen(js_name = setUseTexture)]
+    pub fn set_use_texture(&mut self, use_tex: bool) {
+        self.inner.set_use_texture(use_tex);
     }
 
     #[wasm_bindgen(js_name = clearBaseColor)]

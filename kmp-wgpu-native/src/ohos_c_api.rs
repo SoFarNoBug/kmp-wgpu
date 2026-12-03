@@ -551,6 +551,21 @@ pub extern "C" fn kmp_wgpu_model_clear_base_color(handle: u64) {
     }));
 }
 
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_model_set_display_mode(handle: u64, mode: u32) {
+    if let Some(s) = unsafe { from_model(handle) } {
+        s.core.set_display_mode(mode);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_model_set_use_texture(handle: u64, use_tex: u32) {
+    if let Some(s) = unsafe { from_model(handle) } {
+        s.core.set_use_texture(use_tex != 0);
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_model_set_playing(handle: u64, playing: u32) {
     let _ = catch_unwind(AssertUnwindSafe(|| {

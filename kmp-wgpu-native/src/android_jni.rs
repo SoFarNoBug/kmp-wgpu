@@ -703,9 +703,16 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelE
     if a.len() < 3 {
         return;
     }
-    let e = [a[0], a[1], a[2]];
-    drop(a);
-    s.core.set_eye(&e);
+    // len≥4：a[3] 为 use_tex（ADR 0022 mode 热切；避免单独 JNI 被吞）
+    if a.len() >= 4 {
+        let e = [a[0], a[1], a[2], a[3]];
+        drop(a);
+        s.core.set_eye_with_use_tex(&e);
+    } else {
+        let e = [a[0], a[1], a[2]];
+        drop(a);
+        s.core.set_eye(&e);
+    }
 }
 
 #[no_mangle]
@@ -772,6 +779,18 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelB
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelDisplayMode(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    mode: jint,
+) {
+    if let Some(s) = unsafe { from_model(handle) } {
+        s.core.set_display_mode(mode.max(0) as u32);
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeClearModelBaseColor(
     _env: JNIEnv,
     _class: JClass,
@@ -779,6 +798,18 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeClearMode
 ) {
     if let Some(s) = unsafe { from_model(handle) } {
         s.core.clear_base_color_texture();
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSetModelUseTexture(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    use_tex: jboolean,
+) {
+    if let Some(s) = unsafe { from_model(handle) } {
+        s.core.set_use_texture(use_tex != JNI_FALSE);
     }
 }
 

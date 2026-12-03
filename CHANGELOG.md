@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [NOTE] Holm ADR 0022 展示 P0：**四端已验收 2026-12-03**（displayMode / bary / residency；表 `#1–#4b`）
+- [ADD] ModelPass `set_display_mode` + barycentric 线框；4x MSAA resolve；`MAVEN_VERSION=0.2.0`（待发）
 - [MODIFY] README / CONTRIBUTING / `docs/guide.md`：补 ModelPass 第三条 Present、色域约定、避坑与工厂表
 - [FIX] ModelPass 色域对齐 GLES 双轨：surface **优先非 sRGB**；baseColor/白贴图 `Rgba8Unorm`（勿再优先 sRGB + `UnormSrgb`）；wasm / iOS xcframework 已重编（Holm ADR 0021 四端验收）。
 - [ADD] ModelPass UV + baseColor RGBA + metallic/roughness + 多灯（供 Holm ADR 0021）。

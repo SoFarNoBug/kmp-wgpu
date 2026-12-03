@@ -12,6 +12,7 @@ import kmp.wgpu.native.cinterop.kmp_wgpu_model_last_error_code
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_last_error_message
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_resize
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_clear_base_color
+import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_display_mode
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_base_color_rgba
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_eye
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_frame
@@ -310,6 +311,13 @@ object OhosWgpuPlatform : WgpuPlatform {
         if (handle == 0L) return
         runCatching {
             kmp_wgpu_model_clear_base_color(handle.toULong())
+        }
+    }
+
+    fun setModelDisplayMode(handle: Long, mode: Int) {
+        if (handle == 0L) return
+        runCatching {
+            kmp_wgpu_model_set_display_mode(handle.toULong(), mode.toUInt())
         }
     }
 

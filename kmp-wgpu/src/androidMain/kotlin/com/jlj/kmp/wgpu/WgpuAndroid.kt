@@ -201,6 +201,16 @@ object AndroidWgpuPlatform : WgpuPlatform {
         runCatching { nativeClearModelBaseColor(handle) }
     }
 
+    fun setModelDisplayMode(handle: Long, mode: Int) {
+        if (handle == 0L) return
+        runCatching { nativeSetModelDisplayMode(handle, mode) }
+    }
+
+    fun setModelUseTexture(handle: Long, useTex: Boolean) {
+        if (handle == 0L) return
+        runCatching { nativeSetModelUseTexture(handle, useTex) }
+    }
+
     fun setPlayingModel(handle: Long, playing: Boolean) {
         if (handle == 0L) return
         runCatching { nativeSetPlayingModel(handle, playing) }
@@ -286,6 +296,8 @@ object AndroidWgpuPlatform : WgpuPlatform {
         height: Int,
     ): Boolean
     private external fun nativeClearModelBaseColor(handle: Long)
+    private external fun nativeSetModelDisplayMode(handle: Long, mode: Int)
+    private external fun nativeSetModelUseTexture(handle: Long, useTex: Boolean)
     private external fun nativeSetPlayingModel(handle: Long, playing: Boolean)
     private external fun nativeTickModel(handle: Long, dtSecs: Float): Boolean
     private external fun nativeBackendIdModel(handle: Long): String

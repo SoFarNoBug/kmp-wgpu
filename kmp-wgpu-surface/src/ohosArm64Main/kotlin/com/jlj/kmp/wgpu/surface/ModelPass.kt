@@ -23,6 +23,10 @@ class ModelPass private constructor(
     fun setMeshes(verts: FloatArray, indices: IntArray): Boolean =
         ohosPlatform().setMeshesModel(_handle, verts, indices)
 
+    fun setDisplayMode(mode: Int) {
+        ohosPlatform().setModelDisplayMode(_handle, mode)
+    }
+
     fun setFrame(mvp: FloatArray, color: FloatArray, lit: Boolean, lightDir: FloatArray) {
         ohosPlatform().setFrameModel(_handle, mvp, color, lit, lightDir)
     }

@@ -23,6 +23,10 @@ class ModelPass private constructor(
     fun setMeshes(verts: FloatArray, indices: IntArray): Boolean =
         iosPlatform().setMeshesModel(_handle, verts, indices)
 
+    fun setDisplayMode(mode: Int) {
+        iosPlatform().setModelDisplayMode(_handle, mode)
+    }
+
     fun setFrame(mvp: FloatArray, color: FloatArray, lit: Boolean, lightDir: FloatArray) {
         iosPlatform().setFrameModel(_handle, mvp, color, lit, lightDir)
     }
