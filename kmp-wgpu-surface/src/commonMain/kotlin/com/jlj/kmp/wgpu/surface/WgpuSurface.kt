@@ -1,6 +1,6 @@
-package com.jlj.kmp.wgpu.surface
+﻿package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 
 /**
  * @CreateDate: 2026/11/16
@@ -15,10 +15,10 @@ data class SurfaceConfiguration(
 )
 
 /**
- * 呈现表面句柄。v1 与 Device 同生同灭（createDevice 时绑定窗口/canvas）。
+ * 呈现表面句柄。与 [SurfaceDevice] 同生同灭（工厂 create 时绑定窗口/canvas）。
  */
 class GpuSurface(
-    val device: Device,
+    val surfaceDevice: SurfaceDevice,
     initialConfig: SurfaceConfiguration,
 ) {
     private var _config: SurfaceConfiguration = initialConfig
@@ -29,8 +29,8 @@ class GpuSurface(
             width = config.width.coerceAtLeast(1),
             height = config.height.coerceAtLeast(1),
         )
-        resizePlatform(device, _config.width, _config.height)
+        resizePlatform(surfaceDevice, _config.width, _config.height)
     }
 }
 
-internal expect fun resizePlatform(device: Device, width: Int, height: Int)
+internal expect fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int)

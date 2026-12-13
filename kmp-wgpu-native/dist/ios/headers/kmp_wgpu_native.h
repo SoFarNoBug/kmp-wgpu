@@ -71,21 +71,34 @@ uint32_t kmp_wgpu_session_last_error_code(uint64_t handle, char *out_buf, uint32
 uint32_t kmp_wgpu_session_last_error_message(uint64_t handle, char *out_buf, uint32_t out_len);
 
 /**
- * Headless Compute（ADR 0013 v1.1）：无 Surface；与 Present Session 分表。
+ * Offscreen Device（细 API Device / ComputeReadback 糖）：无 Surface；与 Present Session 分表。
  * @return opaque handle, or 0 on failure（文案见 kmp_wgpu_last_create_error）
  */
-uint64_t kmp_wgpu_headless_create(void);
+uint64_t kmp_wgpu_device_create(void);
 
-void kmp_wgpu_headless_destroy(uint64_t handle);
+void kmp_wgpu_device_destroy(uint64_t handle);
 
-uint32_t kmp_wgpu_headless_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
+uint32_t kmp_wgpu_device_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
+
+/** P0 Buffer：返回 buffer opaque handle；0 = 失败。usage 位旗对齐 Kotlin BufferUsage。 */
+uint64_t kmp_wgpu_device_create_buffer(uint64_t device, uint64_t size_bytes, uint32_t usage);
+
+/** 写入 buffer；1=ok 0=fail。 */
+uint32_t kmp_wgpu_device_write_buffer(
+    uint64_t device,
+    uint64_t buffer,
+    uint64_t offset,
+    const uint8_t *data,
+    uint32_t data_len);
+
+void kmp_wgpu_device_destroy_buffer(uint64_t device, uint64_t buffer);
 
 /**
- * WGSL compute + f32 回读。
+ * WGSL compute + f32 回读（ComputeReadback 糖）。
  * @param out_floats 调用方缓冲；out_cap 为可写 float 个数（通常 = input_len）
  * @return 写入的 float 个数；0 = 失败（文案见 kmp_wgpu_last_create_error）
  */
-uint32_t kmp_wgpu_headless_compute_readback(
+uint32_t kmp_wgpu_compute_readback_run(
     uint64_t handle,
     const char *wgsl,
     const float *input,
@@ -95,7 +108,7 @@ uint32_t kmp_wgpu_headless_compute_readback(
     uint32_t out_cap);
 
 /**
- * ModelPass — mesh Present Session（与 Fullscreen Session / Headless 分表）。
+ * ModelPass — mesh Present Session（与 Fullscreen Session / Offscreen Device 分表）。
  * Create bound to CAMetalLayer (iOS) or OHNativeWindow (Ohos). Surface not retained; must outlive handle.
  * Failures: handle 0 + kmp_wgpu_last_create_error.
  */

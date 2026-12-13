@@ -5,95 +5,6 @@ let wasm_bindgen = (function(exports) {
     }
 
     /**
-     * Headless Compute + 回读（ADR 0013 v1.1）；与 [`KmpWgpuSession`] 分型，勿混用。
-     */
-    class HeadlessComputeSession {
-        static __wrap(ptr) {
-            const obj = Object.create(HeadlessComputeSession.prototype);
-            obj.__wbg_ptr = ptr;
-            HeadlessComputeSessionFinalization.register(obj, obj.__wbg_ptr, obj);
-            return obj;
-        }
-        __destroy_into_raw() {
-            const ptr = this.__wbg_ptr;
-            this.__wbg_ptr = 0;
-            HeadlessComputeSessionFinalization.unregister(this);
-            return ptr;
-        }
-        free() {
-            const ptr = this.__destroy_into_raw();
-            wasm.__wbg_headlesscomputesession_free(ptr, 0);
-        }
-        /**
-         * @returns {string}
-         */
-        backendId() {
-            let deferred1_0;
-            let deferred1_1;
-            try {
-                const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-                wasm.headlesscomputesession_backendId(retptr, this.__wbg_ptr);
-                var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-                var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-                deferred1_0 = r0;
-                deferred1_1 = r1;
-                return getStringFromWasm0(r0, r1);
-            } finally {
-                wasm.__wbindgen_add_to_stack_pointer(16);
-                wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
-            }
-        }
-        /**
-         * 无 canvas 建 Device/Queue（WebGPU / WebGL 回退由实例 backends 决定）。
-         * @returns {Promise<HeadlessComputeSession>}
-         */
-        static create() {
-            const ret = wasm.headlesscomputesession_create();
-            return ret;
-        }
-        destroy() {
-            const ptr = this.__destroy_into_raw();
-            wasm.headlesscomputesession_destroy(ptr);
-        }
-        /**
-         * 粗块：WGSL compute + Float32Array 回读。
-         * @param {string} wgsl
-         * @param {Float32Array} input
-         * @param {number} workgroup_count_x
-         * @returns {Promise<Float32Array>}
-         */
-        runF32(wgsl, input, workgroup_count_x) {
-            const val2 = +workgroup_count_x;
-            const ptr0 = passStringToWasm0(wgsl, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.headlesscomputesession_runF32(this.__wbg_ptr, ptr0, len0, input, val2);
-            return ret;
-        }
-        /**
-         * 默认示例 WGSL：`out[i] = in[i] * 2`。
-         * @returns {string}
-         */
-        static sampleDoubleWgsl() {
-            let deferred1_0;
-            let deferred1_1;
-            try {
-                const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-                wasm.headlesscomputesession_sampleDoubleWgsl(retptr);
-                var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-                var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-                deferred1_0 = r0;
-                deferred1_1 = r1;
-                return getStringFromWasm0(r0, r1);
-            } finally {
-                wasm.__wbindgen_add_to_stack_pointer(16);
-                wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
-            }
-        }
-    }
-    if (Symbol.dispose) HeadlessComputeSession.prototype[Symbol.dispose] = HeadlessComputeSession.prototype.free;
-    exports.HeadlessComputeSession = HeadlessComputeSession;
-
-    /**
      * ModelPass · 独立网格 Present（ADR 0020）；与 [`KmpWgpuSession`] 分型，勿混用。
      */
     class KmpWgpuModelSession {
@@ -464,6 +375,140 @@ let wasm_bindgen = (function(exports) {
     }
     if (Symbol.dispose) KmpWgpuSession.prototype[Symbol.dispose] = KmpWgpuSession.prototype.free;
     exports.KmpWgpuSession = KmpWgpuSession;
+
+    /**
+     * 无窗口 Device（细 API + ComputeReadback 糖）；与 [`KmpWgpuSession`] 分型，勿混用。
+     */
+    class OffscreenDeviceSession {
+        static __wrap(ptr) {
+            const obj = Object.create(OffscreenDeviceSession.prototype);
+            obj.__wbg_ptr = ptr;
+            OffscreenDeviceSessionFinalization.register(obj, obj.__wbg_ptr, obj);
+            return obj;
+        }
+        __destroy_into_raw() {
+            const ptr = this.__wbg_ptr;
+            this.__wbg_ptr = 0;
+            OffscreenDeviceSessionFinalization.unregister(this);
+            return ptr;
+        }
+        free() {
+            const ptr = this.__destroy_into_raw();
+            wasm.__wbg_offscreendevicesession_free(ptr, 0);
+        }
+        /**
+         * @returns {string}
+         */
+        backendId() {
+            let deferred1_0;
+            let deferred1_1;
+            try {
+                const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+                wasm.offscreendevicesession_backendId(retptr, this.__wbg_ptr);
+                var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+                var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+                deferred1_0 = r0;
+                deferred1_1 = r1;
+                return getStringFromWasm0(r0, r1);
+            } finally {
+                wasm.__wbindgen_add_to_stack_pointer(16);
+                wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+            }
+        }
+        /**
+         * P0：创建 Buffer；返回不透明数值句柄。
+         * @param {number} size_bytes
+         * @param {number} usage
+         * @returns {number}
+         */
+        createBuffer(size_bytes, usage) {
+            try {
+                const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+                wasm.offscreendevicesession_createBuffer(retptr, this.__wbg_ptr, size_bytes, usage);
+                var r0 = getDataViewMemory0().getFloat64(retptr + 8 * 0, true);
+                var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+                var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+                if (r3) {
+                    throw takeFromExternrefTable0(r2);
+                }
+                return r0;
+            } finally {
+                wasm.__wbindgen_add_to_stack_pointer(16);
+            }
+        }
+        /**
+         * 无 canvas 建 Device/Queue（WebGPU / WebGL 回退由实例 backends 决定）。
+         * @returns {Promise<OffscreenDeviceSession>}
+         */
+        static create() {
+            const ret = wasm.offscreendevicesession_create();
+            return ret;
+        }
+        /**
+         * @param {number} buffer
+         */
+        destroyBuffer(buffer) {
+            wasm.offscreendevicesession_destroyBuffer(this.__wbg_ptr, buffer);
+        }
+        destroy() {
+            const ptr = this.__destroy_into_raw();
+            wasm.offscreendevicesession_destroy(ptr);
+        }
+        /**
+         * 粗块：WGSL compute + Float32Array 回读。
+         * @param {string} wgsl
+         * @param {Float32Array} input
+         * @param {number} workgroup_count_x
+         * @returns {Promise<Float32Array>}
+         */
+        runF32(wgsl, input, workgroup_count_x) {
+            const val2 = +workgroup_count_x;
+            const ptr0 = passStringToWasm0(wgsl, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.offscreendevicesession_runF32(this.__wbg_ptr, ptr0, len0, input, val2);
+            return ret;
+        }
+        /**
+         * 默认示例 WGSL：`out[i] = in[i] * 2`。
+         * @returns {string}
+         */
+        static sampleDoubleWgsl() {
+            let deferred1_0;
+            let deferred1_1;
+            try {
+                const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+                wasm.offscreendevicesession_sampleDoubleWgsl(retptr);
+                var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+                var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+                deferred1_0 = r0;
+                deferred1_1 = r1;
+                return getStringFromWasm0(r0, r1);
+            } finally {
+                wasm.__wbindgen_add_to_stack_pointer(16);
+                wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+            }
+        }
+        /**
+         * @param {number} buffer
+         * @param {number} offset
+         * @param {Uint8Array} data
+         */
+        writeBuffer(buffer, offset, data) {
+            try {
+                const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+                wasm.offscreendevicesession_writeBuffer(retptr, this.__wbg_ptr, buffer, offset, data);
+                var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+                var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+                if (r1) {
+                    throw takeFromExternrefTable0(r0);
+                }
+            } finally {
+                wasm.__wbindgen_add_to_stack_pointer(16);
+            }
+        }
+    }
+    if (Symbol.dispose) OffscreenDeviceSession.prototype[Symbol.dispose] = OffscreenDeviceSession.prototype.free;
+    exports.OffscreenDeviceSession = OffscreenDeviceSession;
 
     /**
      * @returns {number}
@@ -1202,10 +1247,6 @@ let wasm_bindgen = (function(exports) {
                 const ret = arg0.gpu;
                 return ret;
             },
-            __wbg_headlesscomputesession_new: function(arg0) {
-                const ret = HeadlessComputeSession.__wrap(arg0);
-                return ret;
-            },
             __wbg_height_a6466ebf29036658: function(arg0) {
                 const ret = arg0.height;
                 return ret;
@@ -1500,7 +1541,7 @@ let wasm_bindgen = (function(exports) {
                         const a = state0.a;
                         state0.a = 0;
                         try {
-                            return __wasm_bindgen_func_elem_8468(a, state0.b, arg0, arg1);
+                            return __wasm_bindgen_func_elem_8478(a, state0.b, arg0, arg1);
                         } finally {
                             state0.a = a;
                         }
@@ -1530,7 +1571,7 @@ let wasm_bindgen = (function(exports) {
                         const a = state0.a;
                         state0.a = 0;
                         try {
-                            return __wasm_bindgen_func_elem_8468(a, state0.b, arg0, arg1);
+                            return __wasm_bindgen_func_elem_8478(a, state0.b, arg0, arg1);
                         } finally {
                             state0.a = a;
                         }
@@ -1551,6 +1592,10 @@ let wasm_bindgen = (function(exports) {
             },
             __wbg_of_027eb15371aac932: function(arg0) {
                 const ret = Array.of(arg0);
+                return ret;
+            },
+            __wbg_offscreendevicesession_new: function(arg0) {
+                const ret = OffscreenDeviceSession.__wrap(arg0);
                 return ret;
             },
             __wbg_onSubmittedWorkDone_f62945abb48d8a84: function(arg0) {
@@ -2540,28 +2585,28 @@ let wasm_bindgen = (function(exports) {
                 arg0.writeTexture(arg1, getArrayU8FromWasm0(arg2, arg3), arg4, arg5);
             }, arguments); },
             __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1726, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_8466);
+                // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1728, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_8476);
                 return ret;
             },
             __wbindgen_generic_0000000000000002: function(arg0, arg1) {
                 // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUDevice")], shim_idx: 109, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1195);
+                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1209);
                 return ret;
             },
             __wbindgen_generic_0000000000000003: function(arg0, arg1) {
                 // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("GPUUncapturedErrorEvent")], shim_idx: 110, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1197);
+                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1211);
                 return ret;
             },
             __wbindgen_generic_0000000000000004: function(arg0, arg1) {
                 // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("any")], shim_idx: 109, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1195_37);
+                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1209_40);
                 return ret;
             },
             __wbindgen_generic_0000000000000005: function(arg0, arg1) {
                 // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("undefined")], shim_idx: 109, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1195_38);
+                const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_1209_41);
                 return ret;
             },
             __wbindgen_generic_0000000000000006: function(arg0) {
@@ -2624,18 +2669,18 @@ let wasm_bindgen = (function(exports) {
         };
     }
 
-    function __wasm_bindgen_func_elem_1197(arg0, arg1, arg2) {
-        wasm.__wasm_bindgen_func_elem_1197(arg0, arg1, arg2);
+    function __wasm_bindgen_func_elem_1211(arg0, arg1, arg2) {
+        wasm.__wasm_bindgen_func_elem_1211(arg0, arg1, arg2);
     }
 
-    function __wasm_bindgen_func_elem_8468(arg0, arg1, arg2, arg3) {
-        wasm.__wasm_bindgen_func_elem_8468(arg0, arg1, arg2, arg3);
+    function __wasm_bindgen_func_elem_8478(arg0, arg1, arg2, arg3) {
+        wasm.__wasm_bindgen_func_elem_8478(arg0, arg1, arg2, arg3);
     }
 
-    function __wasm_bindgen_func_elem_8466(arg0, arg1, arg2) {
+    function __wasm_bindgen_func_elem_8476(arg0, arg1, arg2) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-            wasm.__wasm_bindgen_func_elem_8466(retptr, arg0, arg1, arg2);
+            wasm.__wasm_bindgen_func_elem_8476(retptr, arg0, arg1, arg2);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
@@ -2646,10 +2691,10 @@ let wasm_bindgen = (function(exports) {
         }
     }
 
-    function __wasm_bindgen_func_elem_1195(arg0, arg1, arg2) {
+    function __wasm_bindgen_func_elem_1209(arg0, arg1, arg2) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-            wasm.__wasm_bindgen_func_elem_1195(retptr, arg0, arg1, arg2);
+            wasm.__wasm_bindgen_func_elem_1209(retptr, arg0, arg1, arg2);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
@@ -2660,10 +2705,10 @@ let wasm_bindgen = (function(exports) {
         }
     }
 
-    function __wasm_bindgen_func_elem_1195_37(arg0, arg1, arg2) {
+    function __wasm_bindgen_func_elem_1209_40(arg0, arg1, arg2) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-            wasm.__wasm_bindgen_func_elem_1195_37(retptr, arg0, arg1, arg2);
+            wasm.__wasm_bindgen_func_elem_1209_40(retptr, arg0, arg1, arg2);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
@@ -2674,10 +2719,10 @@ let wasm_bindgen = (function(exports) {
         }
     }
 
-    function __wasm_bindgen_func_elem_1195_38(arg0, arg1, arg2) {
+    function __wasm_bindgen_func_elem_1209_41(arg0, arg1, arg2) {
         try {
             const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-            wasm.__wasm_bindgen_func_elem_1195_38(retptr, arg0, arg1, arg2);
+            wasm.__wasm_bindgen_func_elem_1209_41(retptr, arg0, arg1, arg2);
             var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
             var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
             if (r1) {
@@ -2768,15 +2813,15 @@ let wasm_bindgen = (function(exports) {
 
 
     const __wbindgen_enum_GpuVertexStepMode = ["vertex", "instance"];
-    const HeadlessComputeSessionFinalization = (typeof FinalizationRegistry === 'undefined')
-        ? { register: () => {}, unregister: () => {} }
-        : new FinalizationRegistry(ptr => wasm.__wbg_headlesscomputesession_free(ptr, 1));
     const KmpWgpuModelSessionFinalization = (typeof FinalizationRegistry === 'undefined')
         ? { register: () => {}, unregister: () => {} }
         : new FinalizationRegistry(ptr => wasm.__wbg_kmpwgpumodelsession_free(ptr, 1));
     const KmpWgpuSessionFinalization = (typeof FinalizationRegistry === 'undefined')
         ? { register: () => {}, unregister: () => {} }
         : new FinalizationRegistry(ptr => wasm.__wbg_kmpwgpusession_free(ptr, 1));
+    const OffscreenDeviceSessionFinalization = (typeof FinalizationRegistry === 'undefined')
+        ? { register: () => {}, unregister: () => {} }
+        : new FinalizationRegistry(ptr => wasm.__wbg_offscreendevicesession_free(ptr, 1));
 
     function addToExternrefTable0(obj) {
         const idx = wasm.__wbindgen_export5();

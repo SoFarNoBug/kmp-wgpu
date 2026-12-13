@@ -357,13 +357,13 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDrainErro
     arr.into_raw()
 }
 
-// --- Headless Compute（v1.1）· 与 NativeSession 分表 ---
+// --- Offscreen Device（细 API + ComputeReadback 糖）· 与 NativeSession 分表 ---
 
-fn box_headless(session: HeadlessCompute) -> jlong {
+fn box_offscreen(session: HeadlessCompute) -> jlong {
     Box::into_raw(Box::new(session)) as jlong
 }
 
-unsafe fn from_headless<'a>(handle: jlong) -> Option<&'a mut HeadlessCompute> {
+unsafe fn from_offscreen<'a>(handle: jlong) -> Option<&'a mut HeadlessCompute> {
     if handle == 0 {
         return None;
     }
@@ -371,7 +371,7 @@ unsafe fn from_headless<'a>(handle: jlong) -> Option<&'a mut HeadlessCompute> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateHeadless(
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateOffscreenDevice(
     mut env: JNIEnv,
     _class: JClass,
 ) -> jlong {
@@ -381,15 +381,15 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateHea
     match created {
         Ok(Ok(session)) => {
             clear_last_create_error();
-            box_headless(session)
+            box_offscreen(session)
         }
         Ok(Err(e)) => {
             set_last_create_error(&e);
-            log_e(&mut env, &format!("nativeCreateHeadless failed: {e}"));
+            log_e(&mut env, &format!("nativeCreateOffscreenDevice failed: {e}"));
             0
         }
         Err(panic) => {
-            let msg = format!("nativeCreateHeadless panic: {panic:?}");
+            let msg = format!("nativeCreateOffscreenDevice panic: {panic:?}");
             set_last_create_error(&msg);
             log_e(&mut env, &msg);
             0
@@ -398,7 +398,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateHea
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyHeadless(
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyOffscreenDevice(
     _env: JNIEnv,
     _class: JClass,
     handle: jlong,
@@ -410,17 +410,88 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyHe
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeHeadlessBackendId(
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeOffscreenBackendId(
     env: JNIEnv,
     _class: JClass,
     handle: jlong,
 ) -> jstring {
-    let id = unsafe { from_headless(handle) }
+    let id = unsafe { from_offscreen(handle) }
         .map(|s| s.backend_id)
         .unwrap_or("wgpu-blocked");
     env.new_string(id)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateBuffer(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    size_bytes: jlong,
+    usage: jint,
+) -> jlong {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeCreateBuffer: bad device handle");
+        return 0;
+    };
+    match session.create_buffer(size_bytes.max(0) as u64, usage as u32) {
+        Ok(ptr) => {
+            clear_last_create_error();
+            ptr as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeWriteBuffer<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    device_handle: jlong,
+    buffer_handle: jlong,
+    offset: jlong,
+    data: jni::objects::JByteArray<'local>,
+) -> jni::sys::jboolean {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeWriteBuffer: bad device handle");
+        return jni::sys::JNI_FALSE;
+    };
+    if buffer_handle == 0 {
+        set_last_create_error("nativeWriteBuffer: bad buffer handle");
+        return jni::sys::JNI_FALSE;
+    }
+    let Ok(bytes) = env.convert_byte_array(&data) else {
+        set_last_create_error("nativeWriteBuffer: convert_byte_array failed");
+        return jni::sys::JNI_FALSE;
+    };
+    match session.write_buffer(
+        buffer_handle as *mut wgpu::Buffer,
+        offset.max(0) as u64,
+        &bytes,
+    ) {
+        Ok(()) => {
+            clear_last_create_error();
+            jni::sys::JNI_TRUE
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            jni::sys::JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyBuffer(
+    _env: JNIEnv,
+    _class: JClass,
+    _device_handle: jlong,
+    buffer_handle: jlong,
+) {
+    HeadlessCompute::destroy_buffer(buffer_handle as *mut wgpu::Buffer);
 }
 
 /// 粗块：WGSL compute + f32[] 回读。失败返回 null，文案进 lastCreateError。
@@ -433,8 +504,8 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeComputeRe
     input: JFloatArray<'local>,
     workgroup_count_x: jint,
 ) -> jni::sys::jfloatArray {
-    let Some(session) = (unsafe { from_headless(handle) }) else {
-        set_last_create_error("nativeComputeReadback: bad headless handle");
+    let Some(session) = (unsafe { from_offscreen(handle) }) else {
+        set_last_create_error("nativeComputeReadback: bad device handle");
         return std::ptr::null_mut();
     };
     let Ok(src) = env.get_string(&wgsl) else {

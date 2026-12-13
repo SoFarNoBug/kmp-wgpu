@@ -2,7 +2,7 @@
 
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.WgpuRuntime
 import com.jlj.kmp.wgpu.ohosPlatform
 import kotlinx.cinterop.COpaquePointer
@@ -20,9 +20,9 @@ object OhosSurfaces {
         height: Int,
     ): GpuSurface? {
         WgpuRuntime.createInstance()
-        val device = ohosPlatform().createDeviceFromNativeWindow(nativeWindow, width, height) ?: return null
+        val device = ohosPlatform().createSurfaceDeviceFromNativeWindow(nativeWindow, width, height) ?: return null
         return GpuSurface(
-            device = device,
+            surfaceDevice = device,
             initialConfig = SurfaceConfiguration(width.coerceAtLeast(1), height.coerceAtLeast(1)),
         )
     }
@@ -30,6 +30,6 @@ object OhosSurfaces {
     fun lastCreateError(): String = ohosPlatform().lastCreateError()
 }
 
-internal actual fun resizePlatform(device: Device, width: Int, height: Int) {
-    ohosPlatform().resize(device.handle, width, height)
+internal actual fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int) {
+    ohosPlatform().resize(surfaceDevice.handle, width, height)
 }

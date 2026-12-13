@@ -1,6 +1,6 @@
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.WgpuRuntime
 import com.jlj.kmp.wgpu.jsPlatform
 import org.w3c.dom.HTMLCanvasElement
@@ -26,10 +26,10 @@ object JsSurfaces {
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
         val ok = { session: dynamic, _: String ->
-            val device = Device.wrap(session as Any, jsPlatform())
+            val device = SurfaceDevice.wrap(session as Any, jsPlatform())
             onSuccess(
                 GpuSurface(
-                    device = device,
+                    surfaceDevice = device,
                     initialConfig = SurfaceConfiguration(w, h),
                 ),
             )
@@ -74,8 +74,8 @@ object JsSurfaces {
     }
 }
 
-internal actual fun resizePlatform(device: Device, width: Int, height: Int) {
+internal actual fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int) {
     js(
         "(function(s,w,h){ if (s && typeof s.resize === 'function') s.resize(w,h); })",
-    ).unsafeCast<(Any?, Int, Int) -> Unit>()(device.handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
+    ).unsafeCast<(Any?, Int, Int) -> Unit>()(surfaceDevice.handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
 }

@@ -1,6 +1,6 @@
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.ohosPlatform
 
 /**
@@ -9,24 +9,24 @@ import com.jlj.kmp.wgpu.ohosPlatform
  * @Description: Ohos FullscreenPass → OhosWgpuPlatform cinterop。
  */
 
-internal actual fun platformSetFragmentShader(device: Device, wgslFs: String): Boolean =
-    ohosPlatform().setFragmentShader(device.handle, wgslFs)
+internal actual fun platformSetFragmentShader(surfaceDevice: SurfaceDevice, wgslFs: String): Boolean =
+    ohosPlatform().setFragmentShader(surfaceDevice.handle, wgslFs)
 
-internal actual fun platformSetPlaying(device: Device, playing: Boolean) {
-    ohosPlatform().setPlaying(device.handle, playing)
+internal actual fun platformSetPlaying(surfaceDevice: SurfaceDevice, playing: Boolean) {
+    ohosPlatform().setPlaying(surfaceDevice.handle, playing)
 }
 
-internal actual fun platformTick(device: Device, dtSecs: Float): Boolean =
-    ohosPlatform().tick(device.handle, dtSecs)
+internal actual fun platformTick(surfaceDevice: SurfaceDevice, dtSecs: Float): Boolean =
+    ohosPlatform().tick(surfaceDevice.handle, dtSecs)
 
-internal actual fun platformBackendId(device: Device): String =
-    ohosPlatform().backendId(device.handle)
+internal actual fun platformBackendId(surfaceDevice: SurfaceDevice): String =
+    ohosPlatform().backendId(surfaceDevice.handle)
 
-internal actual fun platformLastErrorCode(device: Device): String =
-    ohosPlatform().lastErrorCode(device.handle)
+internal actual fun platformLastErrorCode(surfaceDevice: SurfaceDevice): String =
+    ohosPlatform().lastErrorCode(surfaceDevice.handle)
 
-internal actual fun platformLastErrorMessage(device: Device): String =
-    ohosPlatform().lastErrorMessage(device.handle)
+internal actual fun platformLastErrorMessage(surfaceDevice: SurfaceDevice): String =
+    ohosPlatform().lastErrorMessage(surfaceDevice.handle)
 
-internal actual fun platformDrainErrors(device: Device): List<Pair<String, String>> =
-    ohosPlatform().drainErrors(device.handle)
+internal actual fun platformDrainErrors(surfaceDevice: SurfaceDevice): List<Pair<String, String>> =
+    ohosPlatform().drainErrors(surfaceDevice.handle)

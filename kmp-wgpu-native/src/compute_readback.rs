@@ -1,6 +1,6 @@
-//! Headless Compute + 回读（ADR 0013 · v1.1 · 方案 B 粗块）。
+//! 无窗口 GPU（细 API Device + ComputeReadback 糖共用）。
 //!
-//! 无 Surface / 无 Holm 全屏语义；一次 `run_f32` = pipeline + dispatch + map 回读。
+//! 无 Surface；一次 `run_f32` = pipeline + dispatch + map 回读（粗块糖）。
 
 use std::borrow::Cow;
 
@@ -253,6 +253,75 @@ impl HeadlessCompute {
         }
         Ok(out)
     }
+
+    /// P0：按 WebGPU usage 位旗创建 Buffer；返回堆上 `wgpu::Buffer` 裸指针句柄。
+    pub fn create_buffer(&self, size_bytes: u64, usage_bits: u32) -> Result<*mut wgpu::Buffer, String> {
+        if size_bytes == 0 {
+            return Err("create_buffer: size_bytes must be >= 1".into());
+        }
+        let usage = map_buffer_usage(usage_bits);
+        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("kmp-wgpu-device-buffer"),
+            size: size_bytes,
+            usage,
+            mapped_at_creation: false,
+        });
+        Ok(Box::into_raw(Box::new(buf)))
+    }
+
+    pub fn write_buffer(
+        &self,
+        buffer: *mut wgpu::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<(), String> {
+        if buffer.is_null() {
+            return Err("write_buffer: null buffer".into());
+        }
+        let buf = unsafe { &*buffer };
+        if offset.saturating_add(data.len() as u64) > buf.size() {
+            return Err("write_buffer: out of range".into());
+        }
+        self.queue.write_buffer(buf, offset, data);
+        Ok(())
+    }
+
+    pub fn destroy_buffer(buffer: *mut wgpu::Buffer) {
+        if buffer.is_null() {
+            return;
+        }
+        unsafe {
+            drop(Box::from_raw(buffer));
+        }
+    }
+}
+
+fn map_buffer_usage(bits: u32) -> wgpu::BufferUsages {
+    let mut u = wgpu::BufferUsages::empty();
+    // 与 Kotlin BufferUsage 对齐
+    if bits & 0x1 != 0 {
+        u |= wgpu::BufferUsages::MAP_READ;
+    }
+    if bits & 0x2 != 0 {
+        u |= wgpu::BufferUsages::MAP_WRITE;
+    }
+    if bits & 0x4 != 0 {
+        u |= wgpu::BufferUsages::COPY_SRC;
+    }
+    if bits & 0x8 != 0 {
+        u |= wgpu::BufferUsages::COPY_DST;
+    }
+    if bits & 0x40 != 0 {
+        u |= wgpu::BufferUsages::UNIFORM;
+    }
+    if bits & 0x80 != 0 {
+        u |= wgpu::BufferUsages::STORAGE;
+    }
+    if u.is_empty() {
+        // 默认可写可拷贝，避免空 usage 创建失败
+        u = wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
+    }
+    u
 }
 
 async fn map_buffer_sync(

@@ -6,16 +6,16 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 粗粒度能力块：Headless Compute、**FullscreenPass**、**ModelPass**（见下）；`Buffer` / `Texture` / `Pipeline` 等类型多为壳，不要按完整 WebGPU 细 API 来用。
+3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API **P0**：`Device` / `Buffer`（create/write/destroy）。`Texture` / `Pipeline` / 逐条 draw 仍分期，见 Roadmap。
 
 ## 各端依赖清单
 
 | 端 | Maven | Native | 接完标准 |
 |---|---|---|---|
-| **Android** | `kmp-wgpu`（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（当前臂：arm64） | Headless；`FullscreenPass` / `ModelPass.create`；`backendId()` 可读 |
+| **Android** | `kmp-wgpu`（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（当前臂：arm64） | `createDevice` / ComputeReadback；`FullscreenPass` / `ModelPass`；`backendId()` 可读 |
 | **iOS** | 同上（进 KN / KMP framework） | CocoaPods `KmpWgpuNative` **0.1.0**（trunk 已收；CDN 可能滞后） | `IosSurfaces` + Metal；`ModelPass`；开 **xcworkspace** |
 | **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.1.1`（**已发**） | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass`；外泵 OnFrame |
-| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.1.0`（**已发**；Model 须较新 wasm） | `JsSurfaces` / `ModelPass.create`；Headless **仅 Async**；Model **仅 WebGPU** |
+| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.1.0`（**已发**；Model 须较新 wasm） | `JsSurfaces` / `ModelPass`；Device/ComputeReadback **仅 Async**；Model **仅 WebGPU** |
 
 ```kotlin
 repositories { mavenCentral() }
@@ -63,30 +63,36 @@ npm i @sofarnobug/kmp-wgpu-native@0.1.0
 
 只加 Maven、不打 native → 包体几乎不增，但运行时不可用。多 ABI 近似按份数叠加。
 
-## 概念：三条路径（分表）
+## 概念：四条路径（分表 · ADR 0001）
 
 ```text
-Headless（无窗口）—— 包 kmp-wgpu
-  createHeadlessDevice[Async]
+细 API Device（无窗口主路径）—— 包 kmp-wgpu
+  createDevice[Async]
+  → createBuffer / writeBuffer / destroy
+  →（P1+）自拼 Compute / Render …
+
+ComputeReadback 糖（无窗口粗块）—— 包 kmp-wgpu
+  createComputeReadback[Async]
   → computeReadback[Async](WGSL, FloatArray)
   → Result<FloatArray> → destroy()
 
 Present · FullscreenPass —— 再加 kmp-wgpu-surface
-  *Surfaces.create(...) → GpuSurface
+  *Surfaces.create(...) → GpuSurface（持有 SurfaceDevice）
     → FullscreenPass
     → setFragmentShader(WGSL)
     → 每帧 tick(dt)   ← 宿主外泵
 
 Present · ModelPass —— 与 Fullscreen **分表**
   ModelPass.create(窗口…)
-    → setMeshes(verts pos3+nrm3+uv2, indices)
-    → setBaseColorRgba / setFrame / setMaterial / setLights…
+    → setMeshes / setBaseColorRgba / setFrame …
     → 每帧 tick(dt)   ← 宿主外泵
 ```
 
-**粗粒度约定：** 一次 `tick` / 一次 `computeReadback` = 一次完整 GPU 回合（encode + submit；Present 再加 present）。不要期望在 Kotlin 里拼半条 render pass。
+**粗粒度约定：** 一次 `tick` / 一次 `computeReadback` = 一次完整 GPU 回合。细 API `Device` 可自拼更细步骤（P0 先 Buffer）。
 
-**分表：** Headless、FullscreenPass、ModelPass **三类句柄**。勿对 headless 调用 `tick` / `setFragmentShader`；勿对 Fullscreen 调 `setMeshes`；ModelPass **不**解析 glTF/PNG。
+**分表：** 细 API `Device` · `ComputeReadback` · `SurfaceDevice`（Present）**三词勿混**。勿对 ComputeReadback 调 `tick`；勿对 Fullscreen 调 `setMeshes`；勿对 `SurfaceDevice` 调 `createBuffer`。
+
+**线程：** 细 API `Device` **单线程亲和**（创建线程唯一可调；违例抛错）。
 
 包名：
 
@@ -119,9 +125,30 @@ expect object WgpuRuntime {
 
 ---
 
-## API · Headless Compute（`kmp-wgpu`）
+## API · 细 API `Device` / `Buffer`（P0）
 
-### `HeadlessDevice`
+```kotlin
+createDevice(): Device?                    // H5 无同步 → createDeviceAsync
+createDeviceAsync { result -> … }
+
+device.createBuffer(sizeBytes, usage)     // BufferUsage 位或
+device.writeBuffer(buffer, offset, bytes)
+buffer.destroy()
+device.destroy()
+```
+
+| 规则 | 说明 |
+|---|---|
+| 命名 | `Device` **仅**细 API；Present 用 `SurfaceDevice` |
+| 线程 | 创建线程亲和；跨线程 → `IllegalStateException` |
+| 冒烟 | `DeviceBufferSample.runSync()` / `runAsync` |
+| H5 | 宿主须挂 `__kmpWgpu.createDevice` → `OffscreenDeviceSession.create()` |
+
+---
+
+## API · ComputeReadback（`kmp-wgpu`）
+
+### `ComputeReadback`
 
 | 成员 | 含义 |
 |---|---|
@@ -133,19 +160,19 @@ expect object WgpuRuntime {
 
 | API | 同步/异步 | 说明 |
 |---|---|---|
-| `createHeadlessDevice(): HeadlessDevice?` | 同步 | Android：短样本可用；**H5 无同步路径** → 请用 Async |
-| `createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit)` | 异步 | Android：后台线程后回调；H5：Promise。**`onDone` 可能不在 UI 线程** |
+| `createComputeReadback(): ComputeReadback?` | 同步 | Android：短样本可用；**H5 无同步路径** → 请用 Async |
+| `createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit)` | 异步 | Android：后台线程后回调；H5：Promise。**`onDone` 可能不在 UI 线程** |
 
 ### 粗块回读
 
 ```kotlin
-fun HeadlessDevice.computeReadback(
+fun ComputeReadback.computeReadback(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
 ): Result<FloatArray>
 
-fun HeadlessDevice.computeReadbackAsync(
+fun ComputeReadback.computeReadbackAsync(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
@@ -162,7 +189,7 @@ fun HeadlessDevice.computeReadbackAsync(
 
 | 端 | 同步 `computeReadback` | 异步 |
 |---|---|---|
-| Android | 有（**仅短样本**；大负载易卡主线程） | 线程池 `kmp-wgpu-headless` |
+| Android | 有（**仅短样本**；大负载易卡主线程） | 线程池 `kmp-wgpu-compute` |
 | H5 | **无** | 必须 `*Async` |
 | iOS / 鸿蒙 | 随绑定提供 | 可用 |
 
@@ -178,7 +205,7 @@ fun HeadlessDevice.computeReadbackAsync(
 ```kotlin
 import com.jlj.kmp.wgpu.COMPUTE_SAMPLE_DOUBLE_WGSL
 import com.jlj.kmp.wgpu.ComputeReadbackSample
-import com.jlj.kmp.wgpu.createHeadlessDeviceAsync
+import com.jlj.kmp.wgpu.createComputeReadbackAsync
 import com.jlj.kmp.wgpu.computeReadbackAsync
 
 ComputeReadbackSample.run { result ->
@@ -186,8 +213,8 @@ ComputeReadbackSample.run { result ->
         .onFailure { err -> /* 处理失败 */ }
 }
 
-createHeadlessDeviceAsync { created ->
-    val device = created.getOrElse { return@createHeadlessDeviceAsync }
+createComputeReadbackAsync { created ->
+    val device = created.getOrElse { return@createComputeReadbackAsync }
     device.computeReadbackAsync(
         shaderWgsl = COMPUTE_SAMPLE_DOUBLE_WGSL,
         input = floatArrayOf(1f, 2f, 3f, 4f),
@@ -237,11 +264,11 @@ v1 仅宽高（近 wgpu SurfaceConfiguration 子集）。
 
 | 成员 | 含义 |
 |---|---|
-| `device` | 绑定的 `Device`（与表面同生同灭） |
+| `surfaceDevice` | 绑定的 `SurfaceDevice`（与表面同生同灭） |
 | `configuration` | 当前宽高配置 |
 | `configure(config)` | 更新宽高并 `resize` 到底层；宽高至少为 1 |
 
-v1：Device 在 create 时已绑窗口 / canvas；销毁走 `FullscreenPass.destroy()` / `device.destroy()`。
+Present Session 在 create 时已绑窗口 / canvas；销毁走 `FullscreenPass.destroy()` / `surfaceDevice.destroy()`。
 
 ---
 
@@ -251,7 +278,7 @@ v1：Device 在 create 时已绑窗口 / canvas；销毁走 `FullscreenPass.dest
 
 ```kotlin
 class FullscreenPass(val gpuSurface: GpuSurface) {
-    val device: Device
+    val surfaceDevice: SurfaceDevice
     fun resize(width: Int, height: Int)
     fun setFragmentShader(wgslFs: String): Boolean
     fun setPlaying(playing: Boolean)
@@ -273,7 +300,7 @@ class FullscreenPass(val gpuSurface: GpuSurface) {
 | `backendId()` | 运行时真实后端字符串（如 Vulkan / GL / Metal / BrowserWebGpu 一类）；**以返回值为准**，勿写死端=某 API |
 | `lastErrorCode()` / `lastErrorMessage()` | 最近一次错误码 / 文案 |
 | `drainErrors()` | 取出并清空积压错误列表 `(code, message)` |
-| `destroy()` | 销毁底层 Device（释放 Session） |
+| `destroy()` | 销毁底层 Session（含 `SurfaceDevice`） |
 
 约定：
 
@@ -339,18 +366,19 @@ H5：无 WebGPU → create 失败（诚实 `BLOCKED` 语义由上层映射）；
 
 ---
 
-## API · 类型壳（0.1.0 多数不可当细 FFI 用）
+## API · 类型壳（细 API 分期；P0 已交付 Device/Buffer）
 
-包 `com.jlj.kmp.wgpu` 里还有近 wgpu 的概念壳，**热路径仍是 Headless / FullscreenPass / ModelPass 粗块**：
+包 `com.jlj.kmp.wgpu` 里还有近 wgpu 的概念壳。**0.2 P0** 起：细 API `Device`/`Buffer` 已可用；粗块热路径仍是 `ComputeReadback` / `FullscreenPass` / `ModelPass`：
 
-| 类型 | 0.1.0 状态 |
+| 类型 | 状态 |
 |---|---|
-| `Instance` / `Adapter` / `Device` / `Queue` | Device 有 `handle`、`queue`、`destroy()`；Present 经 surface 工厂创建 |
-| `ShaderModule` / `RenderPipeline` / `Buffer` / `Texture` / `BindGroup` | **占位壳**（多仅 `label`） |
+| `Device` / `Queue` / `Buffer` | **P0 有**（无窗口；create / write / destroy；单线程亲和） |
+| `Instance` / `Adapter` | 壳；Present 经 surface 工厂创建 |
+| `ShaderModule` / `RenderPipeline` / `Texture` / `BindGroup` | **占位壳**（多仅 `label`）；P1+ |
 | `CommandEncoder` | 仅内部式 `recordFullscreenTick` / `takePendingTickDt`；**无**逐条 draw FFI |
 | `WgpuHandle` | expect：Android `Long`；H5 为 dynamic session 等 |
 
-需要细粒度 CommandEncoder / 多物体渲染时：视为**规划中**，不要在 0.1.0 上硬拧。
+需要自拼 Compute / 逐条 draw 时：见 [roadmap](roadmap-wgpu-primitives.md)；勿在粗块 API 上硬拧。
 
 ---
 
@@ -373,15 +401,16 @@ WgpuRuntime.blockedMessage()
 | 坑 | 现象 | 怎么避 |
 |---|---|---|
 | 只加 Maven、忘 native | create 失败 / UnsatisfiedLinkError | 按上表补 `.so` / Pod / ohpm / wasm |
-| H5 用同步 Headless | 不可用 | 一律 `*Async` |
+| H5 用同步 `createDevice` / ComputeReadback | 不可用 | 一律 `*Async` |
 | Android 主线程大 compute | 卡顿 / ANR 风险 | 短样本同步；大负载 Async |
 | 回调里直接改 UI | 线程错误 | `onDone` 可能不在调用线程 |
-| headless 去 `tick` | 未定义 | 分表，各用各的 API |
+| 对 ComputeReadback 调 `tick` | 未定义 | 分表，各用各的 API |
+| 跨线程调细 API `Device` | `IllegalStateException` | 创建线程唯一可调 |
 | Fullscreen 上调 `setMeshes` | 未定义 | ModelPass 另表创建 |
 | ModelPass 塞 glb/PNG 字节 | 无此 API | 上层解码后再 `setMeshes` / `setBaseColorRgba` |
 | Model 比 GLES 明显偏暗 | 曾优先 sRGB + `UnormSrgb` | 非 sRGB surface + `Rgba8Unorm`；重编 native |
 | H5 Model 无 WebGPU | create 失败 | 诚实失败；勿用 WebGL 冒充 |
-| 期望细粒度 Buffer/draw FFI | 类型多为壳 | 热路径只承诺粗块 |
+| 期望自拼 Compute / 逐条 draw | P0 仅 Buffer | 见 Roadmap P1+；粗块仍可用 |
 | iOS 开裸 `xcodeproj` | 链不上 | 开 **xcworkspace** |
 | 改了 Rust 只编 Kotlin | 旧 `.so` 行为 | 重跑 `build-*.sh`（含 wasm） |
 | 鸿蒙当 Vulkan 必成 | 建 surface 失败 | 当前主路径 GLES；查 `backendId()` |
@@ -392,7 +421,7 @@ WgpuRuntime.blockedMessage()
 | 路径 | 角色 |
 |---|---|
 | [`sample/`](../sample/) | 独立冒烟说明 |
-| [`kmp-wgpu/`](../kmp-wgpu/) | Kotlin 原语（含 Headless） |
+| [`kmp-wgpu/`](../kmp-wgpu/) | Kotlin 原语（细 API Device · ComputeReadback） |
 | [`kmp-wgpu-surface/`](../kmp-wgpu-surface/) | Surface + FullscreenPass + ModelPass |
 | [`kmp-wgpu-native/`](../kmp-wgpu-native/) | Rust · 各端产物（Fullscreen / Model 分表） |
 | 根 [README.md](../README.md) | 路人 |

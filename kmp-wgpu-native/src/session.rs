@@ -1,5 +1,5 @@
 //! H5 wasm 泵帧 Session：包装 [`crate::fullscreen_pass`]；HtmlCanvas / OffscreenCanvas。
-//! 另：headless Compute（v1.1）[`HeadlessComputeSession`]；ModelPass [`KmpWgpuModelSession`]。
+//! 另：无窗口 Device [`OffscreenDeviceSession`]（wasm）；ModelPass [`KmpWgpuModelSession`]。
 
 use crate::compute_readback::{HeadlessCompute, SAMPLE_DOUBLE_WGSL};
 use crate::fullscreen_pass::FullscreenSessionCore;
@@ -124,16 +124,16 @@ impl KmpWgpuSession {
     }
 }
 
-/// Headless Compute + 回读（ADR 0013 v1.1）；与 [`KmpWgpuSession`] 分型，勿混用。
-#[wasm_bindgen]
-pub struct HeadlessComputeSession {
+/// 无窗口 Device（细 API + ComputeReadback 糖）；与 [`KmpWgpuSession`] 分型，勿混用。
+#[wasm_bindgen(js_name = OffscreenDeviceSession)]
+pub struct OffscreenDeviceSession {
     inner: HeadlessCompute,
 }
 
-#[wasm_bindgen]
-impl HeadlessComputeSession {
+#[wasm_bindgen(js_class = OffscreenDeviceSession)]
+impl OffscreenDeviceSession {
     /// 无 canvas 建 Device/Queue（WebGPU / WebGL 回退由实例 backends 决定）。
-    pub async fn create() -> Result<HeadlessComputeSession, JsValue> {
+    pub async fn create() -> Result<OffscreenDeviceSession, JsValue> {
         console_error_panic_hook::set_once();
         let inner = HeadlessCompute::create(true)
             .await
@@ -150,6 +150,36 @@ impl HeadlessComputeSession {
     #[wasm_bindgen(js_name = sampleDoubleWgsl)]
     pub fn sample_double_wgsl() -> String {
         SAMPLE_DOUBLE_WGSL.to_string()
+    }
+
+    /// P0：创建 Buffer；返回不透明数值句柄。
+    #[wasm_bindgen(js_name = createBuffer)]
+    pub fn create_buffer(&self, size_bytes: f64, usage: u32) -> Result<f64, JsValue> {
+        let ptr = self
+            .inner
+            .create_buffer(size_bytes as u64, usage)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(ptr as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = writeBuffer)]
+    pub fn write_buffer(
+        &self,
+        buffer: f64,
+        offset: f64,
+        data: js_sys::Uint8Array,
+    ) -> Result<(), JsValue> {
+        let mut bytes = vec![0u8; data.length() as usize];
+        data.copy_to(&mut bytes);
+        self.inner
+            .write_buffer(buffer as u64 as *mut wgpu::Buffer, offset as u64, &bytes)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = destroyBuffer)]
+    pub fn destroy_buffer(&self, buffer: f64) {
+        let _ = self;
+        HeadlessCompute::destroy_buffer(buffer as u64 as *mut wgpu::Buffer);
     }
 
     /// 粗块：WGSL compute + Float32Array 回读。

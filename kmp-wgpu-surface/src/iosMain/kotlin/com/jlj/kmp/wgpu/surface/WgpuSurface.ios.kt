@@ -2,7 +2,7 @@
 
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.WgpuRuntime
 import com.jlj.kmp.wgpu.iosPlatform
 import kotlinx.cinterop.COpaquePointer
@@ -20,9 +20,9 @@ object IosSurfaces {
         height: Int,
     ): GpuSurface? {
         WgpuRuntime.createInstance()
-        val device = iosPlatform().createDeviceFromMetalLayer(metalLayer, width, height) ?: return null
+        val device = iosPlatform().createSurfaceDeviceFromMetalLayer(metalLayer, width, height) ?: return null
         return GpuSurface(
-            device = device,
+            surfaceDevice = device,
             initialConfig = SurfaceConfiguration(width.coerceAtLeast(1), height.coerceAtLeast(1)),
         )
     }
@@ -30,6 +30,6 @@ object IosSurfaces {
     fun lastCreateError(): String = iosPlatform().lastCreateError()
 }
 
-internal actual fun resizePlatform(device: Device, width: Int, height: Int) {
-    iosPlatform().resize(device.handle, width, height)
+internal actual fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int) {
+    iosPlatform().resize(surfaceDevice.handle, width, height)
 }

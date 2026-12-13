@@ -2,10 +2,10 @@
 
 package com.jlj.kmp.wgpu
 
-import kmp.wgpu.native.cinterop.kmp_wgpu_headless_backend_id
-import kmp.wgpu.native.cinterop.kmp_wgpu_headless_compute_readback
-import kmp.wgpu.native.cinterop.kmp_wgpu_headless_create
-import kmp.wgpu.native.cinterop.kmp_wgpu_headless_destroy
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_backend_id
+import kmp.wgpu.native.cinterop.kmp_wgpu_compute_readback_run
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy
 import kmp.wgpu.native.cinterop.kmp_wgpu_last_create_error
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
@@ -29,19 +29,19 @@ private fun lastCreateError(): String =
         if (buf[0].toInt() == 0) "" else buf.toKString()
     }
 
-actual fun createHeadlessDevice(): HeadlessDevice? {
+actual fun createComputeReadback(): ComputeReadback? {
     if (!WgpuRuntime.isAvailable()) return null
-    val handle = runCatching { kmp_wgpu_headless_create().toLong() }.getOrDefault(0L)
+    val handle = runCatching { kmp_wgpu_device_create().toLong() }.getOrDefault(0L)
     if (handle == 0L) return null
-    return HeadlessDevice(handle) { h ->
-        runCatching { kmp_wgpu_headless_destroy(h.toULong()) }
+    return ComputeReadback(handle) { h ->
+        runCatching { kmp_wgpu_device_destroy(h.toULong()) }
     }
 }
 
-actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
+actual fun createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit) {
     // 短样本：同步创建；Demo 在 UI 线程调用可接受
     try {
-        val device = createHeadlessDevice()
+        val device = createComputeReadback()
         if (device == null) {
             val err = lastCreateError().ifBlank { WgpuRuntime.blockedMessage() }
             onDone(Result.failure(IllegalStateException(err)))
@@ -53,7 +53,7 @@ actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
     }
 }
 
-actual fun HeadlessDevice.computeReadback(
+actual fun ComputeReadback.computeReadback(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
@@ -72,7 +72,7 @@ actual fun HeadlessDevice.computeReadback(
     val n = runCatching {
         input.usePinned { inPin ->
             out.usePinned { outPin ->
-                kmp_wgpu_headless_compute_readback(
+                kmp_wgpu_compute_readback_run(
                     handle.toULong(),
                     shaderWgsl,
                     inPin.addressOf(0),
@@ -95,7 +95,7 @@ actual fun HeadlessDevice.computeReadback(
     }
 }
 
-actual fun HeadlessDevice.computeReadbackAsync(
+actual fun ComputeReadback.computeReadbackAsync(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
@@ -105,13 +105,13 @@ actual fun HeadlessDevice.computeReadbackAsync(
 }
 
 /** 调试用：headless backend id。 */
-fun HeadlessDevice.ohosBackendId(): String {
+fun ComputeReadback.ohosBackendId(): String {
     if (handle == 0L) return "wgpu-blocked"
     return memScoped {
         val cap = 128u
         val buf = allocArray<ByteVar>(cap.toInt())
         runCatching {
-            kmp_wgpu_headless_backend_id(handle.toULong(), buf, cap)
+            kmp_wgpu_device_backend_id(handle.toULong(), buf, cap)
         }.getOrDefault(0u)
         if (buf[0].toInt() == 0) "wgpu-blocked" else buf.toKString()
     }

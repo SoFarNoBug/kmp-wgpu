@@ -3,6 +3,11 @@
 package com.jlj.kmp.wgpu
 
 import kmp.wgpu.native.cinterop.kmp_wgpu_abi_version
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_buffer
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_buffer
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_write_buffer
 import kmp.wgpu.native.cinterop.kmp_wgpu_has_wgpu
 import kmp.wgpu.native.cinterop.kmp_wgpu_last_create_error
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_backend_id
@@ -51,6 +56,8 @@ import kotlinx.cinterop.usePinned
 
 actual typealias WgpuHandle = Long
 
+actual fun currentThreadId(): Long = platform.posix.pthread_self().toLong()
+
 object OhosWgpuPlatform : WgpuPlatform {
     @Volatile
     private var _probed: Boolean? = null
@@ -77,12 +84,60 @@ object OhosWgpuPlatform : WgpuPlatform {
         }
     }
 
-    override fun destroyDevice(handle: WgpuHandle) {
+    override fun destroySurfaceDevice(handle: WgpuHandle) {
         if (handle == 0L || !isLibraryLoaded()) return
         runCatching { kmp_wgpu_session_destroy(handle.toULong()) }
     }
 
-    fun createDeviceFromNativeWindow(window: COpaquePointer?, width: Int, height: Int): Device? {
+    override fun createOffscreenDevice(): WgpuHandle {
+        if (!isLibraryLoaded()) return 0L
+        return runCatching { kmp_wgpu_device_create().toLong() }.getOrDefault(0L)
+    }
+
+    override fun destroyOffscreenDevice(handle: WgpuHandle) {
+        if (handle == 0L || !isLibraryLoaded()) return
+        runCatching { kmp_wgpu_device_destroy(handle.toULong()) }
+    }
+
+    override fun createBuffer(deviceHandle: WgpuHandle, sizeBytes: Long, usage: Int): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            kmp_wgpu_device_create_buffer(deviceHandle.toULong(), sizeBytes.toULong(), usage.toUInt()).toLong()
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun writeBuffer(
+        deviceHandle: WgpuHandle,
+        bufferHandle: WgpuHandle,
+        offset: Long,
+        data: ByteArray,
+    ): Boolean {
+        if (deviceHandle == 0L || bufferHandle == 0L || !isLibraryLoaded()) return false
+        if (data.isEmpty()) return false
+        return data.usePinned { pinned ->
+            runCatching {
+                kmp_wgpu_device_write_buffer(
+                    deviceHandle.toULong(),
+                    bufferHandle.toULong(),
+                    offset.toULong(),
+                    pinned.addressOf(0),
+                    data.size.toUInt(),
+                ) == 1u
+            }.getOrDefault(false)
+        }
+    }
+
+    override fun destroyBuffer(deviceHandle: WgpuHandle, bufferHandle: WgpuHandle) {
+        if (bufferHandle == 0L || !isLibraryLoaded()) return
+        runCatching {
+            kmp_wgpu_device_destroy_buffer(deviceHandle.toULong(), bufferHandle.toULong())
+        }
+    }
+
+    override fun lastGpuError(): String = lastCreateError()
+
+    fun createSurfaceDeviceFromNativeWindow(window: COpaquePointer?, width: Int, height: Int): SurfaceDevice? {
         if (window == null || !isLibraryLoaded()) return null
         val handle = runCatching {
             kmp_wgpu_session_create_ohos(
@@ -92,7 +147,7 @@ object OhosWgpuPlatform : WgpuPlatform {
             ).toLong()
         }.getOrDefault(0L)
         if (handle == 0L) return null
-        return Device(handle, this)
+        return SurfaceDevice(handle, this)
     }
 
     fun abiVersion(): Int {

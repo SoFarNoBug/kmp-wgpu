@@ -1,18 +1,19 @@
 # 开发者文档 · kmp-wgpu
 
 给**维护 / 共建本仓**的开发者。  
-路人看根 [README.md](README.md)；接入工程看 [docs/guide.md](docs/guide.md)。
+路人看根 [README.md](README.md)；接入工程看 [docs/guide.md](docs/guide.md)；版本演进看 [docs/roadmap-wgpu-primitives.md](docs/roadmap-wgpu-primitives.md)。
 
 ## 仓库布局
 
 | 路径 | 职责 |
 |---|---|
-| `kmp-wgpu/` | KMP 原语（Headless Compute、Runtime / Device 壳） |
+| `kmp-wgpu/` | KMP 原语（细 API Device/Buffer、ComputeReadback、Runtime） |
 | `kmp-wgpu-surface/` | 可选 Present · `FullscreenPass` · `ModelPass` · `*Surfaces` |
 | `kmp-wgpu-native/` | Rust + wgpu 30 · 各端 `.so` / xcframework / wasm（Fullscreen + Model **分表**） |
 | `ohosInclude/` | 下游 Ohos `includeBuild` 用的 KBA composite（主 settings 无 `ohosArm64`） |
 | `sample/` | 独立冒烟说明 |
 | `docs/guide.md` | 接入手册 |
+| `docs/roadmap-wgpu-primitives.md` | 原语完整化版本 Roadmap（细 API · 0.2+） |
 
 本仓是跨端 **wgpu 原语层**：通用算力与 Present 粗块（Fullscreen / Model）。不要把上层业务 Session / glTF 解析 / 特效目录塞回本仓。
 

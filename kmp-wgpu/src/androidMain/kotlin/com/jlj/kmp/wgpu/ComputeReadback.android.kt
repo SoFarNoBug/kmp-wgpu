@@ -1,37 +1,37 @@
-package com.jlj.kmp.wgpu
+﻿package com.jlj.kmp.wgpu
 
 import java.util.concurrent.Executors
 
 /**
  * @CreateDate: 2026/11/16
  * @Author: jlj
- * @Description: Android headless Compute + 回读 → JNI（与 Surface Session 分表）。
+ * @Description: Android ComputeReadback 糖 → JNI（与 Surface Session / 细 API Device 分表命名）。
  */
 
-private val headlessExecutor = Executors.newSingleThreadExecutor { r ->
-    Thread(r, "kmp-wgpu-headless").apply { isDaemon = true }
+private val computeExecutor = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "kmp-wgpu-compute-readback").apply { isDaemon = true }
 }
 
-actual fun createHeadlessDevice(): HeadlessDevice? {
+actual fun createComputeReadback(): ComputeReadback? {
     if (!WgpuRuntime.isAvailable()) return null
-    val handle = AndroidWgpuPlatform.createHeadless()
+    val handle = AndroidWgpuPlatform.createOffscreenDevice()
     if (handle == 0L) return null
-    return HeadlessDevice(handle) { h ->
-        AndroidWgpuPlatform.destroyHeadless(h as Long)
+    return ComputeReadback(handle) { h ->
+        AndroidWgpuPlatform.destroyOffscreenDevice(h as Long)
     }
 }
 
-actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
-    headlessExecutor.execute {
+actual fun createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit) {
+    computeExecutor.execute {
         try {
-            val device = createHeadlessDevice()
-            if (device == null) {
+            val session = createComputeReadback()
+            if (session == null) {
                 val err = AndroidWgpuPlatform.lastCreateError().ifBlank {
                     WgpuRuntime.blockedMessage()
                 }
                 onDone(Result.failure(IllegalStateException(err)))
             } else {
-                onDone(Result.success(device))
+                onDone(Result.success(session))
             }
         } catch (t: Throwable) {
             onDone(Result.failure(t))
@@ -39,17 +39,17 @@ actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
     }
 }
 
-actual fun HeadlessDevice.computeReadback(
+actual fun ComputeReadback.computeReadback(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
 ): Result<FloatArray> {
     if (!isAlive) {
-        return Result.failure(IllegalStateException("headless device destroyed"))
+        return Result.failure(IllegalStateException("ComputeReadback destroyed"))
     }
     val handle = this.handle as Long
     if (handle == 0L) {
-        return Result.failure(IllegalStateException("headless handle is 0"))
+        return Result.failure(IllegalStateException("ComputeReadback handle is 0"))
     }
     if (input.isEmpty()) {
         return Result.failure(IllegalArgumentException("empty input"))
@@ -71,7 +71,7 @@ actual fun HeadlessDevice.computeReadback(
     }
 }
 
-actual fun HeadlessDevice.computeReadbackAsync(
+actual fun ComputeReadback.computeReadbackAsync(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
@@ -80,7 +80,7 @@ actual fun HeadlessDevice.computeReadbackAsync(
     val wgslCopy = shaderWgsl
     val inputCopy = input.copyOf()
     val wg = workgroupCountX.coerceAtLeast(1)
-    headlessExecutor.execute {
+    computeExecutor.execute {
         onDone(computeReadback(wgslCopy, inputCopy, wg))
     }
 }

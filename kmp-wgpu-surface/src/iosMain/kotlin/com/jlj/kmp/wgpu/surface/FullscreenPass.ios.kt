@@ -1,6 +1,6 @@
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.iosPlatform
 
 /**
@@ -9,24 +9,24 @@ import com.jlj.kmp.wgpu.iosPlatform
  * @Description: iOS FullscreenPass → IosWgpuPlatform cinterop。
  */
 
-internal actual fun platformSetFragmentShader(device: Device, wgslFs: String): Boolean =
-    iosPlatform().setFragmentShader(device.handle, wgslFs)
+internal actual fun platformSetFragmentShader(surfaceDevice: SurfaceDevice, wgslFs: String): Boolean =
+    iosPlatform().setFragmentShader(surfaceDevice.handle, wgslFs)
 
-internal actual fun platformSetPlaying(device: Device, playing: Boolean) {
-    iosPlatform().setPlaying(device.handle, playing)
+internal actual fun platformSetPlaying(surfaceDevice: SurfaceDevice, playing: Boolean) {
+    iosPlatform().setPlaying(surfaceDevice.handle, playing)
 }
 
-internal actual fun platformTick(device: Device, dtSecs: Float): Boolean =
-    iosPlatform().tick(device.handle, dtSecs)
+internal actual fun platformTick(surfaceDevice: SurfaceDevice, dtSecs: Float): Boolean =
+    iosPlatform().tick(surfaceDevice.handle, dtSecs)
 
-internal actual fun platformBackendId(device: Device): String =
-    iosPlatform().backendId(device.handle)
+internal actual fun platformBackendId(surfaceDevice: SurfaceDevice): String =
+    iosPlatform().backendId(surfaceDevice.handle)
 
-internal actual fun platformLastErrorCode(device: Device): String =
-    iosPlatform().lastErrorCode(device.handle)
+internal actual fun platformLastErrorCode(surfaceDevice: SurfaceDevice): String =
+    iosPlatform().lastErrorCode(surfaceDevice.handle)
 
-internal actual fun platformLastErrorMessage(device: Device): String =
-    iosPlatform().lastErrorMessage(device.handle)
+internal actual fun platformLastErrorMessage(surfaceDevice: SurfaceDevice): String =
+    iosPlatform().lastErrorMessage(surfaceDevice.handle)
 
-internal actual fun platformDrainErrors(device: Device): List<Pair<String, String>> =
-    iosPlatform().drainErrors(device.handle)
+internal actual fun platformDrainErrors(surfaceDevice: SurfaceDevice): List<Pair<String, String>> =
+    iosPlatform().drainErrors(surfaceDevice.handle)

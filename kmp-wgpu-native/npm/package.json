@@ -1,7 +1,7 @@
 {
  "name": "@sofarnobug/kmp-wgpu-native",
  "version": "0.1.0",
-  "description": "Browser wasm glue for kmp-wgpu: fullscreen GPU present and headless compute",
+  "description": "Browser wasm glue for kmp-wgpu: fullscreen GPU present and offscreen Device / ComputeReadback",
  "main": "kmp_wgpu_native.js",
  "files": [
  "kmp_wgpu_native.js",

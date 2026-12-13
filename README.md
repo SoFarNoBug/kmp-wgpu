@@ -6,7 +6,7 @@
 
 你可以用它：
 
-- **算**：无窗口把大批并行计算丢给 GPU，结果再拿回 CPU（Headless Compute）
+- **算**：无窗口把大批并行计算丢给 GPU，结果再拿回 CPU（ComputeReadback）
 - **画（全屏片元）**：往 Surface / MetalLayer / XComponent / Canvas 上跑全屏片元，热换 shader（FullscreenPass）
 - **画（网格）**：独立 **ModelPass**——灌交错网格（pos+nrm+uv）+ baseColor RGBA + MR / 多灯，与 Fullscreen **分表**
 
@@ -19,7 +19,7 @@
 | 语言 | Kotlin Multiplatform 脸 + Rust/`wgpu` 实现 |
 | License | MIT |
 
-> **路人读本页。** 完整接入 / **API 全表**（Headless · FullscreenPass · 工厂 · 类型壳）→ [docs/guide.md](docs/guide.md)。构建 / 发版 / **渠道状态** → [开发者文档](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md)。
+> **路人读本页。** 完整接入 / **API 全表**（细 API Device · ComputeReadback · FullscreenPass · ModelPass）→ [docs/guide.md](docs/guide.md)。构建 / 发版 / **渠道状态** → [开发者文档](CONTRIBUTING.md) · [CHANGELOG](CHANGELOG.md)。
 
 ---
 
@@ -58,7 +58,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 |---|---|---|
 | 全屏 / 局部自定义片元特效、后处理、可视化 | **已有** | `FullscreenPass`：换 WGSL 片元 + 宿主外泵 `tick` |
 | 网格 Present（UV + baseColor + MR） | **已有** | `ModelPass`：与 Fullscreen **分表**；色域对齐 GLES（非 sRGB + `Rgba8Unorm`） |
-| 无窗口并行数值计算（结果回 CPU） | **已有** | Headless：`FloatArray` → GPU → `FloatArray` |
+| 无窗口并行数值计算（结果回 CPU） | **已有** | ComputeReadback 糖；细 API `Device`/`Buffer`（P0） |
 | 图像 / 视频类并行处理、LUT、卷积尖刺 | **规划中** | 今日可用粗块 compute 打样；更丰富缓冲 / 纹理路径待补 |
 | 粒子 / 物理 / 流体等仿真（compute + 可选 Present） | **规划中** | 能力在 WebGPU 模型内；本库细粒度 dispatch 未齐 |
 | 端侧 ML 推理加速（GPGPU） | **规划中** | 生态常见于 WebGPU compute；本库尚未做成推理 SDK |
@@ -68,11 +68,11 @@ kmp_wgpu_native（Rust + wgpu 30）
 
 **已交付粗块：**
 
-1. **Headless Compute 回读**——无窗口算完拿数（0.1.0）  
+1. **ComputeReadback 回读**——无窗口算完拿数（0.1.0）  
 2. **FullscreenPass Present**——有窗口换片元出画（0.1.0）  
 3. **ModelPass Present**——网格 + 贴图/MR（Unreleased；四端）
 
-`Buffer` / `Texture` / `Pipeline` 等类型多为壳；更细的 CommandEncoder FFI 不在本波范围。细节见模块 [kmp-wgpu/README.md](kmp-wgpu/README.md) · [docs/guide.md](docs/guide.md)。
+细 API **P0**：`Device` / `Buffer`（create/write/destroy）。`Texture` / `Pipeline` / 逐条 draw 见 [原语 Roadmap](docs/roadmap-wgpu-primitives.md)。细节：[kmp-wgpu/README.md](kmp-wgpu/README.md) · [docs/guide.md](docs/guide.md)。
 
 ---
 
@@ -104,7 +104,7 @@ pass.backendId()
 
 | 模块 | Maven / 分发 | 你得到什么 |
 |---|---|---|
-| **kmp-wgpu** | `io.github.sofarnobug:kmp-wgpu:0.1.0` | Headless Device、`computeReadback*`、Runtime / Device 句柄 |
+| **kmp-wgpu** | `io.github.sofarnobug:kmp-wgpu:0.1.0` | ComputeReadback、`computeReadback*`、Runtime / Device 句柄 |
 | **kmp-wgpu-surface** | `io.github.sofarnobug:kmp-wgpu-surface:0.1.0` | `*Surfaces`、`FullscreenPass`、`ModelPass` |
 | **kmp-wgpu-native** | 按端：`.so` / Pod / ohpm / npm | Rust 运行时（`libkmp_wgpu_native`；含 Model 分表） |
 
@@ -131,40 +131,38 @@ dependencies {
 
 ---
 
-## 两条路径（概念）
+## 路径（概念 · ADR 0001）
 
 ```text
-┌─ Headless ─────────────────────────────────────┐
-│  createHeadlessDevice[Async]                   │
-│       ↓                                        │
-│  computeReadback[Async](WGSL, FloatArray)      │
-│       ↓                                        │
+┌─ 细 API Device（P0 Buffer）────────────────────┐
+│  createDevice[Async] → createBuffer/writeBuffer│
+└────────────────────────────────────────────────┘
+
+┌─ ComputeReadback 糖 ───────────────────────────┐
+│  createComputeReadback[Async]                   │
+│       ↓ computeReadback[Async](WGSL, FloatArray)│
 │  Result<FloatArray>  →  destroy()              │
 └────────────────────────────────────────────────┘
 
 ┌─ Present · FullscreenPass ─────────────────────┐
-│  *Surfaces.create(窗口)  →  GpuSurface          │
-│       ↓                                        │
-│  FullscreenPass                                │
-│       ↓ setFragmentShader(WGSL)                │
-│  每帧 tick(dt)  ← 宿主外泵                     │
+│  *Surfaces → GpuSurface.surfaceDevice          │
+│  FullscreenPass · setFragmentShader · tick     │
 └────────────────────────────────────────────────┘
 
 ┌─ Present · ModelPass（与 Fullscreen 分表）──────┐
-│  ModelPass.create(窗口…)                       │
-│       ↓ setMeshes / setBaseColorRgba / setFrame│
-│  每帧 tick(dt)  ← 宿主外泵                     │
+│  ModelPass.create · setMeshes · tick           │
 └────────────────────────────────────────────────┘
 ```
 
 约定：
 
-- **一次** `tick` / **一次** `computeReadback` = **一轮**完整 GPU 工作（encode + submit，Present 再加 present）
-- Headless、FullscreenPass、ModelPass **三表分立**：勿混句柄；ModelPass **不懂** glTF/PNG（只吃已展开数据）
+- **一次** `tick` / **一次** `computeReadback` = **一轮**完整 GPU 工作
+- `Device` / `ComputeReadback` / `SurfaceDevice` **分表命名**；ModelPass **不懂** glTF/PNG
+- 演进路线：[docs/roadmap-wgpu-primitives.md](docs/roadmap-wgpu-primitives.md)
 
 ---
 
-## 最小接入 · Headless Compute
+## 最小接入 · ComputeReadback
 
 把 `FloatArray` 送进 GPU，按 WGSL 算完再拿回来。默认可复现示例：`out[i] = in[i] * 2`。
 
@@ -182,11 +180,11 @@ ComputeReadbackSample.run { result ->
 
 ```kotlin
 import com.jlj.kmp.wgpu.COMPUTE_SAMPLE_DOUBLE_WGSL
-import com.jlj.kmp.wgpu.createHeadlessDeviceAsync
+import com.jlj.kmp.wgpu.createComputeReadbackAsync
 import com.jlj.kmp.wgpu.computeReadbackAsync
 
-createHeadlessDeviceAsync { created ->
-    val device = created.getOrElse { return@createHeadlessDeviceAsync }
+createComputeReadbackAsync { created ->
+    val device = created.getOrElse { return@createComputeReadbackAsync }
     device.computeReadbackAsync(
         shaderWgsl = COMPUTE_SAMPLE_DOUBLE_WGSL,
         input = floatArrayOf(1f, 2f, 3f, 4f),
@@ -252,7 +250,7 @@ println(pass.backendId())
 
 | | Android | iOS | 鸿蒙 | H5 |
 |---|---|---|---|---|
-| Headless Compute | ✅ | ✅ | ✅ | ✅（仅 Async） |
+| ComputeReadback | ✅ | ✅ | ✅ | ✅（仅 Async） |
 | FullscreenPass | ✅ Surface | ✅ CAMetalLayer | ✅ OHNativeWindow | ✅ Canvas |
 | ModelPass（网格+贴图/MR） | ✅ | ✅ | ✅ | ✅（仅 WebGPU；无则 create 失败） |
 | 片元热换 | ✅ | ✅ | ✅ | ✅ |
@@ -279,7 +277,7 @@ A. **以真机 `backendId()` 为准。** Mate 60 Pro 实测为 **OpenGL ES 3**�
 A. **不一定。** 本仓同时启用 Vulkan 与 GLES，由适配器择优。
 
 **Q. 详细接入、每个 API 什么意思、避坑去哪看？**  
-A. → [docs/guide.md](docs/guide.md)（含 Headless / Present / `FullscreenPass` / 工厂参数表）。编 Rust / 发版 → [开发者文档](CONTRIBUTING.md)。
+A. → [docs/guide.md](docs/guide.md)（含细 API Device / ComputeReadback / Present / 工厂参数表）。编 Rust / 发版 → [开发者文档](CONTRIBUTING.md)。
 
 ---
 
@@ -287,11 +285,12 @@ A. → [docs/guide.md](docs/guide.md)（含 Headless / Present / `FullscreenPass
 
 | 路径 | 角色 |
 |---|---|
-| [`kmp-wgpu/`](kmp-wgpu/) | KMP 原语（含 Headless） |
+| [`kmp-wgpu/`](kmp-wgpu/) | KMP 原语（细 API Device · ComputeReadback） |
 | [`kmp-wgpu-surface/`](kmp-wgpu-surface/) | Surface + FullscreenPass |
 | [`kmp-wgpu-native/`](kmp-wgpu-native/) | Rust 实现与各端产物 |
 | [`sample/`](sample/) | 独立冒烟说明 |
-| [`docs/guide.md`](docs/guide.md) | 接入手册 |
+| [docs/guide.md](docs/guide.md) | 接入手册 |
+| [docs/roadmap-wgpu-primitives.md](docs/roadmap-wgpu-primitives.md) | 原语完整化版本 Roadmap（0.2+） |
 | [`CHANGELOG.md`](CHANGELOG.md) | 版本与分发渠道状态 |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 开发者文档 / 发版步骤 |
 

@@ -8,6 +8,8 @@ package com.jlj.kmp.wgpu
 
 actual typealias WgpuHandle = Any
 
+actual fun currentThreadId(): Long = 1L
+
 object JsWgpuPlatform : WgpuPlatform {
     override fun isLibraryLoaded(): Boolean {
         return js(
@@ -35,10 +37,86 @@ object JsWgpuPlatform : WgpuPlatform {
         }
     }
 
-    override fun destroyDevice(handle: WgpuHandle) {
+    override fun destroySurfaceDevice(handle: WgpuHandle) {
         js(
             "(function(s){ if (s && typeof s.free === 'function') s.free(); })",
         ).unsafeCast<(Any?) -> Unit>()(handle)
+    }
+
+    override fun createOffscreenDevice(): WgpuHandle {
+        // H5 仅异步路径；同步 create 返回占位 0 语义用空对象不可用
+        error("H5 createOffscreenDevice is async; use createDeviceAsync")
+    }
+
+    override fun destroyOffscreenDevice(handle: WgpuHandle) {
+        js(
+            """
+            (function(s){
+              if (!s) return;
+              if (typeof s.destroy === 'function') s.destroy();
+              else if (typeof s.free === 'function') s.free();
+            })
+            """,
+        ).unsafeCast<(Any?) -> Unit>()(handle)
+    }
+
+    override fun createBuffer(deviceHandle: WgpuHandle, sizeBytes: Long, usage: Int): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, size, usage){
+                  if (!dev || typeof dev.createBuffer !== 'function') return null;
+                  return dev.createBuffer(Number(size), usage|0);
+                })
+                """,
+            ).unsafeCast<(Any?, Double, Int) -> Any?>()(deviceHandle, sizeBytes.toDouble(), usage)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun writeBuffer(
+        deviceHandle: WgpuHandle,
+        bufferHandle: WgpuHandle,
+        offset: Long,
+        data: ByteArray,
+    ): Boolean {
+        return try {
+            js(
+                """
+                (function(dev, buf, offset, data){
+                  if (!dev || typeof dev.writeBuffer !== 'function') return false;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  dev.writeBuffer(buf, Number(offset), u8);
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, Double, ByteArray) -> Boolean>()(
+                deviceHandle,
+                bufferHandle,
+                offset.toDouble(),
+                data,
+            )
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun destroyBuffer(deviceHandle: WgpuHandle, bufferHandle: WgpuHandle) {
+        js(
+            """
+            (function(dev, buf){
+              if (dev && typeof dev.destroyBuffer === 'function') dev.destroyBuffer(buf);
+            })
+            """,
+        ).unsafeCast<(Any?, Any?) -> Unit>()(deviceHandle, bufferHandle)
+    }
+
+    override fun lastGpuError(): String {
+        return js(
+            "(window.__kmpWgpu && window.__kmpWgpu.lastError) ? String(window.__kmpWgpu.lastError) : ''",
+        ).unsafeCast<String>()
     }
 }
 

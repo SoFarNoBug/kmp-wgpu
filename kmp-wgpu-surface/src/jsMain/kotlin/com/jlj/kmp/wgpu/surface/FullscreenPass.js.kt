@@ -1,6 +1,6 @@
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.SurfaceDevice
 
 /**
  * @CreateDate: 2026/11/17
@@ -8,7 +8,7 @@ import com.jlj.kmp.wgpu.Device
  * @Description: H5 FullscreenPass → wasm setFragmentShader / tick。
  */
 
-internal actual fun platformSetFragmentShader(device: Device, wgslFs: String): Boolean {
+internal actual fun platformSetFragmentShader(surfaceDevice: SurfaceDevice, wgslFs: String): Boolean {
     return try {
         js(
             """
@@ -18,19 +18,19 @@ internal actual fun platformSetFragmentShader(device: Device, wgslFs: String): B
               return true;
             })
             """,
-        ).unsafeCast<(Any?, String) -> Boolean>()(device.handle, wgslFs)
+        ).unsafeCast<(Any?, String) -> Boolean>()(surfaceDevice.handle, wgslFs)
     } catch (_: Throwable) {
         false
     }
 }
 
-internal actual fun platformSetPlaying(device: Device, playing: Boolean) {
+internal actual fun platformSetPlaying(surfaceDevice: SurfaceDevice, playing: Boolean) {
     js(
         "(function(s, p){ if (s && typeof s.setPlaying === 'function') s.setPlaying(!!p); })",
-    ).unsafeCast<(Any?, Boolean) -> Unit>()(device.handle, playing)
+    ).unsafeCast<(Any?, Boolean) -> Unit>()(surfaceDevice.handle, playing)
 }
 
-internal actual fun platformTick(device: Device, dtSecs: Float): Boolean {
+internal actual fun platformTick(surfaceDevice: SurfaceDevice, dtSecs: Float): Boolean {
     return try {
         js(
             """
@@ -40,13 +40,13 @@ internal actual fun platformTick(device: Device, dtSecs: Float): Boolean {
               return true;
             })
             """,
-        ).unsafeCast<(Any?, Float) -> Boolean>()(device.handle, dtSecs)
+        ).unsafeCast<(Any?, Float) -> Boolean>()(surfaceDevice.handle, dtSecs)
     } catch (_: Throwable) {
         false
     }
 }
 
-internal actual fun platformBackendId(device: Device): String {
+internal actual fun platformBackendId(surfaceDevice: SurfaceDevice): String {
     return try {
         js(
             """
@@ -55,33 +55,33 @@ internal actual fun platformBackendId(device: Device): String {
               return 'wgpu-m0';
             })
             """,
-        ).unsafeCast<(Any?) -> String>()(device.handle)
+        ).unsafeCast<(Any?) -> String>()(surfaceDevice.handle)
     } catch (_: Throwable) {
         "wgpu-m0"
     }
 }
 
-internal actual fun platformLastErrorCode(device: Device): String {
+internal actual fun platformLastErrorCode(surfaceDevice: SurfaceDevice): String {
     return try {
         js(
             "(function(s){ return (s && typeof s.lastErrorCode === 'function') ? String(s.lastErrorCode()||'') : ''; })",
-        ).unsafeCast<(Any?) -> String>()(device.handle)
+        ).unsafeCast<(Any?) -> String>()(surfaceDevice.handle)
     } catch (_: Throwable) {
         ""
     }
 }
 
-internal actual fun platformLastErrorMessage(device: Device): String {
+internal actual fun platformLastErrorMessage(surfaceDevice: SurfaceDevice): String {
     return try {
         js(
             "(function(s){ return (s && typeof s.lastErrorMessage === 'function') ? String(s.lastErrorMessage()||'') : ''; })",
-        ).unsafeCast<(Any?) -> String>()(device.handle)
+        ).unsafeCast<(Any?) -> String>()(surfaceDevice.handle)
     } catch (_: Throwable) {
         ""
     }
 }
 
-internal actual fun platformDrainErrors(device: Device): List<Pair<String, String>> {
+internal actual fun platformDrainErrors(surfaceDevice: SurfaceDevice): List<Pair<String, String>> {
     return try {
         val flat = js(
             """
@@ -102,7 +102,7 @@ internal actual fun platformDrainErrors(device: Device): List<Pair<String, Strin
               return out;
             })
             """,
-        ).unsafeCast<(Any?) -> Array<String>>()(device.handle)
+        ).unsafeCast<(Any?) -> Array<String>>()(surfaceDevice.handle)
         val out = ArrayList<Pair<String, String>>(flat.size / 2)
         var i = 0
         while (i + 1 < flat.size) {

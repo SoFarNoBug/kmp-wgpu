@@ -11,6 +11,8 @@ import android.view.Surface
 
 actual typealias WgpuHandle = Long
 
+actual fun currentThreadId(): Long = Thread.currentThread().id
+
 object AndroidWgpuPlatform : WgpuPlatform {
     @Volatile
     private var _libraryLoaded: Boolean? = null
@@ -36,18 +38,18 @@ object AndroidWgpuPlatform : WgpuPlatform {
         }
     }
 
-    override fun destroyDevice(handle: WgpuHandle) {
+    override fun destroySurfaceDevice(handle: WgpuHandle) {
         if (handle == 0L || !isLibraryLoaded()) return
         runCatching { nativeDestroy(handle) }
     }
 
-    fun createDeviceFromSurface(surface: Surface, width: Int, height: Int): Device? {
+    fun createSurfaceDeviceFromSurface(surface: Surface, width: Int, height: Int): SurfaceDevice? {
         if (!isLibraryLoaded()) return null
         val handle = runCatching {
             nativeCreate(surface, width.coerceAtLeast(1), height.coerceAtLeast(1))
         }.getOrDefault(0L)
         if (handle == 0L) return null
-        return Device(handle, this)
+        return SurfaceDevice(handle, this)
     }
 
     fun abiVersion(): Int {
@@ -107,16 +109,43 @@ object AndroidWgpuPlatform : WgpuPlatform {
         return out
     }
 
-    /** Headless（v1.1）· 与 Surface Session 分表。 */
-    fun createHeadless(): Long {
+    /** 无窗口 Device / ComputeReadback 共用句柄 · 与 Surface Session 分表。 */
+    override fun createOffscreenDevice(): WgpuHandle {
         if (!isLibraryLoaded()) return 0L
-        return runCatching { nativeCreateHeadless() }.getOrDefault(0L)
+        return runCatching { nativeCreateOffscreenDevice() }.getOrDefault(0L)
     }
 
-    fun destroyHeadless(handle: Long) {
+    override fun destroyOffscreenDevice(handle: WgpuHandle) {
         if (handle == 0L || !isLibraryLoaded()) return
-        runCatching { nativeDestroyHeadless(handle) }
+        runCatching { nativeDestroyOffscreenDevice(handle) }
     }
+
+    override fun createBuffer(deviceHandle: WgpuHandle, sizeBytes: Long, usage: Int): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateBuffer(deviceHandle, sizeBytes, usage)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun writeBuffer(
+        deviceHandle: WgpuHandle,
+        bufferHandle: WgpuHandle,
+        offset: Long,
+        data: ByteArray,
+    ): Boolean {
+        if (deviceHandle == 0L || bufferHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            nativeWriteBuffer(deviceHandle, bufferHandle, offset, data)
+        }.getOrDefault(false)
+    }
+
+    override fun destroyBuffer(deviceHandle: WgpuHandle, bufferHandle: WgpuHandle) {
+        if (deviceHandle == 0L || bufferHandle == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyBuffer(deviceHandle, bufferHandle) }
+    }
+
+    override fun lastGpuError(): String = lastCreateError()
 
     fun computeReadback(
         handle: Long,
@@ -130,9 +159,9 @@ object AndroidWgpuPlatform : WgpuPlatform {
         }.getOrNull()
     }
 
-    fun headlessBackendId(handle: Long): String {
+    fun offscreenBackendId(handle: Long): String {
         if (handle == 0L || !isLibraryLoaded()) return "wgpu-blocked"
-        return runCatching { nativeHeadlessBackendId(handle) }.getOrDefault("wgpu-m0")
+        return runCatching { nativeOffscreenBackendId(handle) }.getOrDefault("wgpu-m0")
     }
 
     /** ModelPass · 与 Fullscreen Session 分表。 */
@@ -251,15 +280,23 @@ object AndroidWgpuPlatform : WgpuPlatform {
     private external fun nativeLastErrorCode(handle: Long): String
     private external fun nativeLastErrorMessage(handle: Long): String
     private external fun nativeDrainErrors(handle: Long): Array<String>
-    private external fun nativeCreateHeadless(): Long
-    private external fun nativeDestroyHeadless(handle: Long)
-    private external fun nativeHeadlessBackendId(handle: Long): String
+    private external fun nativeCreateOffscreenDevice(): Long
+    private external fun nativeDestroyOffscreenDevice(handle: Long)
+    private external fun nativeOffscreenBackendId(handle: Long): String
     private external fun nativeComputeReadback(
         handle: Long,
         wgsl: String,
         input: FloatArray,
         workgroupCountX: Int,
     ): FloatArray?
+    private external fun nativeCreateBuffer(deviceHandle: Long, sizeBytes: Long, usage: Int): Long
+    private external fun nativeWriteBuffer(
+        deviceHandle: Long,
+        bufferHandle: Long,
+        offset: Long,
+        data: ByteArray,
+    ): Boolean
+    private external fun nativeDestroyBuffer(deviceHandle: Long, bufferHandle: Long)
     private external fun nativeCreateModel(surface: Surface, width: Int, height: Int): Long
     private external fun nativeDestroyModel(handle: Long)
     private external fun nativeResizeModel(handle: Long, width: Int, height: Int)

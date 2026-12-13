@@ -1,34 +1,26 @@
-package com.jlj.kmp.wgpu
+﻿package com.jlj.kmp.wgpu
 
 /**
  * @CreateDate: 2026/11/16
  * @Author: jlj
- * @Description: H5 headless Compute + 回读 → __kmpWgpu.createHeadless / runF32（异步）。
+ * @Description: H5 ComputeReadback 糖 → __kmpWgpu.createDevice / runF32（异步）。
  */
 
-actual fun createHeadlessDevice(): HeadlessDevice? = null
+actual fun createComputeReadback(): ComputeReadback? = null
 
-actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
+actual fun createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit) {
     if (!WgpuRuntime.isAvailable()) {
         onDone(Result.failure(IllegalStateException(WgpuRuntime.blockedMessage())))
         return
     }
     val done: (Any?, String?) -> Unit = { session, err ->
         if (err != null || session == null) {
-            onDone(Result.failure(IllegalStateException(err ?: "createHeadless failed")))
+            onDone(Result.failure(IllegalStateException(err ?: "createComputeReadback failed")))
         } else {
             onDone(
                 Result.success(
-                    HeadlessDevice(session) { h ->
-                        js(
-                            """
-                            (function(s){
-                              if (!s) return;
-                              if (typeof s.destroy === 'function') s.destroy();
-                              else if (typeof s.free === 'function') s.free();
-                            })
-                            """,
-                        ).unsafeCast<(Any?) -> Unit>()(h)
+                    ComputeReadback(session) { h ->
+                        JsWgpuPlatform.destroyOffscreenDevice(h)
                     },
                 ),
             )
@@ -39,11 +31,12 @@ actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
             """
             (function(done){
               var rt = window.__kmpWgpu;
-              if (!rt || typeof rt.createHeadless !== 'function') {
-                done(null, 'createHeadless missing on __kmpWgpu');
+              var create = rt && (rt.createDevice || rt.createOffscreenDevice || rt.createComputeReadback);
+              if (!create) {
+                done(null, 'createDevice missing on __kmpWgpu');
                 return;
               }
-              Promise.resolve(rt.createHeadless())
+              Promise.resolve(create.call(rt))
                 .then(function(s){ done(s, null); })
                 .catch(function(e){
                   done(null, (e && e.message) ? e.message : String(e));
@@ -56,7 +49,7 @@ actual fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit) {
     }
 }
 
-actual fun HeadlessDevice.computeReadback(
+actual fun ComputeReadback.computeReadback(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
@@ -66,14 +59,14 @@ actual fun HeadlessDevice.computeReadback(
     )
 }
 
-actual fun HeadlessDevice.computeReadbackAsync(
+actual fun ComputeReadback.computeReadbackAsync(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
     onDone: (Result<FloatArray>) -> Unit,
 ) {
     if (!isAlive) {
-        onDone(Result.failure(IllegalStateException("headless device destroyed")))
+        onDone(Result.failure(IllegalStateException("ComputeReadback destroyed")))
         return
     }
     if (input.isEmpty()) {
@@ -98,7 +91,7 @@ actual fun HeadlessDevice.computeReadbackAsync(
             """
             (function(session, wgsl, input, wg, done){
               if (!session || typeof session.runF32 !== 'function') {
-                done(null, 'runF32 missing on HeadlessComputeSession');
+                done(null, 'runF32 missing on offscreen session');
                 return;
               }
               var arr = new Float32Array(input.length);

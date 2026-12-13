@@ -2,16 +2,24 @@
 
 ## Unreleased
 
+### Breaking · 0.2 P0 命名与细 API 地基（ADR 0001）
+
+- [BREAK] Present 壳 `Device` → **`SurfaceDevice`**；`GpuSurface.device` / `FullscreenPass.device` → **`surfaceDevice`**
+- [BREAK] `HeadlessDevice` / `createHeadlessDevice*` → **`ComputeReadback`** / **`createComputeReadback*`**
+- [BREAK] Native：`kmp_wgpu_headless_*` → **`kmp_wgpu_device_*`** + **`kmp_wgpu_compute_readback_run`**；JNI `nativeCreateHeadless` → **`nativeCreateOffscreenDevice`**；wasm **`OffscreenDeviceSession`**
+- [ADD] 细 API **`createDevice[Async]`** + **`Buffer`**（create / write / destroy）+ 单线程亲和
+- [ADD] `CONTEXT.md` · `docs/adr/0001-…` · `docs/roadmap-wgpu-primitives.md` · `DeviceBufferSample`
+- [NOTE] 须重编各端 native（`build-android` / `build-ios` / `build-ohos` / `build-wasm`）后下游才能链接新符号；Holm 等下游另单改名
+
+### ModelPass（既有 Unreleased）
+
 - [MODIFY] README / CONTRIBUTING / `docs/guide.md`：补 ModelPass 第三条 Present、色域约定、避坑与工厂表
-- [FIX] ModelPass 色域对齐 GLES 双轨：surface **优先非 sRGB**；baseColor/白贴图 `Rgba8Unorm`（勿再优先 sRGB + `UnormSrgb`）；wasm / iOS xcframework 已重编（Holm ADR 0021 四端验收）。
-- [ADD] ModelPass UV + baseColor RGBA + metallic/roughness + 多灯（供 Holm ADR 0021）。
-- [ADD] Ohos `ModelPass`：`kmp_wgpu_model_create_ohos` + 共用 `kmp_wgpu_model_*`；`ModelPass` / `WgpuOhos` ohosArm64（ADR 0019）。
-- [ADD] iOS `ModelPass`：`kmp_wgpu_model_*` Metal C ABI + `ModelPass` iosMain；重建 `KmpWgpuNative.xcframework`（与 Fullscreen 分表）。
-- [ADD] Android `ModelPass`：独立网格 Present（`model_pass.rs` + JNI `nativeCreateModel` / `setMeshes` / `setFrame` / `tickModel`）；Kotlin `com.jlj.kmp.wgpu.surface.ModelPass`；与 FullscreenPass 分表。
+- [FIX] ModelPass 色域对齐 GLES 双轨：surface **优先非 sRGB**；baseColor/白贴图 `Rgba8Unorm`
+- [ADD] ModelPass UV + baseColor RGBA + metallic/roughness + 多灯；Android / iOS / Ohos / H5 ModelPass
 
 ## 0.1.0 — 2026-11-17 / 11-18
 
-首发：Headless Compute 回读 + FullscreenPass Present（四端）；故意 ABI break（无 liquid / scene / ClearTri）。
+首发：ComputeReadback 回读 + FullscreenPass Present（四端）；故意 ABI break（无 liquid / scene / ClearTri）。
 
 ### 分发渠道
 

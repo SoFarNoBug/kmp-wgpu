@@ -3,7 +3,7 @@ package com.jlj.kmp.wgpu
 /**
  * @CreateDate: 2026/11/16
  * @Author: jlj
- * @Description: ADR 0013 v1.1 · headless Compute + 回读粗块（方案 B）；与 Present/Holm 正交。
+ * @Description: Compute 回读粗块糖（ADR 0001）；与细 API Device / Present SurfaceDevice 分表命名。
  */
 
 /**
@@ -24,17 +24,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 """
 
-/** Headless Device 句柄（与 Surface Session 分表）。 */
-class HeadlessDevice(
+/**
+ * 无窗口 Compute 回读糖句柄（与 Present Session / 细 API Device 分表）。
+ */
+class ComputeReadback(
     val handle: WgpuHandle,
     internal val destroyFn: (WgpuHandle) -> Unit,
 ) {
-    // 无 @Volatile：common 兼 JS；同设备粗块串在 Android 单线程池 / H5 Promise 链上。
     private var alive: Boolean = true
 
     val isAlive: Boolean get() = alive
 
-    /** 幂等：二次及以后 no-op（review P2-destroy-not-idempotent）。 */
+    /** 幂等：二次及以后 no-op。 */
     fun destroy() {
         if (!alive) return
         alive = false
@@ -43,34 +44,31 @@ class HeadlessDevice(
 }
 
 /**
- * 创建 headless Device（无 Surface）。
- * Android：同步（短样本）；H5：无同步路径，请用 [createHeadlessDeviceAsync]。
+ * 创建 Compute 回读糖（无 Surface）。
+ * Android：同步（短样本）；H5：无同步路径，请用 [createComputeReadbackAsync]。
  */
-expect fun createHeadlessDevice(): HeadlessDevice?
+expect fun createComputeReadback(): ComputeReadback?
 
 /**
  * 异步创建。
- * Android：后台线程执行后回调（[onDone] 可能不在调用线程）；H5：Promise。
- * UI/Kuikly 状态更新须由调用方回线程。
+ * Android：后台线程后回调（[onDone] 可能不在调用线程）；H5：Promise。
  */
-expect fun createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit)
+expect fun createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit)
 
 /**
  * 一次粗块：WGSL compute + f32 回读（同步）。
- * Android：**短同步约定** — 仅短样本；大负载用 [computeReadbackAsync]。
- * 成败只信返回值；勿用 sticky lastError 否决成功。
+ * Android：仅短样本；大负载用 [computeReadbackAsync]。
  */
-expect fun HeadlessDevice.computeReadback(
+expect fun ComputeReadback.computeReadback(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
 ): Result<FloatArray>
 
 /**
- * 异步粗块。
- * Android：后台线程；H5：Promise。[onDone] 可能不在调用线程。
+ * 异步粗块。[onDone] 可能不在调用线程。
  */
-expect fun HeadlessDevice.computeReadbackAsync(
+expect fun ComputeReadback.computeReadbackAsync(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
@@ -87,17 +85,17 @@ object ComputeReadbackSample {
         input: FloatArray = defaultInput(),
         onDone: (Result<FloatArray>) -> Unit,
     ) {
-        createHeadlessDeviceAsync { created ->
-            val device = created.getOrElse {
+        createComputeReadbackAsync { created ->
+            val session = created.getOrElse {
                 onDone(Result.failure(it))
-                return@createHeadlessDeviceAsync
+                return@createComputeReadbackAsync
             }
-            device.computeReadbackAsync(
+            session.computeReadbackAsync(
                 shaderWgsl = COMPUTE_SAMPLE_DOUBLE_WGSL,
                 input = input,
                 workgroupCountX = workgroupsFor(input.size),
             ) { result ->
-                device.destroy()
+                session.destroy()
                 onDone(result)
             }
         }

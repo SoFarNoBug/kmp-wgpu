@@ -2,21 +2,36 @@
 
 独立仓冒烟入口（不依赖上层业务壳）。
 
-## Headless Compute
+## 细 API Device / Buffer（0.2 P0）
+
+```kotlin
+import com.jlj.kmp.wgpu.DeviceBufferSample
+
+// Android / iOS / Ohos：同步短路径
+DeviceBufferSample.runSync().onSuccess { println(it) }
+
+// H5：必须 Async；宿主须把 OffscreenDeviceSession.create 挂到 __kmpWgpu.createDevice
+DeviceBufferSample.runAsync { result ->
+    result.onSuccess { /* ok */ }
+}
+```
+
+线程亲和：在非创建线程调用 `createBuffer` / `writeBuffer` / `destroy` 会抛
+`IllegalStateException(... thread affinity violated ...)`。
+
+## ComputeReadback 糖
 
 ```kotlin
 import com.jlj.kmp.wgpu.ComputeReadbackSample
 
-// 见 ComputeReadbackSample / createHeadlessDeviceAsync
-// 期望：输入 ×2（示例 WGSL）
 ComputeReadbackSample.run { result ->
-    result.onSuccess { /* … */ }
+    result.onSuccess { /* 输入 ×2 */ }
 }
 ```
 
 ## Present（FullscreenPass）
 
-1. `AndroidSurfaces.create(surface, w, h)` / `JsSurfaces.create(...)` → `GpuSurface`
+1. `AndroidSurfaces.create(surface, w, h)` / `JsSurfaces.create(...)` → `GpuSurface`（持有 `surfaceDevice`）
 2. `FullscreenPass(gpu).setFragmentShader(solidFs)`
 3. 每帧 `tick(dt)`
 
@@ -25,8 +40,8 @@ ComputeReadbackSample.run { result ->
 ```wgsl
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4f {
-    return vec4f(0.2, 0.55, 0.9, 1.0);
+    return vec4f(0.2, 0.55, 0.9, 1.0)
 }
 ```
 
-更多接入说明：[docs/guide.md](../docs/guide.md)。
+更多接入说明：[docs/guide.md](../docs/guide.md) · 术语：[CONTEXT.md](../CONTEXT.md) · Roadmap：[docs/roadmap-wgpu-primitives.md](../docs/roadmap-wgpu-primitives.md)。
