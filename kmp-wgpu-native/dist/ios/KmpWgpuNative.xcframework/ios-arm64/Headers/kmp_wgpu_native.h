@@ -71,21 +71,70 @@ uint32_t kmp_wgpu_session_last_error_code(uint64_t handle, char *out_buf, uint32
 uint32_t kmp_wgpu_session_last_error_message(uint64_t handle, char *out_buf, uint32_t out_len);
 
 /**
- * Headless Compute（ADR 0013 v1.1）：无 Surface；与 Present Session 分表。
+ * Offscreen Device（细 API Device / ComputeReadback 糖）：无 Surface；与 Present Session 分表。
  * @return opaque handle, or 0 on failure（文案见 kmp_wgpu_last_create_error）
  */
-uint64_t kmp_wgpu_headless_create(void);
+uint64_t kmp_wgpu_device_create(void);
 
-void kmp_wgpu_headless_destroy(uint64_t handle);
+void kmp_wgpu_device_destroy(uint64_t handle);
 
-uint32_t kmp_wgpu_headless_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
+uint32_t kmp_wgpu_device_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
+
+/** P0 Buffer：返回 buffer opaque handle；0 = 失败。usage 位旗对齐 Kotlin BufferUsage。 */
+uint64_t kmp_wgpu_device_create_buffer(uint64_t device, uint64_t size_bytes, uint32_t usage);
+
+/** 写入 buffer；1=ok 0=fail。 */
+uint32_t kmp_wgpu_device_write_buffer(
+    uint64_t device,
+    uint64_t buffer,
+    uint64_t offset,
+    const uint8_t *data,
+    uint32_t data_len);
+
+void kmp_wgpu_device_destroy_buffer(uint64_t device, uint64_t buffer);
+
+/** P1 细 API。句柄 0 = 失败（文案见 kmp_wgpu_last_create_error）。 */
+uint64_t kmp_wgpu_device_create_shader_module(uint64_t device, const char *wgsl);
+void kmp_wgpu_device_destroy_shader_module(uint64_t device, uint64_t module);
+uint64_t kmp_wgpu_device_create_bind_group_layout(uint64_t device, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_bind_group_layout(uint64_t device, uint64_t layout);
+uint64_t kmp_wgpu_device_create_pipeline_layout(uint64_t device, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_pipeline_layout(uint64_t device, uint64_t layout);
+uint64_t kmp_wgpu_device_create_compute_pipeline(
+    uint64_t device, uint64_t layout, uint64_t module, const char *entry_point);
+void kmp_wgpu_device_destroy_compute_pipeline(uint64_t device, uint64_t pipeline);
+uint64_t kmp_wgpu_device_create_bind_group(
+    uint64_t device, uint64_t layout, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_bind_group(uint64_t device, uint64_t group);
+/** 1=ok 0=fail。ops 为 Kotlin Encoder 命令包。 */
+uint32_t kmp_wgpu_device_submit_ops(uint64_t device, const uint8_t *ops, uint32_t len);
+/** 返回读到的字节数；0=失败。 */
+uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out, uint32_t out_cap);
+
+/** P2 离屏 Texture / RenderPipeline。句柄 0 = 失败。 */
+uint64_t kmp_wgpu_device_create_texture(
+    uint64_t device, uint32_t width, uint32_t height, uint32_t format, uint32_t usage);
+void kmp_wgpu_device_destroy_texture(uint64_t device, uint64_t texture);
+uint64_t kmp_wgpu_device_create_texture_view(uint64_t device, uint64_t texture);
+void kmp_wgpu_device_destroy_texture_view(uint64_t device, uint64_t view);
+uint64_t kmp_wgpu_device_create_render_pipeline(
+    uint64_t device,
+    uint64_t layout,
+    uint64_t vs_module,
+    const char *vs_entry,
+    uint64_t fs_module,
+    const char *fs_entry,
+    uint32_t color_format,
+    const uint8_t *vertex_layouts,
+    uint32_t vertex_layouts_len);
+void kmp_wgpu_device_destroy_render_pipeline(uint64_t device, uint64_t pipeline);
 
 /**
- * WGSL compute + f32 回读。
+ * WGSL compute + f32 回读（ComputeReadback 糖）。
  * @param out_floats 调用方缓冲；out_cap 为可写 float 个数（通常 = input_len）
  * @return 写入的 float 个数；0 = 失败（文案见 kmp_wgpu_last_create_error）
  */
-uint32_t kmp_wgpu_headless_compute_readback(
+uint32_t kmp_wgpu_compute_readback_run(
     uint64_t handle,
     const char *wgsl,
     const float *input,
@@ -95,7 +144,7 @@ uint32_t kmp_wgpu_headless_compute_readback(
     uint32_t out_cap);
 
 /**
- * ModelPass — mesh Present Session（与 Fullscreen Session / Headless 分表）。
+ * ModelPass — mesh Present Session（与 Fullscreen Session / Offscreen Device 分表）。
  * Create bound to CAMetalLayer (iOS) or OHNativeWindow (Ohos). Surface not retained; must outlive handle.
  * Failures: handle 0 + kmp_wgpu_last_create_error.
  */

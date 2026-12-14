@@ -6,7 +6,7 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API **P0**：`Device` / `Buffer`（create/write/destroy）。`Texture` / `Pipeline` / 逐条 draw 仍分期，见 Roadmap。
+3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render（`Texture`/`RenderPipeline`/`draw*`）。Present 细控见 Roadmap P4。
 
 ## 各端依赖清单
 
@@ -179,6 +179,46 @@ val bytesOut = staging.mapRead()          // H5：mapReadAsync
 | Encoder | Kotlin 侧记清单，`queue.submit` 一次进 native |
 | 冒烟 | `ComputePipelineSample.runSync()` / `runAsync` |
 | 糖 | `ComputeReadback` 对外不变，内部走同一细 API |
+| 同步 | `runSync` / `mapRead` 仅**短样本**；大负载与 H5 用 Async |
+
+---
+
+## API · 细 API Render 离屏（P2）
+
+自拼 `Texture` / `RenderPipeline` / `beginRenderPass` → `draw`/`drawIndexed` → `copyTextureToBuffer` → `mapRead`（ADR 0003；**不接 Present**）：
+
+```kotlin
+val tex = device.createTexture(w, h, TextureFormat.RGBA8_UNORM,
+    TextureUsage.RENDER_ATTACHMENT or TextureUsage.COPY_SRC)
+val view = tex.createView()
+val pipeline = device.createRenderPipeline(
+    layout = device.createPipelineLayout(),
+    vertexModule = vs,
+    fragmentModule = fs,
+    colorFormat = TextureFormat.RGBA8_UNORM,
+    vertexBuffers = listOf(/* VertexBufferLayout；P2 仅 Vertex step */),
+)
+val bpr = textureCopyBytesPerRow(w) // ≥ w*4 且 256 对齐
+val staging = device.createBuffer(bpr.toLong() * h, BufferUsage.MAP_READ or BufferUsage.COPY_DST)
+val enc = device.createCommandEncoder()
+val pass = enc.beginRenderPass(view, LoadOp.CLEAR)
+pass.setPipeline(pipeline)
+pass.setVertexBuffer(0, vb)
+pass.setIndexBuffer(ib, IndexFormat.UINT16)
+pass.drawIndexed(3)
+pass.end()
+enc.copyTextureToBuffer(tex, staging, bytesPerRow = bpr)
+device.queue.submit(enc.finish())
+staging.mapRead() // H5：mapReadAsync
+```
+
+| 规则 | 说明 |
+|---|---|
+| Color | `RGBA8Unorm` / `RGBA8UnormSrgb`；`loadOp` Clear/Load；无 depth |
+| Vertex | P2 **仅 Vertex** step（Instance 未接） |
+| copy | `bytesPerRow` 必须是 **256 倍数**；默认 `textureCopyBytesPerRow`；读回 stride 同此值 |
+| 冒烟 | `RenderPipelineSample.runSync()` / `runAsync`；失败路径 `runFailurePath()` |
+| 同步 | 同 Compute：短样本才 `runSync` |
 
 ---
 
@@ -411,7 +451,7 @@ H5：无 WebGPU → create 失败（诚实 `BLOCKED` 语义由上层映射）；
 | `Device` / `Queue` / `Buffer` | **P0 有**（无窗口；create / write / destroy；单线程亲和） |
 | `ShaderModule` / `BindGroupLayout` / `ComputePipeline` / `BindGroup` / `CommandEncoder` | **P1 有**（compute；清单批提交） |
 | `Instance` / `Adapter` | 壳；Present 经 surface 工厂创建 |
-| `RenderPipeline` / `Texture` | **占位**；P2+ |
+| `RenderPipeline` / `Texture` / `TextureView` | **P2**：离屏 color RT + draw/drawIndexed；无 Present、无 depth、无 Sampler（ADR 0003） |
 | `WgpuHandle` | expect：Android `Long`；H5 为 dynamic session 等 |
 
 需要自拼 Compute / 逐条 draw 时：见 [roadmap](roadmap-wgpu-primitives.md)；勿在粗块 API 上硬拧。

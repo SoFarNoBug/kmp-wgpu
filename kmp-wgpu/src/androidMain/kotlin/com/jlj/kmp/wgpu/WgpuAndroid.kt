@@ -211,6 +211,67 @@ object AndroidWgpuPlatform : WgpuPlatform {
         runCatching { nativeDestroyBindGroup(deviceHandle, group) }
     }
 
+    override fun createTexture(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateTexture(deviceHandle, width, height, format, usage)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle) {
+        if (texture == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyTexture(deviceHandle, texture) }
+    }
+
+    override fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle? {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateTextureView(deviceHandle, texture) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
+        if (view == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyTextureView(deviceHandle, view) }
+    }
+
+    override fun createRenderPipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle?,
+        vsModule: WgpuHandle,
+        vsEntry: String,
+        fsModule: WgpuHandle,
+        fsEntry: String,
+        colorFormat: Int,
+        vertexLayouts: ByteArray,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateRenderPipeline(
+                deviceHandle,
+                pipelineLayout ?: 0L,
+                vsModule,
+                vsEntry,
+                fsModule,
+                fsEntry,
+                colorFormat,
+                vertexLayouts,
+            )
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyRenderPipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        if (pipeline == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyRenderPipeline(deviceHandle, pipeline) }
+    }
+
     override fun submitOps(deviceHandle: WgpuHandle, ops: ByteArray): Boolean {
         if (deviceHandle == 0L || !isLibraryLoaded()) return false
         return runCatching { nativeSubmitOps(deviceHandle, ops) }.getOrDefault(false)
@@ -407,6 +468,27 @@ object AndroidWgpuPlatform : WgpuPlatform {
     private external fun nativeDestroyBindGroup(deviceHandle: Long, group: Long)
     private external fun nativeSubmitOps(deviceHandle: Long, ops: ByteArray): Boolean
     private external fun nativeMapRead(deviceHandle: Long, buffer: Long, out: ByteArray): Int
+    private external fun nativeCreateTexture(
+        deviceHandle: Long,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+    ): Long
+    private external fun nativeDestroyTexture(deviceHandle: Long, texture: Long)
+    private external fun nativeCreateTextureView(deviceHandle: Long, texture: Long): Long
+    private external fun nativeDestroyTextureView(deviceHandle: Long, view: Long)
+    private external fun nativeCreateRenderPipeline(
+        deviceHandle: Long,
+        layout: Long,
+        vs: Long,
+        vsEntry: String,
+        fs: Long,
+        fsEntry: String,
+        colorFormat: Int,
+        vertexBlob: ByteArray,
+    ): Long
+    private external fun nativeDestroyRenderPipeline(deviceHandle: Long, pipeline: Long)
     private external fun nativeCreateModel(surface: Surface, width: Int, height: Int): Long
     private external fun nativeDestroyModel(handle: Long)
     private external fun nativeResizeModel(handle: Long, width: Int, height: Int)

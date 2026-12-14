@@ -37,12 +37,28 @@ _Avoid_: 与 ComputePipeline 混称
 _Avoid_: FullscreenPass / ModelPass
 
 **CommandEncoder**:
-细 API 侧累计 GPU 命令清单（compute pass / copy 等），提交前可分步记录。
-_Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表
+细 API 侧累计 GPU 命令清单（compute / render pass、buffer/texture copy 等），提交前可分步记录；命令包 version=2。
+_Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表；ops v1
 
 **CommandBuffer**:
 Encoder finish 后的可提交命令包。
 _Avoid_: 未 finish 的 Encoder
+
+**Texture**:
+细 API 在 `Device` 上创建的 GPU 纹理（P2：离屏 color RT 子集；format 仅 RGBA8Unorm / RGBA8UnormSrgb）。
+_Avoid_: Present swap 纹理；P2 无 Sampler / 无通用 writeTexture
+
+**TextureView**:
+Texture 的视图，作 RenderPass color attachment。
+_Avoid_: 与 Present surface view 混称
+
+**RenderPipeline**:
+渲染管线：VS/FS + vertex layouts + 可选 PipelineLayout + color target format。P2 vertex **仅 Vertex** step。
+_Avoid_: FullscreenPass / ModelPass 糖；Instance step（未接）
+
+**RenderPass**:
+在 CommandEncoder 上编码的离屏渲染通道（无 depth；load Clear/Load）。`copyTextureToBuffer` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
+_Avoid_: Present 一整帧 tick
 
 **SurfaceDevice**:
 绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。
@@ -58,11 +74,11 @@ _Avoid_: HeadlessDevice, Headless
 
 **FullscreenPass**:
 全屏片元 Present 糖（热换 WGSL 片元 + 宿主外泵 `tick`）。
-_Avoid_: 通用 RenderPass
+_Avoid_: 细 API RenderPass（分表）
 
 **ModelPass**:
 网格 Present 糖（与 Fullscreen 分表）。
-_Avoid_: 完整场景图 / 游戏引擎
+_Avoid_: 完整场景图 / 游戏引擎；细 API 离屏 RenderPass
 
 **Thread affinity**:
 细 API `Device`：创建该对象的线程为唯一允许调用线程；违例必须明确报错。

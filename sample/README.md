@@ -29,6 +29,23 @@ ComputePipelineSample.runSync().onSuccess { out -> /* ×2 */ }
 ComputePipelineSample.runAsync { result -> result.onSuccess { /* H5 */ } }
 ```
 
+`runSync` 仅短样本；H5 / 大负载用 `runAsync`。
+
+## 细 API Render 离屏（0.3 P2）
+
+```kotlin
+import com.jlj.kmp.wgpu.RenderPipelineSample
+
+// Android / iOS / Ohos：短同步冒烟
+RenderPipelineSample.runSync().onSuccess { /* 中心像素非黑 */ }
+RenderPipelineSample.runFailurePath() // 非法 format 须失败
+
+// H5：必须 Async
+RenderPipelineSample.runAsync { result -> result.onSuccess { /* ok */ } }
+```
+
+规则：`copyTextureToBuffer` 的 `bytesPerRow` 默认 256 对齐（见 `textureCopyBytesPerRow`）；vertex step 仅 `Vertex`。
+
 ## ComputeReadback 糖
 
 ```kotlin

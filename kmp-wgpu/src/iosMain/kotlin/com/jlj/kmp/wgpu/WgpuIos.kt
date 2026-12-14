@@ -226,6 +226,78 @@ object IosWgpuPlatform : WgpuPlatform {
         runCatching { kmp_wgpu_device_destroy_bind_group(deviceHandle.toULong(), group.toULong()) }
     }
 
+    override fun createTexture(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            kmp_wgpu_device_create_texture(
+                deviceHandle.toULong(),
+                width.toUInt(),
+                height.toUInt(),
+                format.toUInt(),
+                usage.toUInt(),
+            ).toLong()
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle) {
+        if (texture == 0L || !isLibraryLoaded()) return
+        runCatching { kmp_wgpu_device_destroy_texture(deviceHandle.toULong(), texture.toULong()) }
+    }
+
+    override fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle? {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            kmp_wgpu_device_create_texture_view(deviceHandle.toULong(), texture.toULong()).toLong()
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
+        if (view == 0L || !isLibraryLoaded()) return
+        runCatching { kmp_wgpu_device_destroy_texture_view(deviceHandle.toULong(), view.toULong()) }
+    }
+
+    override fun createRenderPipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle?,
+        vsModule: WgpuHandle,
+        vsEntry: String,
+        fsModule: WgpuHandle,
+        fsEntry: String,
+        colorFormat: Int,
+        vertexLayouts: ByteArray,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        return vertexLayouts.usePinned { pinned ->
+            val h = runCatching {
+                kmp_wgpu_device_create_render_pipeline(
+                    deviceHandle.toULong(),
+                    (pipelineLayout ?: 0L).toULong(),
+                    vsModule.toULong(),
+                    vsEntry,
+                    fsModule.toULong(),
+                    fsEntry,
+                    colorFormat.toUInt(),
+                    pinned.addressOf(0).reinterpret(),
+                    vertexLayouts.size.toUInt(),
+                ).toLong()
+            }.getOrDefault(0L)
+            h.takeIf { it != 0L }
+        }
+    }
+
+    override fun destroyRenderPipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        if (pipeline == 0L || !isLibraryLoaded()) return
+        runCatching { kmp_wgpu_device_destroy_render_pipeline(deviceHandle.toULong(), pipeline.toULong()) }
+    }
+
     override fun submitOps(deviceHandle: WgpuHandle, ops: ByteArray): Boolean {
         if (deviceHandle == 0L || ops.isEmpty() || !isLibraryLoaded()) return false
         return ops.usePinned { pinned ->

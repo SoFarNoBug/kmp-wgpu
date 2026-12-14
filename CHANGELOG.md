@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.3 P2 Render 离屏（ADR 0003）
+
+- [ADD] 细 API：`Texture` / `TextureView` / `RenderPipeline`；`CommandEncoder` render pass（`draw` / `drawIndexed`）+ `copyTextureToBuffer`
+- [BREAK] Encoder 命令包 **ops version=2 唯一**（删除 v1 解析）
+- [ADD] Color format：`RGBA8Unorm` / `RGBA8UnormSrgb`；`loadOp` Clear/Load；无 depth
+- [ADD] `RenderPipelineSample`：离屏索引三角 + 中心像素近似断言
+- [FIX] `copyTextureToBuffer` 默认 `bytesPerRow` 改为 `textureCopyBytesPerRow`（256 对齐）；native 校验；Sample/README/guide 对齐
+- [NOTE] vertex step P2 仅 Vertex；`runSync`/`mapRead` 仅短样本
+- [NOTE] iOS / 鸿蒙须他机重编 native；本提交含 Android `.so` + wasm（编完后入库）
+- [NOTE] 真机表：`kuikly-holm/docs/reviews/device-check-list/kmp-wgpu-primitives-0.3-p2.md`（审核员产出；本单登记路径）
+
 ### 0.2 P1 Compute 自由（ADR 0002）
 
 - [ADD] 细 API：`ShaderModule` / `BindGroupLayout` / `PipelineLayout` / `ComputePipeline` / `BindGroup` / `CommandEncoder`（清单批提交）/ `copyBufferToBuffer` / `mapRead` + `mapReadAsync`

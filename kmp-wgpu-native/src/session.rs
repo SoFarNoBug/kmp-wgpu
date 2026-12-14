@@ -282,6 +282,83 @@ impl OffscreenDeviceSession {
         }
     }
 
+    #[wasm_bindgen(js_name = createTexture)]
+    pub fn create_texture(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe { self.inner.create_texture(width, height, format, usage) }
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyTexture)]
+    pub fn destroy_texture(&self, texture: f64) {
+        unsafe {
+            HeadlessCompute::destroy_texture(texture as u64 as *mut wgpu::Texture);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createTextureView)]
+    pub fn create_texture_view(&self, texture: f64) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner
+                .create_texture_view(texture as u64 as *mut wgpu::Texture)
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyTextureView)]
+    pub fn destroy_texture_view(&self, view: f64) {
+        unsafe {
+            HeadlessCompute::destroy_texture_view(view as u64 as *mut wgpu::TextureView);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createRenderPipeline)]
+    pub fn create_render_pipeline(
+        &self,
+        layout: f64,
+        vs: f64,
+        vs_entry: &str,
+        fs: f64,
+        fs_entry: &str,
+        color_format: u32,
+        vertex_blob: js_sys::Uint8Array,
+    ) -> Result<f64, JsValue> {
+        let mut bytes = vec![0u8; vertex_blob.length() as usize];
+        vertex_blob.copy_to(&mut bytes);
+        let layout_ptr = if layout == 0.0 {
+            std::ptr::null_mut()
+        } else {
+            layout as u64 as *mut wgpu::PipelineLayout
+        };
+        let p = unsafe {
+            self.inner.create_render_pipeline(
+                layout_ptr,
+                vs as u64 as *mut wgpu::ShaderModule,
+                vs_entry,
+                fs as u64 as *mut wgpu::ShaderModule,
+                fs_entry,
+                color_format,
+                &bytes,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyRenderPipeline)]
+    pub fn destroy_render_pipeline(&self, pipeline: f64) {
+        unsafe {
+            HeadlessCompute::destroy_render_pipeline(pipeline as u64 as *mut wgpu::RenderPipeline);
+        }
+    }
+
     #[wasm_bindgen(js_name = submitOps)]
     pub fn submit_ops(&self, ops: js_sys::Uint8Array) -> Result<(), JsValue> {
         let mut bytes = vec![0u8; ops.length() as usize];

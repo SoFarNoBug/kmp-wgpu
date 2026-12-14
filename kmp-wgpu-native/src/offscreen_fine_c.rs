@@ -283,3 +283,127 @@ pub extern "C" fn kmp_wgpu_device_map_read(
     }));
     result.unwrap_or(0)
 }
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_texture(
+    device: u64,
+    width: u32,
+    height: u32,
+    format: u32,
+    usage: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_texture: bad device");
+            return 0u64;
+        };
+        match unsafe { s.create_texture(width, height, format, usage) } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_texture(_device: u64, texture: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_texture(texture as *mut wgpu::Texture);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_texture_view(device: u64, texture: u64) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_texture_view: bad device");
+            return 0u64;
+        };
+        match unsafe { s.create_texture_view(texture as *mut wgpu::Texture) } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_texture_view(_device: u64, view: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_texture_view(view as *mut wgpu::TextureView);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_render_pipeline(
+    device: u64,
+    layout: u64,
+    vs: u64,
+    vs_entry: *const c_char,
+    fs: u64,
+    fs_entry: *const c_char,
+    color_format: u32,
+    vertex_blob: *const u8,
+    vertex_len: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_render_pipeline: bad device");
+            return 0u64;
+        };
+        let vs_e = if vs_entry.is_null() {
+            "vs_main"
+        } else {
+            unsafe { CStr::from_ptr(vs_entry) }.to_str().unwrap_or("vs_main")
+        };
+        let fs_e = if fs_entry.is_null() {
+            "fs_main"
+        } else {
+            unsafe { CStr::from_ptr(fs_entry) }.to_str().unwrap_or("fs_main")
+        };
+        let Ok(vblob) = (unsafe { blob(vertex_blob, vertex_len) }) else {
+            set_err("create_render_pipeline: empty vertex layouts");
+            return 0;
+        };
+        match unsafe {
+            s.create_render_pipeline(
+                layout as *mut wgpu::PipelineLayout,
+                vs as *mut wgpu::ShaderModule,
+                vs_e,
+                fs as *mut wgpu::ShaderModule,
+                fs_e,
+                color_format,
+                vblob,
+            )
+        } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_render_pipeline(_device: u64, pipeline: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_render_pipeline(pipeline as *mut wgpu::RenderPipeline);
+    }));
+}

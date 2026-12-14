@@ -187,6 +187,95 @@ object JsWgpuPlatform : WgpuPlatform {
         jsVoid2(deviceHandle, "destroyBindGroup", group)
     }
 
+    override fun createTexture(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+    ): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, w, h, fmt, usage){
+                  if (!dev || typeof dev.createTexture !== 'function') return null;
+                  return dev.createTexture(w, h, fmt, usage);
+                })
+                """,
+            ).unsafeCast<(Any?, Int, Int, Int, Int) -> Any?>()(
+                deviceHandle,
+                width,
+                height,
+                format,
+                usage,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyTexture", texture)
+    }
+
+    override fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, tex){
+                  if (!dev || typeof dev.createTextureView !== 'function') return null;
+                  return dev.createTextureView(tex);
+                })
+                """,
+            ).unsafeCast<(Any?, Any?) -> Any?>()(deviceHandle, texture)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyTextureView", view)
+    }
+
+    override fun createRenderPipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle?,
+        vsModule: WgpuHandle,
+        vsEntry: String,
+        fsModule: WgpuHandle,
+        fsEntry: String,
+        colorFormat: Int,
+        vertexLayouts: ByteArray,
+    ): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, layout, vs, vsEntry, fs, fsEntry, fmt, data){
+                  if (!dev || typeof dev.createRenderPipeline !== 'function') return null;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  return dev.createRenderPipeline(layout || 0, vs, vsEntry, fs, fsEntry, fmt, u8);
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, Any?, String, Any?, String, Int, ByteArray) -> Any?>()(
+                deviceHandle,
+                pipelineLayout,
+                vsModule,
+                vsEntry,
+                fsModule,
+                fsEntry,
+                colorFormat,
+                vertexLayouts,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroyRenderPipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyRenderPipeline", pipeline)
+    }
+
     override fun submitOps(deviceHandle: WgpuHandle, ops: ByteArray): Boolean {
         return try {
             js(

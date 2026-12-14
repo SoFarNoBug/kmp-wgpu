@@ -389,7 +389,7 @@ impl HeadlessCompute {
     ) -> Result<*mut wgpu::PipelineLayout, String> {
         let mut i = 0usize;
         let count = crate::fine_api_ops::read_u32(layouts_blob, &mut i)? as usize;
-        if count == 0 || count > 4 {
+        if count > 4 {
             return Err("create_pipeline_layout: bad layout count".into());
         }
         let mut owned: Vec<*mut wgpu::BindGroupLayout> = Vec::with_capacity(count);
@@ -528,10 +528,188 @@ impl HeadlessCompute {
         drop(Box::from_raw(bg));
     }
 
-    /// 回放 Kotlin Encoder 命令包并 submit。
+    // --- P2 Render / Texture ---
+
+    /// # Safety
+    /// Returned texture must be destroyed via [`Self::destroy_texture`].
+    pub unsafe fn create_texture(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage_bits: u32,
+    ) -> Result<*mut wgpu::Texture, String> {
+        if width == 0 || height == 0 {
+            return Err("create_texture: bad size".into());
+        }
+        let fmt = map_texture_format(format)?;
+        let usage = map_texture_usage(usage_bits);
+        if usage.is_empty() {
+            return Err("create_texture: empty usage".into());
+        }
+        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("kmp-wgpu-tex"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: fmt,
+            usage,
+            view_formats: &[],
+        });
+        Ok(Box::into_raw(Box::new(tex)))
+    }
+
+    /// # Safety
+    /// `texture` must be a live pointer from [`Self::create_texture`].
+    pub unsafe fn create_texture_view(
+        &self,
+        texture: *mut wgpu::Texture,
+    ) -> Result<*mut wgpu::TextureView, String> {
+        let _ = self;
+        if texture.is_null() {
+            return Err("create_texture_view: null texture".into());
+        }
+        let view = (*texture).create_view(&wgpu::TextureViewDescriptor::default());
+        Ok(Box::into_raw(Box::new(view)))
+    }
+
+    /// # Safety
+    /// `texture` must be null or unique create_texture pointer not previously destroyed.
+    pub unsafe fn destroy_texture(texture: *mut wgpu::Texture) {
+        if texture.is_null() {
+            return;
+        }
+        drop(Box::from_raw(texture));
+    }
+
+    /// # Safety
+    /// `view` must be null or unique create_texture_view pointer not previously destroyed.
+    pub unsafe fn destroy_texture_view(view: *mut wgpu::TextureView) {
+        if view.is_null() {
+            return;
+        }
+        drop(Box::from_raw(view));
+    }
+
+    /// vertex_layouts_blob: u32 buffer_count; per buffer: array_stride u32, step_mode u32, attr_count u32;
+    /// per attr: location u32, format u32, offset u32.
     ///
     /// # Safety
-    /// Every pipeline / bind-group / buffer handle encoded in `ops` must be live create_* pointers.
+    /// `pipeline_layout` may be null (empty layout). `vs`/`fs` must be live ShaderModule pointers.
+    pub unsafe fn create_render_pipeline(
+        &self,
+        pipeline_layout: *mut wgpu::PipelineLayout,
+        vs: *mut wgpu::ShaderModule,
+        vs_entry: &str,
+        fs: *mut wgpu::ShaderModule,
+        fs_entry: &str,
+        color_format: u32,
+        vertex_layouts_blob: &[u8],
+    ) -> Result<*mut wgpu::RenderPipeline, String> {
+        if vs.is_null() || fs.is_null() {
+            return Err("create_render_pipeline: null shader".into());
+        }
+        let fmt = map_texture_format(color_format)?;
+        let vs_e = if vs_entry.is_empty() { "vs_main" } else { vs_entry };
+        let fs_e = if fs_entry.is_empty() { "fs_main" } else { fs_entry };
+
+        let mut i = 0usize;
+        let buf_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
+        if buf_count > 8 {
+            return Err("create_render_pipeline: too many vertex buffers".into());
+        }
+        let mut owned_attrs: Vec<Vec<wgpu::VertexAttribute>> = Vec::with_capacity(buf_count);
+        let mut strides: Vec<u64> = Vec::with_capacity(buf_count);
+        for _ in 0..buf_count {
+            let array_stride = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
+            // P2：blob 含 step_mode，但子集仅 Vertex；非 0 亦按 Vertex 处理。
+            let _step = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let attr_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
+            if attr_count > 16 {
+                return Err("create_render_pipeline: too many attributes".into());
+            }
+            let mut attrs = Vec::with_capacity(attr_count);
+            for _ in 0..attr_count {
+                let location = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+                let format =
+                    map_vertex_format(crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?)?;
+                let offset = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
+                attrs.push(wgpu::VertexAttribute {
+                    format,
+                    offset,
+                    shader_location: location,
+                });
+            }
+            strides.push(array_stride);
+            owned_attrs.push(attrs);
+        }
+        let mut layouts: Vec<Option<wgpu::VertexBufferLayout>> = Vec::with_capacity(buf_count);
+        for (stride, attrs) in strides.iter().zip(owned_attrs.iter()) {
+            layouts.push(Some(wgpu::VertexBufferLayout {
+                array_stride: *stride,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: attrs,
+            }));
+        }
+
+        let empty_pl;
+        let layout_ref = if pipeline_layout.is_null() {
+            empty_pl = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kmp-wgpu-empty-pl"),
+                bind_group_layouts: &[],
+                immediate_size: 0,
+            });
+            Some(&empty_pl)
+        } else {
+            Some(&*pipeline_layout)
+        };
+
+        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("kmp-wgpu-render"),
+            layout: layout_ref,
+            vertex: wgpu::VertexState {
+                module: &*vs,
+                entry_point: Some(vs_e),
+                compilation_options: Default::default(),
+                buffers: &layouts,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &*fs,
+                entry_point: Some(fs_e),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: fmt,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        Ok(Box::into_raw(Box::new(pipeline)))
+    }
+
+    /// # Safety
+    /// `p` must be null or unique create_render_pipeline pointer not previously destroyed.
+    pub unsafe fn destroy_render_pipeline(p: *mut wgpu::RenderPipeline) {
+        if p.is_null() {
+            return;
+        }
+        drop(Box::from_raw(p));
+    }
+
+    /// 回放 Kotlin Encoder 命令包并 submit（ops version=2）。
+    ///
+    /// # Safety
+    /// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
     pub unsafe fn submit_ops(&self, ops: &[u8]) -> Result<(), String> {
         let cmds = parse_fine_ops(ops)?;
         let mut encoder = self
@@ -541,19 +719,19 @@ impl HeadlessCompute {
             });
         let mut idx = 0usize;
         while idx < cmds.len() {
-            match cmds[idx] {
-                FineCmd::BeginPass => {
+            match &cmds[idx] {
+                FineCmd::BeginComputePass => {
                     let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                        label: Some("kmp-wgpu-fine-pass"),
+                        label: Some("kmp-wgpu-fine-cpass"),
                         timestamp_writes: None,
                     });
                     idx += 1;
                     let mut ended = false;
                     while idx < cmds.len() {
                         match cmds[idx] {
-                            FineCmd::SetPipeline(h) => {
+                            FineCmd::SetComputePipeline(h) => {
                                 if h == 0 {
-                                    return Err("submit_ops: null pipeline".into());
+                                    return Err("submit_ops: null compute pipeline".into());
                                 }
                                 pass.set_pipeline(&*(h as *mut wgpu::ComputePipeline));
                             }
@@ -566,17 +744,18 @@ impl HeadlessCompute {
                             FineCmd::Dispatch(x, y, z) => {
                                 pass.dispatch_workgroups(x.max(1), y.max(1), z.max(1));
                             }
-                            FineCmd::EndPass => {
+                            FineCmd::EndComputePass => {
                                 ended = true;
                                 idx += 1;
                                 break;
                             }
-                            FineCmd::BeginPass => {
-                                return Err("submit_ops: nested compute pass".into());
+                            FineCmd::BeginComputePass | FineCmd::BeginRenderPass { .. } => {
+                                return Err("submit_ops: nested pass".into());
                             }
-                            FineCmd::Copy { .. } => {
+                            FineCmd::CopyBuffer { .. } | FineCmd::CopyTextureToBuffer { .. } => {
                                 return Err("submit_ops: copy inside compute pass".into());
                             }
+                            _ => return Err("submit_ops: invalid op in compute pass".into()),
                         }
                         idx += 1;
                     }
@@ -585,28 +764,197 @@ impl HeadlessCompute {
                         return Err("submit_ops: compute pass not ended".into());
                     }
                 }
-                FineCmd::Copy {
+                FineCmd::BeginRenderPass {
+                    view,
+                    load_op,
+                    clear,
+                } => {
+                    if *view == 0 {
+                        return Err("submit_ops: null color view".into());
+                    }
+                    let load = match *load_op {
+                        crate::fine_api_ops::LOAD_OP_CLEAR => wgpu::LoadOp::Clear(wgpu::Color {
+                            r: clear[0] as f64,
+                            g: clear[1] as f64,
+                            b: clear[2] as f64,
+                            a: clear[3] as f64,
+                        }),
+                        crate::fine_api_ops::LOAD_OP_LOAD => wgpu::LoadOp::Load,
+                        other => return Err(format!("submit_ops: bad load_op {other}")),
+                    };
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("kmp-wgpu-fine-rpass"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view: &*(*view as *mut wgpu::TextureView),
+                            resolve_target: None,
+                            depth_slice: None,
+                            ops: wgpu::Operations {
+                                load,
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        depth_stencil_attachment: None,
+                        timestamp_writes: None,
+                        occlusion_query_set: None,
+                        multiview_mask: None,
+                    });
+                    idx += 1;
+                    let mut ended = false;
+                    while idx < cmds.len() {
+                        match cmds[idx] {
+                            FineCmd::SetRenderPipeline(h) => {
+                                if h == 0 {
+                                    return Err("submit_ops: null render pipeline".into());
+                                }
+                                pass.set_pipeline(&*(h as *mut wgpu::RenderPipeline));
+                            }
+                            FineCmd::SetBindGroup(index, h) => {
+                                if h == 0 {
+                                    return Err("submit_ops: null bind_group".into());
+                                }
+                                pass.set_bind_group(index, &*(h as *mut wgpu::BindGroup), &[]);
+                            }
+                            FineCmd::SetVertexBuffer { slot, buffer, offset } => {
+                                if buffer == 0 {
+                                    return Err("submit_ops: null vertex buffer".into());
+                                }
+                                pass.set_vertex_buffer(slot, (&*(buffer as *mut wgpu::Buffer)).slice(offset..));
+                            }
+                            FineCmd::SetIndexBuffer {
+                                buffer,
+                                offset,
+                                index_format,
+                            } => {
+                                if buffer == 0 {
+                                    return Err("submit_ops: null index buffer".into());
+                                }
+                                let fmt = match index_format {
+                                    crate::fine_api_ops::INDEX_UINT16 => wgpu::IndexFormat::Uint16,
+                                    crate::fine_api_ops::INDEX_UINT32 => wgpu::IndexFormat::Uint32,
+                                    other => {
+                                        return Err(format!("submit_ops: bad index format {other}"));
+                                    }
+                                };
+                                pass.set_index_buffer(
+                                    (&*(buffer as *mut wgpu::Buffer)).slice(offset..),
+                                    fmt,
+                                );
+                            }
+                            FineCmd::Draw {
+                                vertex_count,
+                                instance_count,
+                                first_vertex,
+                                first_instance,
+                            } => {
+                                pass.draw(
+                                    first_vertex..(first_vertex + vertex_count),
+                                    first_instance..(first_instance + instance_count.max(1)),
+                                );
+                            }
+                            FineCmd::DrawIndexed {
+                                index_count,
+                                instance_count,
+                                first_index,
+                                base_vertex,
+                                first_instance,
+                            } => {
+                                pass.draw_indexed(
+                                    first_index..(first_index + index_count),
+                                    base_vertex,
+                                    first_instance..(first_instance + instance_count.max(1)),
+                                );
+                            }
+                            FineCmd::EndRenderPass => {
+                                ended = true;
+                                idx += 1;
+                                break;
+                            }
+                            FineCmd::BeginComputePass | FineCmd::BeginRenderPass { .. } => {
+                                return Err("submit_ops: nested pass".into());
+                            }
+                            FineCmd::CopyBuffer { .. } | FineCmd::CopyTextureToBuffer { .. } => {
+                                return Err("submit_ops: copy inside render pass".into());
+                            }
+                            _ => return Err("submit_ops: invalid op in render pass".into()),
+                        }
+                        idx += 1;
+                    }
+                    drop(pass);
+                    if !ended {
+                        return Err("submit_ops: render pass not ended".into());
+                    }
+                }
+                FineCmd::CopyBuffer {
                     src,
                     src_off,
                     dst,
                     dst_off,
                     size,
                 } => {
-                    if src == 0 || dst == 0 || size == 0 {
+                    if *src == 0 || *dst == 0 || *size == 0 {
                         return Err("submit_ops: bad copy args".into());
                     }
                     encoder.copy_buffer_to_buffer(
-                        &*(src as *mut wgpu::Buffer),
-                        src_off,
-                        &*(dst as *mut wgpu::Buffer),
-                        dst_off,
-                        size,
+                        &*(*src as *mut wgpu::Buffer),
+                        *src_off,
+                        &*(*dst as *mut wgpu::Buffer),
+                        *dst_off,
+                        *size,
                     );
                     idx += 1;
                 }
-                FineCmd::EndPass => return Err("submit_ops: end_compute_pass without begin".into()),
-                FineCmd::SetPipeline(_) | FineCmd::SetBindGroup(_, _) | FineCmd::Dispatch(_, _, _) => {
-                    return Err("submit_ops: compute op outside pass".into());
+                FineCmd::CopyTextureToBuffer {
+                    texture,
+                    buffer,
+                    buffer_offset,
+                    bytes_per_row,
+                    width,
+                    height,
+                } => {
+                    if *texture == 0 || *buffer == 0 || *width == 0 || *height == 0 {
+                        return Err("submit_ops: bad copy_texture_to_buffer args".into());
+                    }
+                    if *bytes_per_row == 0 || *bytes_per_row % 256 != 0 {
+                        return Err(format!(
+                            "submit_ops: bytes_per_row must be multiple of 256 (got {})",
+                            *bytes_per_row
+                        ));
+                    }
+                    encoder.copy_texture_to_buffer(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &*(*texture as *mut wgpu::Texture),
+                            mip_level: 0,
+                            origin: wgpu::Origin3d::ZERO,
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        wgpu::TexelCopyBufferInfo {
+                            buffer: &*(*buffer as *mut wgpu::Buffer),
+                            layout: wgpu::TexelCopyBufferLayout {
+                                offset: *buffer_offset,
+                                bytes_per_row: Some(*bytes_per_row),
+                                rows_per_image: Some(*height),
+                            },
+                        },
+                        wgpu::Extent3d {
+                            width: *width,
+                            height: *height,
+                            depth_or_array_layers: 1,
+                        },
+                    );
+                    idx += 1;
+                }
+                FineCmd::EndComputePass | FineCmd::EndRenderPass => {
+                    return Err("submit_ops: end pass without begin".into());
+                }
+                FineCmd::SetComputePipeline(_)
+                | FineCmd::SetRenderPipeline(_)
+                | FineCmd::SetBindGroup(_, _)
+                | FineCmd::Dispatch(_, _, _)
+                | FineCmd::SetVertexBuffer { .. }
+                | FineCmd::SetIndexBuffer { .. }
+                | FineCmd::Draw { .. }
+                | FineCmd::DrawIndexed { .. } => {
+                    return Err("submit_ops: pass op outside pass".into());
                 }
             }
         }
@@ -644,17 +992,55 @@ impl HeadlessCompute {
 }
 
 enum FineCmd {
-    BeginPass,
-    SetPipeline(u64),
+    BeginComputePass,
+    SetComputePipeline(u64),
     SetBindGroup(u32, u64),
     Dispatch(u32, u32, u32),
-    EndPass,
-    Copy {
+    EndComputePass,
+    CopyBuffer {
         src: u64,
         src_off: u64,
         dst: u64,
         dst_off: u64,
         size: u64,
+    },
+    BeginRenderPass {
+        view: u64,
+        load_op: u32,
+        clear: [f32; 4],
+    },
+    EndRenderPass,
+    SetRenderPipeline(u64),
+    SetVertexBuffer {
+        slot: u32,
+        buffer: u64,
+        offset: u64,
+    },
+    SetIndexBuffer {
+        buffer: u64,
+        offset: u64,
+        index_format: u32,
+    },
+    Draw {
+        vertex_count: u32,
+        instance_count: u32,
+        first_vertex: u32,
+        first_instance: u32,
+    },
+    DrawIndexed {
+        index_count: u32,
+        instance_count: u32,
+        first_index: u32,
+        base_vertex: i32,
+        first_instance: u32,
+    },
+    CopyTextureToBuffer {
+        texture: u64,
+        buffer: u64,
+        buffer_offset: u64,
+        bytes_per_row: u32,
+        width: u32,
+        height: u32,
     },
 }
 
@@ -662,16 +1048,16 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
     let mut i = 0usize;
     let ver = crate::fine_api_ops::read_u32(ops, &mut i)?;
     if ver != crate::fine_api_ops::OPS_VERSION {
-        return Err(format!("submit_ops: bad version {ver}"));
+        return Err(format!("submit_ops: bad version {ver} (need v2)"));
     }
     let op_count = crate::fine_api_ops::read_u32(ops, &mut i)? as usize;
     let mut cmds = Vec::with_capacity(op_count);
     for _ in 0..op_count {
         let op = crate::fine_api_ops::read_u32(ops, &mut i)?;
         let cmd = match op {
-            crate::fine_api_ops::OP_BEGIN_COMPUTE_PASS => FineCmd::BeginPass,
-            crate::fine_api_ops::OP_SET_PIPELINE => {
-                FineCmd::SetPipeline(crate::fine_api_ops::read_u64(ops, &mut i)?)
+            crate::fine_api_ops::OP_BEGIN_COMPUTE_PASS => FineCmd::BeginComputePass,
+            crate::fine_api_ops::OP_SET_COMPUTE_PIPELINE => {
+                FineCmd::SetComputePipeline(crate::fine_api_ops::read_u64(ops, &mut i)?)
             }
             crate::fine_api_ops::OP_SET_BIND_GROUP => FineCmd::SetBindGroup(
                 crate::fine_api_ops::read_u32(ops, &mut i)?,
@@ -682,13 +1068,58 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
                 crate::fine_api_ops::read_u32(ops, &mut i)?,
                 crate::fine_api_ops::read_u32(ops, &mut i)?,
             ),
-            crate::fine_api_ops::OP_END_COMPUTE_PASS => FineCmd::EndPass,
-            crate::fine_api_ops::OP_COPY_BUFFER_TO_BUFFER => FineCmd::Copy {
+            crate::fine_api_ops::OP_END_COMPUTE_PASS => FineCmd::EndComputePass,
+            crate::fine_api_ops::OP_COPY_BUFFER_TO_BUFFER => FineCmd::CopyBuffer {
                 src: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 src_off: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 dst: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 dst_off: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 size: crate::fine_api_ops::read_u64(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_BEGIN_RENDER_PASS => FineCmd::BeginRenderPass {
+                view: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                load_op: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                clear: [
+                    crate::fine_api_ops::read_f32(ops, &mut i)?,
+                    crate::fine_api_ops::read_f32(ops, &mut i)?,
+                    crate::fine_api_ops::read_f32(ops, &mut i)?,
+                    crate::fine_api_ops::read_f32(ops, &mut i)?,
+                ],
+            },
+            crate::fine_api_ops::OP_END_RENDER_PASS => FineCmd::EndRenderPass,
+            crate::fine_api_ops::OP_SET_RENDER_PIPELINE => {
+                FineCmd::SetRenderPipeline(crate::fine_api_ops::read_u64(ops, &mut i)?)
+            }
+            crate::fine_api_ops::OP_SET_VERTEX_BUFFER => FineCmd::SetVertexBuffer {
+                slot: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                buffer: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                offset: crate::fine_api_ops::read_u64(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_SET_INDEX_BUFFER => FineCmd::SetIndexBuffer {
+                buffer: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                offset: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                index_format: crate::fine_api_ops::read_u32(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_DRAW => FineCmd::Draw {
+                vertex_count: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                instance_count: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                first_vertex: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                first_instance: crate::fine_api_ops::read_u32(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_DRAW_INDEXED => FineCmd::DrawIndexed {
+                index_count: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                instance_count: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                first_index: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                base_vertex: crate::fine_api_ops::read_u32(ops, &mut i)? as i32,
+                first_instance: crate::fine_api_ops::read_u32(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_COPY_TEXTURE_TO_BUFFER => FineCmd::CopyTextureToBuffer {
+                texture: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                buffer: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                buffer_offset: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                bytes_per_row: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                width: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                height: crate::fine_api_ops::read_u32(ops, &mut i)?,
             },
             other => return Err(format!("submit_ops: unknown op {other}")),
         };
@@ -699,7 +1130,6 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
 
 fn map_buffer_usage(bits: u32) -> wgpu::BufferUsages {
     let mut u = wgpu::BufferUsages::empty();
-    // 与 Kotlin BufferUsage 对齐
     if bits & 0x1 != 0 {
         u |= wgpu::BufferUsages::MAP_READ;
     }
@@ -712,6 +1142,12 @@ fn map_buffer_usage(bits: u32) -> wgpu::BufferUsages {
     if bits & 0x8 != 0 {
         u |= wgpu::BufferUsages::COPY_DST;
     }
+    if bits & 0x10 != 0 {
+        u |= wgpu::BufferUsages::INDEX;
+    }
+    if bits & 0x20 != 0 {
+        u |= wgpu::BufferUsages::VERTEX;
+    }
     if bits & 0x40 != 0 {
         u |= wgpu::BufferUsages::UNIFORM;
     }
@@ -719,10 +1155,41 @@ fn map_buffer_usage(bits: u32) -> wgpu::BufferUsages {
         u |= wgpu::BufferUsages::STORAGE;
     }
     if u.is_empty() {
-        // 默认可写可拷贝，避免空 usage 创建失败
         u = wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
     }
     u
+}
+
+fn map_texture_usage(bits: u32) -> wgpu::TextureUsages {
+    let mut u = wgpu::TextureUsages::empty();
+    if bits & 0x01 != 0 {
+        u |= wgpu::TextureUsages::COPY_SRC;
+    }
+    if bits & 0x02 != 0 {
+        u |= wgpu::TextureUsages::COPY_DST;
+    }
+    if bits & 0x10 != 0 {
+        u |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+    }
+    u
+}
+
+fn map_texture_format(format: u32) -> Result<wgpu::TextureFormat, String> {
+    match format {
+        crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM => Ok(wgpu::TextureFormat::Rgba8Unorm),
+        crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM_SRGB => Ok(wgpu::TextureFormat::Rgba8UnormSrgb),
+        other => Err(format!("unsupported texture format {other}")),
+    }
+}
+
+fn map_vertex_format(format: u32) -> Result<wgpu::VertexFormat, String> {
+    match format {
+        crate::fine_api_ops::VF_FLOAT32 => Ok(wgpu::VertexFormat::Float32),
+        crate::fine_api_ops::VF_FLOAT32X2 => Ok(wgpu::VertexFormat::Float32x2),
+        crate::fine_api_ops::VF_FLOAT32X3 => Ok(wgpu::VertexFormat::Float32x3),
+        crate::fine_api_ops::VF_FLOAT32X4 => Ok(wgpu::VertexFormat::Float32x4),
+        other => Err(format!("unsupported vertex format {other}")),
+    }
 }
 
 async fn map_buffer_sync(

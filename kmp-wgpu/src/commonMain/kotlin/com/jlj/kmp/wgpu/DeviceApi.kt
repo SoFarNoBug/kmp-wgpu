@@ -65,14 +65,77 @@ fun Device.createBindGroupLayout(entries: List<BindGroupLayoutEntry>): BindGroup
     return BindGroupLayout(h, this)
 }
 
-fun Device.createPipelineLayout(layouts: List<BindGroupLayout>): PipelineLayout {
+fun Device.createPipelineLayout(layouts: List<BindGroupLayout> = emptyList()): PipelineLayout {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
-    if (layouts.isEmpty()) throw IllegalArgumentException("layouts empty")
+    if (layouts.size > 4) throw IllegalArgumentException("too many layouts")
     val blob = encodeLayoutHandles(layouts)
     val h = platform.createPipelineLayout(handle, blob)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createPipelineLayout failed" })
     return PipelineLayout(h, this)
+}
+
+fun Device.createTexture(width: Int, height: Int, format: Int, usage: Int): Texture {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    if (width < 1 || height < 1) throw IllegalArgumentException("bad texture size")
+    if (format != TextureFormat.RGBA8_UNORM && format != TextureFormat.RGBA8_UNORM_SRGB) {
+        throw IllegalArgumentException("unsupported texture format $format")
+    }
+    val h = platform.createTexture(handle, width, height, format, usage)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createTexture failed" })
+    return Texture(h, this, width, height, format)
+}
+
+fun Device.createRenderPipeline(
+    layout: PipelineLayout?,
+    vertexModule: ShaderModule,
+    fragmentModule: ShaderModule,
+    colorFormat: Int,
+    vertexBuffers: List<VertexBufferLayout>,
+    vertexEntryPoint: String = "vs_main",
+    fragmentEntryPoint: String = "fs_main",
+): RenderPipeline {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    if (colorFormat != TextureFormat.RGBA8_UNORM && colorFormat != TextureFormat.RGBA8_UNORM_SRGB) {
+        throw IllegalArgumentException("unsupported color format $colorFormat")
+    }
+    val blob = encodeVertexLayouts(vertexBuffers)
+    val h = platform.createRenderPipeline(
+        handle,
+        layout?.handle,
+        vertexModule.handle,
+        vertexEntryPoint,
+        fragmentModule.handle,
+        fragmentEntryPoint,
+        colorFormat,
+        blob,
+    ) ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createRenderPipeline failed" })
+    return RenderPipeline(h, this)
+}
+
+private fun encodeVertexLayouts(buffers: List<VertexBufferLayout>): ByteArray {
+    var n = 4
+    for (b in buffers) {
+        n += 12 + b.attributes.size * 12
+    }
+    val out = ByteArray(n)
+    writeLeU32(out, 0, buffers.size)
+    var at = 4
+    for (b in buffers) {
+        writeLeU32(out, at, b.arrayStride.toInt())
+        writeLeU32(out, at + 4, 0)
+        writeLeU32(out, at + 8, b.attributes.size)
+        at += 12
+        for (a in b.attributes) {
+            writeLeU32(out, at, a.shaderLocation)
+            writeLeU32(out, at + 4, a.format)
+            writeLeU32(out, at + 8, a.offset.toInt())
+            at += 12
+        }
+    }
+    return out
 }
 
 fun Device.createComputePipeline(

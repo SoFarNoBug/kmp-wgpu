@@ -17,7 +17,8 @@
 | `ShaderModule` / BGL / `ComputePipeline` / `BindGroup` / Encoder / `mapRead` | **P1 有**（ADR 0002） |
 | `ComputePipelineSample` | P1 冒烟（细 API 乘 2） |
 | `ComputeReadback` / `createComputeReadback*` | 粗块糖（内部走细 API） |
-| Texture / RenderPipeline | P2+（见 Roadmap） |
+| `Texture` / `TextureView` / `RenderPipeline` / Encoder render + `copyTextureToBuffer` | **P2 有**（ADR 0003；离屏；无 Present/depth/Sampler） |
+| `RenderPipelineSample` | P2 冒烟（离屏索引三角 + 中心像素） |
 
 ## ComputeReadback 糖
 
@@ -27,9 +28,10 @@
 | `ComputeReadback.computeReadback` / `Async` | 一次粗块：WGSL + `FloatArray` → `FloatArray` |
 | `ComputeReadbackSample` | 默认可复现：`out[i]=in[i]*2` |
 
-- Android：同步仅适合**短样本**；大负载用 `*Async`
+- Android：同步仅适合**短样本**（含 `*Sample.runSync` / `mapRead`）；大负载用 `*Async`
 - H5：只用 Async；宿主挂 `__kmpWgpu.createDevice`
 - **勿**对 ComputeReadback 调用 `tick` / `setFragmentShader`
+- `copyTextureToBuffer`：`bytesPerRow` 须 **256 对齐**（默认 `textureCopyBytesPerRow`）；staging ≥ `bytesPerRow * height`
 
 ## Native
 

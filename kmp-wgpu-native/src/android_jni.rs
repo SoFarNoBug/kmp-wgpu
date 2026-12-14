@@ -775,6 +775,140 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeMapRead<'
     }
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTexture(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    width: jint,
+    height: jint,
+    format: jint,
+    usage: jint,
+) -> jlong {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeCreateTexture: bad device");
+        return 0;
+    };
+    match unsafe {
+        session.create_texture(width.max(0) as u32, height.max(0) as u32, format as u32, usage as u32)
+    } {
+        Ok(p) => {
+            clear_last_create_error();
+            p as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyTexture(
+    _env: JNIEnv,
+    _class: JClass,
+    _device: jlong,
+    texture: jlong,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_texture(texture as *mut wgpu::Texture);
+    }));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTextureView(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    texture: jlong,
+) -> jlong {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeCreateTextureView: bad device");
+        return 0;
+    };
+    match unsafe { session.create_texture_view(texture as *mut wgpu::Texture) } {
+        Ok(p) => {
+            clear_last_create_error();
+            p as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyTextureView(
+    _env: JNIEnv,
+    _class: JClass,
+    _device: jlong,
+    view: jlong,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_texture_view(view as *mut wgpu::TextureView);
+    }));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateRenderPipeline<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    device_handle: jlong,
+    layout: jlong,
+    vs: jlong,
+    vs_entry: JString<'local>,
+    fs: jlong,
+    fs_entry: JString<'local>,
+    color_format: jint,
+    vertex_blob: JByteArray<'local>,
+) -> jlong {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeCreateRenderPipeline: bad device");
+        return 0;
+    };
+    let vs_owned = env.get_string(&vs_entry).ok().map(|s| String::from(s));
+    let fs_owned = env.get_string(&fs_entry).ok().map(|s| String::from(s));
+    let vs_ref = vs_owned.as_deref().unwrap_or("vs_main");
+    let fs_ref = fs_owned.as_deref().unwrap_or("fs_main");
+    let Ok(bytes) = jbytes(&env, &vertex_blob) else {
+        set_last_create_error("nativeCreateRenderPipeline: bad vertex blob");
+        return 0;
+    };
+    match unsafe {
+        session.create_render_pipeline(
+            layout as *mut wgpu::PipelineLayout,
+            vs as *mut wgpu::ShaderModule,
+            vs_ref,
+            fs as *mut wgpu::ShaderModule,
+            fs_ref,
+            color_format as u32,
+            &bytes,
+        )
+    } {
+        Ok(p) => {
+            clear_last_create_error();
+            p as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyRenderPipeline(
+    _env: JNIEnv,
+    _class: JClass,
+    _device: jlong,
+    pipeline: jlong,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_render_pipeline(pipeline as *mut wgpu::RenderPipeline);
+    }));
+}
+
 /// 粗块：WGSL compute + f32[] 回读。失败返回 null，文案进 lastCreateError。
 #[no_mangle]
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeComputeReadback<'local>(

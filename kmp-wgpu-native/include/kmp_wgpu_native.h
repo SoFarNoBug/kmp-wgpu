@@ -111,6 +111,24 @@ uint32_t kmp_wgpu_device_submit_ops(uint64_t device, const uint8_t *ops, uint32_
 /** 返回读到的字节数；0=失败。 */
 uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out, uint32_t out_cap);
 
+/** P2 离屏 Texture / RenderPipeline。句柄 0 = 失败。 */
+uint64_t kmp_wgpu_device_create_texture(
+    uint64_t device, uint32_t width, uint32_t height, uint32_t format, uint32_t usage);
+void kmp_wgpu_device_destroy_texture(uint64_t device, uint64_t texture);
+uint64_t kmp_wgpu_device_create_texture_view(uint64_t device, uint64_t texture);
+void kmp_wgpu_device_destroy_texture_view(uint64_t device, uint64_t view);
+uint64_t kmp_wgpu_device_create_render_pipeline(
+    uint64_t device,
+    uint64_t layout,
+    uint64_t vs_module,
+    const char *vs_entry,
+    uint64_t fs_module,
+    const char *fs_entry,
+    uint32_t color_format,
+    const uint8_t *vertex_layouts,
+    uint32_t vertex_layouts_len);
+void kmp_wgpu_device_destroy_render_pipeline(uint64_t device, uint64_t pipeline);
+
 /**
  * WGSL compute + f32 回读（ComputeReadback 糖）。
  * @param out_floats 调用方缓冲；out_cap 为可写 float 个数（通常 = input_len）
