@@ -1,9 +1,10 @@
 package com.jlj.kmp.wgpu
 
 /**
- * P3 冒烟：writeTexture 色块 → Sampler+View bind → 离屏采样画 → copyTextureToBuffer 像素断言。
- * 故意失败：缺 TEXTURE_BINDING；坏 format。
- * Android/iOS/Ohos：`runSync` / 同步 `mapRead` **仅短样本**（勿放大 RT / 冷启动塞 UI 线程）；H5 用 [runAsync]。
+ * 0.4 P3 收齐冒烟（ADR 0005）：writeBuffer → copyBufferToTexture → Sampler+View bind → 离屏采样 →
+ * copyTextureToBuffer 像素断言。次入口 [runWriteTexturePath] 回归 host 上传。
+ * 故意失败：缺 TEXTURE_BINDING；坏 format；坏 bytesPerRow；缺 COPY_DST。
+ * Android/iOS/Ohos：`runSync` / 同步 `mapRead` **仅短样本**；H5 用 [runAsync]。
  */
 object TextureSampleSample {
     fun runSync(): Result<Unit> {
@@ -12,7 +13,7 @@ object TextureSampleSample {
                 IllegalStateException("createDevice failed (sync unavailable on H5; use runAsync)"),
             )
         return try {
-            device.sampleSolidTextureAssert()
+            device.sampleSolidTextureAssert(upload = UploadKind.CopyBufferToTexture)
             Result.success(Unit)
         } catch (t: Throwable) {
             Result.failure(t)
@@ -28,7 +29,7 @@ object TextureSampleSample {
                 return@createDeviceAsync
             }
             try {
-                val built = device.buildSampleSolidTexture()
+                val built = device.buildSampleSolidTexture(UploadKind.CopyBufferToTexture)
                 built.staging.mapReadAsync { mapped ->
                     val result = runCatching {
                         val bytes = mapped.getOrThrow()
@@ -42,6 +43,20 @@ object TextureSampleSample {
                 runCatching { device.destroy() }
                 onDone(Result.failure(t))
             }
+        }
+    }
+
+    /** 回归：主路径改 B→T 后，仍用 `queue.writeTexture` 上传。 */
+    fun runWriteTexturePath(): Result<Unit> {
+        val device = createDevice()
+            ?: return Result.failure(IllegalStateException("createDevice failed"))
+        return try {
+            device.sampleSolidTextureAssert(upload = UploadKind.WriteTexture)
+            Result.success(Unit)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        } finally {
+            runCatching { device.destroy() }
         }
     }
 
@@ -86,6 +101,97 @@ object TextureSampleSample {
             runCatching { device.destroy() }
         }
     }
+
+    /** 故意失败：copyBufferToTexture 的 bytesPerRow 非 256 对齐（encode 期抛）。 */
+    fun runFailureBadBytesPerRow(): Result<Unit> {
+        val device = createDevice()
+            ?: return Result.failure(IllegalStateException("createDevice failed"))
+        return try {
+            runCatching {
+                val src = device.createTexture(
+                    TextureDescriptor(
+                        width = 4,
+                        height = 4,
+                        format = TextureFormat.RGBA8_UNORM,
+                        usage = TextureUsage.TEXTURE_BINDING or TextureUsage.COPY_DST,
+                    ),
+                )
+                val staging = device.createBuffer(
+                    64L,
+                    BufferUsage.COPY_SRC or BufferUsage.COPY_DST,
+                )
+                try {
+                    val enc = device.createCommandEncoder()
+                    enc.copyBufferToTexture(
+                        TexelCopyBufferInfo(staging, bytesPerRow = 16),
+                        TexelCopyTextureInfo(src),
+                        Extent3D(4, 4, 1),
+                    )
+                } finally {
+                    runCatching { staging.destroy() }
+                    runCatching { src.destroy() }
+                }
+            }.fold(
+                onSuccess = {
+                    Result.failure(IllegalStateException("expected bad bytesPerRow to fail at encode"))
+                },
+                onFailure = { Result.success(Unit) },
+            )
+        } finally {
+            runCatching { device.destroy() }
+        }
+    }
+
+    /** 故意失败：目标纹理缺 COPY_DST（submit 应失败）。 */
+    fun runFailureMissingCopyDst(): Result<Unit> {
+        val device = createDevice()
+            ?: return Result.failure(IllegalStateException("createDevice failed"))
+        return try {
+            runCatching {
+                val srcW = 4
+                val srcH = 4
+                val bpr = textureCopyBytesPerRow(srcW)
+                val pixels = ByteArray(bpr * srcH)
+                val src = device.createTexture(
+                    TextureDescriptor(
+                        width = srcW,
+                        height = srcH,
+                        format = TextureFormat.RGBA8_UNORM,
+                        usage = TextureUsage.TEXTURE_BINDING,
+                    ),
+                )
+                val staging = device.createBuffer(
+                    pixels.size.toLong(),
+                    BufferUsage.COPY_SRC or BufferUsage.COPY_DST,
+                )
+                try {
+                    device.queue.writeBuffer(staging, 0, pixels)
+                    val enc = device.createCommandEncoder()
+                    enc.copyBufferToTexture(
+                        TexelCopyBufferInfo(staging, bytesPerRow = bpr),
+                        TexelCopyTextureInfo(src),
+                        Extent3D(srcW, srcH, 1),
+                    )
+                    device.queue.submit(enc.finish())
+                } finally {
+                    runCatching { staging.destroy() }
+                    runCatching { src.destroy() }
+                }
+            }.fold(
+                onSuccess = {
+                    Result.failure(IllegalStateException("expected missing COPY_DST to fail"))
+                },
+                onFailure = { Result.success(Unit) },
+            )
+        } finally {
+            runCatching { device.destroy() }
+        }
+    }
+}
+
+private enum class UploadKind {
+    CopyBufferToTexture,
+    WriteTexture,
 }
 
 private class SampleBuild(
@@ -98,8 +204,8 @@ private class SampleBuild(
     }
 }
 
-private fun Device.sampleSolidTextureAssert() {
-    val built = buildSampleSolidTexture()
+private fun Device.sampleSolidTextureAssert(upload: UploadKind) {
+    val built = buildSampleSolidTexture(upload)
     try {
         assertSolidCenter(built.staging.mapRead(), SAMPLE_RT, SAMPLE_RT)
     } finally {
@@ -131,12 +237,14 @@ private fun Device.drawWithTextureUsage(srcUsage: Int) {
                 pixels[at + 3] = 0xff.toByte()
             }
         }
-        queue.writeTexture(
-            TexelCopyTextureInfo(src),
-            pixels,
-            TexelCopyBufferLayout(bytesPerRow = bpr),
-            Extent3D(4, 4, 1),
-        )
+        if (srcUsage and TextureUsage.COPY_DST != 0) {
+            queue.writeTexture(
+                TexelCopyTextureInfo(src),
+                pixels,
+                TexelCopyBufferLayout(bytesPerRow = bpr),
+                Extent3D(4, 4, 1),
+            )
+        }
         val srcView = src.createView()
         cleanups.add { srcView.destroy() }
         val sampler = createSampler()
@@ -201,11 +309,10 @@ private fun Device.drawWithTextureUsage(srcUsage: Int) {
     }
 }
 
-private fun Device.buildSampleSolidTexture(): SampleBuild {
+private fun Device.buildSampleSolidTexture(upload: UploadKind): SampleBuild {
     val srcW = 8
     val srcH = 8
     val srcBpr = textureCopyBytesPerRow(srcW)
-    // 纯红 RGBA（按 bytesPerRow 行距填充）
     val pixels = ByteArray(srcBpr * srcH)
     for (y in 0 until srcH) {
         for (x in 0 until srcW) {
@@ -224,12 +331,25 @@ private fun Device.buildSampleSolidTexture(): SampleBuild {
             usage = TextureUsage.TEXTURE_BINDING or TextureUsage.COPY_DST,
         ),
     )
-    queue.writeTexture(
-        TexelCopyTextureInfo(src),
-        pixels,
-        TexelCopyBufferLayout(bytesPerRow = srcBpr),
-        Extent3D(srcW, srcH, 1),
-    )
+    val uploadBuf = when (upload) {
+        UploadKind.CopyBufferToTexture -> {
+            val buf = createBuffer(
+                pixels.size.toLong(),
+                BufferUsage.COPY_SRC or BufferUsage.COPY_DST,
+            )
+            queue.writeBuffer(buf, 0, pixels)
+            buf
+        }
+        UploadKind.WriteTexture -> {
+            queue.writeTexture(
+                TexelCopyTextureInfo(src),
+                pixels,
+                TexelCopyBufferLayout(bytesPerRow = srcBpr),
+                Extent3D(srcW, srcH, 1),
+            )
+            null
+        }
+    }
     val srcView = src.createView()
     val sampler = createSampler(
         SamplerDescriptor(
@@ -311,6 +431,13 @@ private fun Device.buildSampleSolidTexture(): SampleBuild {
     )
 
     val enc = createCommandEncoder()
+    if (uploadBuf != null) {
+        enc.copyBufferToTexture(
+            TexelCopyBufferInfo(uploadBuf, bytesPerRow = srcBpr),
+            TexelCopyTextureInfo(src),
+            Extent3D(srcW, srcH, 1),
+        )
+    }
     val pass = enc.beginRenderPass(rtView, LoadOp.CLEAR, 0f, 0f, 0f, 1f)
     pass.setPipeline(pipeline)
     pass.setBindGroup(0, bg)
@@ -337,6 +464,7 @@ private fun Device.buildSampleSolidTexture(): SampleBuild {
             { src.destroy() },
             { rtView.destroy() },
             { rt.destroy() },
+            { uploadBuf?.destroy() },
         ),
     )
 }

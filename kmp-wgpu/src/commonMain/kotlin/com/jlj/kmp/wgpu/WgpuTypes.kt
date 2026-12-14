@@ -553,7 +553,7 @@ class BindGroup internal constructor(
 
 /**
  * 细 API 命令清单（Kotlin 侧累积，[finish] 后由 [Queue.submit] 一次进 native）。
- * ops version=3（ADR 0004：扩展 copyTextureToBuffer 载荷）。与 Present tick 分表。
+ * ops version=4（ADR 0005：`copyBufferToTexture`；拒收 v3）。与 Present tick 分表。
  */
 class CommandEncoder internal constructor(
     internal val device: Device,
@@ -669,6 +669,54 @@ class CommandEncoder internal constructor(
                 bufferOffset = destination.offset,
                 bytesPerRow = bytesPerRow,
                 rowsPerImage = rowsPerImage,
+                width = copySize.width,
+                height = copySize.height,
+                depth = copySize.depthOrArrayLayers,
+            ),
+        )
+        opCount++
+    }
+
+    /**
+     * 近 WebGPU `copyBufferToTexture`（ADR 0005 / ops v4）。[source.bytesPerRow] 默认按 copy 宽 256 对齐。
+     */
+    fun copyBufferToTexture(
+        source: TexelCopyBufferInfo,
+        destination: TexelCopyTextureInfo,
+        copySize: Extent3D,
+    ) {
+        device.ensureOwnerThread()
+        check(!finished) { "encoder finished" }
+        check(passKind == PASS_NONE) { "copyBufferToTexture inside pass" }
+        val buffer = source.buffer
+        val texture = destination.texture
+        if (buffer.device !== device || texture.device !== device) {
+            throw IllegalArgumentException("resource belongs to another Device")
+        }
+        if (!buffer.isAlive || !texture.isAlive) {
+            throw IllegalStateException("buffer or texture destroyed")
+        }
+        if (copySize.width < 1 || copySize.height < 1 || copySize.depthOrArrayLayers < 1) {
+            throw IllegalArgumentException("bad copy size")
+        }
+        val bytesPerRow = source.bytesPerRow ?: textureCopyBytesPerRow(copySize.width)
+        if (bytesPerRow <= 0 || bytesPerRow % 256 != 0) {
+            throw IllegalArgumentException("bytesPerRow must be a positive multiple of 256 (got $bytesPerRow)")
+        }
+        if (bytesPerRow < copySize.width * 4) {
+            throw IllegalArgumentException("bytesPerRow $bytesPerRow < width*4")
+        }
+        val rowsPerImage = source.rowsPerImage ?: copySize.height
+        chunks.add(
+            GpuOps.opCopyBufferToTexture(
+                buffer = wgpuHandleBits(buffer.handle),
+                bufferOffset = source.offset,
+                bytesPerRow = bytesPerRow,
+                rowsPerImage = rowsPerImage,
+                texture = wgpuHandleBits(texture.handle),
+                mipLevel = destination.mipLevel,
+                originX = destination.originX,
+                originY = destination.originY,
                 width = copySize.width,
                 height = copySize.height,
                 depth = copySize.depthOrArrayLayers,
@@ -847,7 +895,7 @@ class CommandBuffer internal constructor(
 )
 
 internal object GpuOps {
-    const val VERSION: Int = 3
+    const val VERSION: Int = 4
     const val BEGIN_COMPUTE_PASS: Int = 1
     const val SET_COMPUTE_PIPELINE: Int = 2
     const val SET_BIND_GROUP: Int = 3
@@ -862,6 +910,7 @@ internal object GpuOps {
     const val DRAW: Int = 12
     const val DRAW_INDEXED: Int = 13
     const val COPY_TEXTURE_TO_BUFFER: Int = 14
+    const val COPY_BUFFER_TO_TEXTURE: Int = 15
 
     fun op(code: Int): ByteArray = u32(code)
 
@@ -988,6 +1037,36 @@ internal object GpuOps {
         writeU64(out, 32, bufferOffset)
         writeU32(out, 40, bytesPerRow)
         writeU32(out, 44, rowsPerImage)
+        writeU32(out, 48, width)
+        writeU32(out, 52, height)
+        writeU32(out, 56, depth)
+        return out
+    }
+
+    fun opCopyBufferToTexture(
+        buffer: Long,
+        bufferOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+        texture: Long,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+    ): ByteArray {
+        // op + buf + offset + bpr/rpi + tex + mip/ox/oy + w/h/d
+        val out = ByteArray(4 + 8 + 8 + 8 + 8 + 12 + 12)
+        writeU32(out, 0, COPY_BUFFER_TO_TEXTURE)
+        writeU64(out, 4, buffer)
+        writeU64(out, 12, bufferOffset)
+        writeU32(out, 20, bytesPerRow)
+        writeU32(out, 24, rowsPerImage)
+        writeU64(out, 28, texture)
+        writeU32(out, 36, mipLevel)
+        writeU32(out, 40, originX)
+        writeU32(out, 44, originY)
         writeU32(out, 48, width)
         writeU32(out, 52, height)
         writeU32(out, 56, depth)

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 0.4 P3 收齐（ADR 0005）
+
+- [BREAK] Encoder 命令包 **ops version=4 唯一**（拒收 v3）
+- [ADD] `CommandEncoder.copyBufferToTexture`（`TexelCopyBufferInfo` → `TexelCopyTextureInfo` + `Extent3D`）
+- [MODIFY] `TextureSampleSample`：主路径 writeBuffer→B→T→采样→读回；`runWriteTexturePath` 回归 host 上传
+- [ADD] 故意失败：`runFailureBadBytesPerRow` / `runFailureMissingCopyDst`（保留缺 binding / 坏 format）
+- [NOTE] 无 Present / 无 T→T / 无 generateMipmap / 无 storage / 无 compute 采样 / 无新格式；P4 → 0.5
+- [NOTE] iOS / 鸿蒙须他机重编 native；本提交含 Android `.so` + wasm（编完后入库）
+
 ### 0.3 P3 纹理采样子集（ADR 0004）
 
 - [BREAK] `writeBuffer` / `writeTexture` 归 **`Queue`**（删除 `Device.writeBuffer`）

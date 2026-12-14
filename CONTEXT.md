@@ -41,8 +41,8 @@ _Avoid_: 与 ComputePipeline 混称
 _Avoid_: FullscreenPass / ModelPass
 
 **CommandEncoder**:
-细 API 侧累计 GPU 命令清单（compute / render pass、TexelCopy* buffer/texture copy 等），提交前可分步记录；命令包 version=2。
-_Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表；ops v1
+细 API 侧累计 GPU 命令清单（compute / render pass、TexelCopy* buffer/texture copy 等），提交前可分步记录。命令包：**当前 ops version=4 唯一**（含 `copyBufferToTexture`；ADR 0005）；**v3 及更早已废**。
+_Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表；长期双认旧 ops 版本；`Queue.copyBufferToTexture` 捷径
 
 **CommandBuffer**:
 Encoder finish 后的可提交命令包。
@@ -65,7 +65,7 @@ _Avoid_: 与 Present surface view 混称
 _Avoid_: 与 Texture 混称；Present 侧隐式采样器当细 API
 
 **TexelCopyTextureInfo** / **TexelCopyBufferInfo** / **TexelCopyBufferLayout** / **Extent3D**:
-近 WebGPU 的拷贝/上传坐标与布局对象；用于 `queue.writeTexture` 与 Encoder `copyTextureToBuffer` 等。
+近 WebGPU 的拷贝/上传坐标与布局对象；用于 `queue.writeTexture`、Encoder `copyTextureToBuffer` / `copyBufferToBuffer`，以及 **0.4** 的 Encoder `copyBufferToTexture`。
 _Avoid_: 长期双轨「扁平 copy + IDL copy」
 
 **RenderPipeline**:
@@ -73,8 +73,8 @@ _Avoid_: 长期双轨「扁平 copy + IDL copy」
 _Avoid_: FullscreenPass / ModelPass 糖；Instance step（未接）
 
 **RenderPass**:
-在 CommandEncoder 上编码的离屏渲染通道（无 depth；load Clear/Load）。P3 起 Fragment 可采样绑定纹理。`copyTextureToBuffer` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
-_Avoid_: Present 一整帧 tick；本期 Compute 纹理采样 / storage texture
+在 CommandEncoder 上编码的离屏渲染通道（无 depth；load Clear/Load）。P3 起 Fragment 可采样绑定纹理。`copyTextureToBuffer` / `copyBufferToTexture` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
+_Avoid_: Present 一整帧 tick；Compute 纹理采样 / storage texture / 库内 generateMipmap（0.4 仍非目标）
 
 **SurfaceDevice**:
 绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。

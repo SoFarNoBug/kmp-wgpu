@@ -227,7 +227,7 @@ staging.mapRead() // H5：mapReadAsync
 
 ## API · 细 API 纹理采样（P3）
 
-离屏采样贴图（ADR 0004；**不接 Present**；无 `copyBufferToTexture` / generateMipmap）：
+离屏采样贴图（ADR 0004；**不接 Present**；无 generateMipmap）。**0.3** 主上传为 `queue.writeTexture`；**0.4 收齐**见下节（ADR 0005）。
 
 ```kotlin
 val src = device.createTexture(
@@ -247,12 +247,38 @@ val bg = device.createBindGroup(bgl, listOf(BindGroupEntry.texture(0, src.create
 
 | 规则 | 说明 |
 |---|---|
-| 上传 | 仅 `queue.writeTexture`（矩形 + TexelCopy*）；`copyBufferToTexture` → 0.4 |
+| 上传（0.3） | `queue.writeTexture`（矩形 + TexelCopy*） |
 | Sampler | 近完整 `SamplerDescriptor`；mip 链可建可写，无库内 generateMipmap |
 | Bind | 分槽 TextureView + Sampler；BGL 嵌套 + visibility 必填 |
-| ops | **version=3**（扩展 copyTextureToBuffer 载荷） |
-| 冒烟 | `TextureSampleSample.runSync()` / `runAsync`；`runFailureMissingBinding` / `runFailureBadFormat` |
+| ops（0.3） | **version=3**（扩展 copyTextureToBuffer 载荷） |
+| 冒烟（0.3） | `TextureSampleSample.runSync()` / `runAsync`；`runFailureMissingBinding` / `runFailureBadFormat` |
 | 线程 | `runSync` / 同步 `mapRead` **仅短样本**；H5 与宿主默认 `runAsync`（勿把冷启动 adapter / 大 RT 塞 UI 线程） |
+
+---
+
+## API · 细 API buffer→texture（P3 收齐 / 0.4）
+
+离屏 buffer→texture 上传（ADR 0005；**不接 Present**；**P4 → 0.5**）：
+
+```kotlin
+val staging = device.createBuffer(pixels.size.toLong(), BufferUsage.COPY_SRC or BufferUsage.COPY_DST)
+device.queue.writeBuffer(staging, 0, pixels)
+val enc = device.createCommandEncoder()
+enc.copyBufferToTexture(
+    TexelCopyBufferInfo(staging, bytesPerRow = textureCopyBytesPerRow(w)),
+    TexelCopyTextureInfo(src),
+    Extent3D(w, h),
+)
+// → beginRenderPass 采样 → copyTextureToBuffer → mapRead
+```
+
+| 规则 | 说明 |
+|---|---|
+| API | **`CommandEncoder.copyBufferToTexture`**（IDL）；**无** `Queue.copyBufferToTexture` |
+| ops | **version=4 唯一**（相对 P3 的 v3 为破改） |
+| Sample | `TextureSampleSample.runSync`/`runAsync` 主路径 B→T；`runWriteTexturePath` 回归；`runFailureBadBytesPerRow` / `runFailureMissingCopyDst` |
+| 非目标 | Present、T→T、改 T→B、mip、storage、compute 采样、新格式、改包边界 |
+| 线程 | 同 P3：`runSync`/`mapRead` 仅短样本；H5 用 `runAsync` |
 
 ---
 

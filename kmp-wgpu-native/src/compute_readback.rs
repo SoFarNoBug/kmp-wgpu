@@ -953,7 +953,7 @@ impl HeadlessCompute {
         drop(Box::from_raw(p));
     }
 
-    /// 回放 Kotlin Encoder 命令包并 submit（ops version=3）。
+    /// 回放 Kotlin Encoder 命令包并 submit（ops version=4）。
     ///
     /// # Safety
     /// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
@@ -999,7 +999,9 @@ impl HeadlessCompute {
                             FineCmd::BeginComputePass | FineCmd::BeginRenderPass { .. } => {
                                 return Err("submit_ops: nested pass".into());
                             }
-                            FineCmd::CopyBuffer { .. } | FineCmd::CopyTextureToBuffer { .. } => {
+                            FineCmd::CopyBuffer { .. }
+                            | FineCmd::CopyTextureToBuffer { .. }
+                            | FineCmd::CopyBufferToTexture { .. } => {
                                 return Err("submit_ops: copy inside compute pass".into());
                             }
                             _ => return Err("submit_ops: invalid op in compute pass".into()),
@@ -1119,7 +1121,9 @@ impl HeadlessCompute {
                             FineCmd::BeginComputePass | FineCmd::BeginRenderPass { .. } => {
                                 return Err("submit_ops: nested pass".into());
                             }
-                            FineCmd::CopyBuffer { .. } | FineCmd::CopyTextureToBuffer { .. } => {
+                            FineCmd::CopyBuffer { .. }
+                            | FineCmd::CopyTextureToBuffer { .. }
+                            | FineCmd::CopyBufferToTexture { .. } => {
                                 return Err("submit_ops: copy inside render pass".into());
                             }
                             _ => return Err("submit_ops: invalid op in render pass".into()),
@@ -1190,6 +1194,55 @@ impl HeadlessCompute {
                                 bytes_per_row: Some(*bytes_per_row),
                                 rows_per_image: Some(*rows_per_image),
                             },
+                        },
+                        wgpu::Extent3d {
+                            width: *width,
+                            height: *height,
+                            depth_or_array_layers: *depth,
+                        },
+                    );
+                    idx += 1;
+                }
+                FineCmd::CopyBufferToTexture {
+                    buffer,
+                    buffer_offset,
+                    bytes_per_row,
+                    rows_per_image,
+                    texture,
+                    mip_level,
+                    origin_x,
+                    origin_y,
+                    width,
+                    height,
+                    depth,
+                } => {
+                    if *buffer == 0 || *texture == 0 || *width == 0 || *height == 0 || *depth == 0 {
+                        return Err("submit_ops: bad copy_buffer_to_texture args".into());
+                    }
+                    if *bytes_per_row == 0 || *bytes_per_row % 256 != 0 {
+                        return Err(format!(
+                            "submit_ops: bytes_per_row must be multiple of 256 (got {})",
+                            *bytes_per_row
+                        ));
+                    }
+                    encoder.copy_buffer_to_texture(
+                        wgpu::TexelCopyBufferInfo {
+                            buffer: &*(*buffer as *mut wgpu::Buffer),
+                            layout: wgpu::TexelCopyBufferLayout {
+                                offset: *buffer_offset,
+                                bytes_per_row: Some(*bytes_per_row),
+                                rows_per_image: Some(*rows_per_image),
+                            },
+                        },
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &*(*texture as *mut wgpu::Texture),
+                            mip_level: *mip_level,
+                            origin: wgpu::Origin3d {
+                                x: *origin_x,
+                                y: *origin_y,
+                                z: 0,
+                            },
+                            aspect: wgpu::TextureAspect::All,
                         },
                         wgpu::Extent3d {
                             width: *width,
@@ -1303,13 +1356,26 @@ enum FineCmd {
         height: u32,
         depth: u32,
     },
+    CopyBufferToTexture {
+        buffer: u64,
+        buffer_offset: u64,
+        bytes_per_row: u32,
+        rows_per_image: u32,
+        texture: u64,
+        mip_level: u32,
+        origin_x: u32,
+        origin_y: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+    },
 }
 
 fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
     let mut i = 0usize;
     let ver = crate::fine_api_ops::read_u32(ops, &mut i)?;
     if ver != crate::fine_api_ops::OPS_VERSION {
-        return Err(format!("submit_ops: bad version {ver} (need v3)"));
+        return Err(format!("submit_ops: bad version {ver} (need v4)"));
     }
     let op_count = crate::fine_api_ops::read_u32(ops, &mut i)? as usize;
     let mut cmds = Vec::with_capacity(op_count);
@@ -1383,6 +1449,19 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
                 buffer_offset: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 bytes_per_row: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 rows_per_image: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                width: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                height: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                depth: crate::fine_api_ops::read_u32(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_COPY_BUFFER_TO_TEXTURE => FineCmd::CopyBufferToTexture {
+                buffer: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                buffer_offset: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                bytes_per_row: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                rows_per_image: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                texture: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                mip_level: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                origin_x: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                origin_y: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 width: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 height: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 depth: crate::fine_api_ops::read_u32(ops, &mut i)?,

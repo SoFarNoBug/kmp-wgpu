@@ -20,3 +20,7 @@
 - Native / 四端须同步：sampler、write_texture、mip create/view、嵌套 BGL、扩展 copy ops。
 - Encoder 命令包升为 **ops version=3**（扩展 `copyTextureToBuffer` 载荷；删 v2 解析）。
 - Present 粗块本期不改接细采样；改 Rust 后重编各端产物。
+
+## Follow-up
+
+- **0.4 P3 收齐**（`copyBufferToTexture` + ops v4；P4 顺延 0.5）：见 [ADR 0005](0005-p3-complete-copy-buffer-to-texture.md)。本 ADR 正文不回溯改写「无 B→T」定案。

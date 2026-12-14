@@ -54,8 +54,9 @@
 | **0.1.x** | 粗块首发 | Headless 回读 · FullscreenPass ·（Unreleased 起）ModelPass | **已发** Maven / Pod / ohpm / npm 以 CHANGELOG 为准 |
 | **0.2** | **P0 + P1** | 自己管 Buffer；自拼 Compute 管线并回读 | 细 API 第一条可发版线 |
 | **0.3** | **P2 + P3 子集** | 自拼 RenderPass / draw；基础纹理绑定 | ModelPass 降为糖之一 |
-| **0.4** | **P3 收齐 + P4** | 纹理/拷贝完备；Surface 按 WebGPU 心智细控 | 与 `*Surfaces` 合流 |
-| **0.5+** | **P5 + 扩展** | features/limits 驱动降级；冷门扩展按表推进 | 长期跟踪 WebGPU |
+| **0.4** | **P3 收齐** | `copyBufferToTexture` + ops v4；Sample 主路径 B→T | ADR 0005；**不含** P4 |
+| **0.5** | **P4** | Surface 按 WebGPU 心智细控 | 与 `*Surfaces` 合流 |
+| **0.5+** / **0.6+** | **P5 + 扩展** | features/limits 驱动降级；冷门扩展按表推进 | 长期跟踪 WebGPU |
 
 当前仓内 ModelPass displayMode / MSAA 等属 **Unreleased → 并入 0.2 前的粗块补完或随 0.2 发行说明**，不替代 P0/P1 细 API 主线。
 
@@ -90,19 +91,21 @@
 ### P3 · 纹理完备（0.3 子集 → 0.4 收齐）
 
 - `Texture` / `TextureView` / `Sampler`
-- 上传、拷贝（buffer↔texture 等该期子集）
+- 上传、拷贝（0.3：`queue.writeTexture` + `copyTextureToBuffer`；**0.4 收齐**：`copyBufferToTexture`）
 - 更完整的 bind 组合
 
-**验收：** 采样一张 RGBA 贴图画到屏或离屏；错误 usage 有明确码。
+**验收（0.3 子集）：** 离屏采样一张 RGBA 贴图并读回；错误 usage 有明确码（ADR 0004）。
 
-### P4 · Surface 细控（进 0.4）
+**验收（0.4 收齐）：** Encoder `copyBufferToTexture` + ops v4；Sample 主路径 writeBuffer→B→T→采样→断言；`writeTexture` 次入口回归；故意失败（坏 `bytesPerRow` / 缺 `COPY_DST`）（ADR 0005）。本收齐波 **不要求** 画到屏。
+
+### P4 · Surface 细控（进 0.5）
 
 - Surface 配置 / resize / present 与现有工厂 API 合流
 - 业务可按 WebGPU 方式驱动 Present，而不只 `FullscreenPass.tick`
 
 **验收：** 细 API Present 与 FullscreenPass 糖在同一 Demo 页可切换；粗块不回归。
 
-### P5 · 能力矩阵（0.5+）
+### P5 · 能力矩阵（0.5+ / 后续）
 
 - `features` / `limits` 查询
 - 缺能力 → 创建/编码期诚实失败（可读消息）
@@ -131,6 +134,7 @@
 | P1 定案 | 近 WebGPU 多步；显式 BGL；copy+map；糖改接细 API；Encoder Kotlin 批提交（ADR 0002） |
 | P2 定案 | 离屏 RT only（不接 Present）；最小 Texture/View + copyTextureToBuffer；无 depth；ops **v2 唯一**；双 format + Clear/Load；Present 粗块不动（ADR 0003） |
 | P3 定案 | 离屏采样子集；`SamplerDescriptor` 近完整；`TextureDescriptor`+mip；`queue.write*`；嵌套 BGL+visibility；`TexelCopy*`；无 Present / 无 copyBufferToTexture / 无 generateMipmap（ADR 0004） |
+| 0.4 定案 | **仅 P3 收齐**：`CommandEncoder.copyBufferToTexture`；ops **v4**；Sample 主路径 B→T；硬非目标含 Present/T→T/mip/新格式；**P4 → 0.5**（ADR 0005） |
 
 ## 7. 建议分支与文档节奏
 
@@ -149,7 +153,8 @@
 - [x] 0.2 · P1 Compute 自由（`feat/wgpu-primitives-0.2-p1` · ADR 0002）
 - [x] 0.3 · P2 Render 自由（`feat/wgpu-primitives-0.3-p2` · ADR 0003）
 - [x] 0.3 · P3 纹理子集（`feat/wgpu-primitives-0.3-p3` · ADR 0004）
-- [ ] 0.4 · P3 收齐 + P4 Surface 细控
+- [x] 0.4 · P3 收齐（`feat/wgpu-primitives-0.4` · ADR 0005）
+- [ ] 0.5 · P4 Surface 细控
 - [ ] 0.5+ · P5 能力矩阵
 
 ---
@@ -163,3 +168,4 @@
 | 2026-12-13 | P1 审讯定案（ADR 0002）；`feat/wgpu-primitives-0.2-p1` |
 | 2026-12-14 | P2 审讯定案（ADR 0003）；`feat/wgpu-primitives-0.3-p2` |
 | 2026-12-14 | P3 审讯定案（ADR 0004）；`feat/wgpu-primitives-0.3-p3` |
+| 2026-12-14 | 0.4 审讯定案（ADR 0005）：仅 P3 收齐；P4 → 0.5；`feat/wgpu-primitives-0.4` |

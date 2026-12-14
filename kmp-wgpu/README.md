@@ -20,6 +20,7 @@
 | `Texture` / `TextureView` / `RenderPipeline` / Encoder render + `copyTextureToBuffer` | **P2 有**（ADR 0003；离屏） |
 | `RenderPipelineSample` | P2 冒烟（离屏索引三角 + 中心像素） |
 | `Sampler` / `queue.writeTexture` / 嵌套 BGL+visibility / `TexelCopy*` | **P3 有**（ADR 0004；离屏采样；无 Present） |
+| `CommandEncoder.copyBufferToTexture` / ops v4 | **0.4 有**（ADR 0005；离屏 B→T；无 Present） |
 | `TextureSampleSample` | P3 冒烟（色块采样 + 故意失败） |
 
 ## ComputeReadback 糖

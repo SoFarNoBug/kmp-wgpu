@@ -106,7 +106,7 @@ void kmp_wgpu_device_destroy_compute_pipeline(uint64_t device, uint64_t pipeline
 uint64_t kmp_wgpu_device_create_bind_group(
     uint64_t device, uint64_t layout, const uint8_t *blob, uint32_t len);
 void kmp_wgpu_device_destroy_bind_group(uint64_t device, uint64_t group);
-/** 1=ok 0=fail。ops 为 Kotlin Encoder 命令包。 */
+/** 1=ok 0=fail。ops 为 Kotlin Encoder 命令包（version=4；含 copyBufferToTexture）。 */
 uint32_t kmp_wgpu_device_submit_ops(uint64_t device, const uint8_t *ops, uint32_t len);
 /** 返回读到的字节数；0=失败。 */
 uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out, uint32_t out_cap);

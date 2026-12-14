@@ -46,21 +46,24 @@ RenderPipelineSample.runAsync { result -> result.onSuccess { /* ok */ } }
 
 规则：`copyTextureToBuffer` 的 `bytesPerRow` 默认 256 对齐（见 `textureCopyBytesPerRow`）；vertex step 仅 `Vertex`。
 
-## 细 API 纹理采样（0.3 P3）
+## 细 API 纹理采样（0.4 P3 收齐）
 
 ```kotlin
 import com.jlj.kmp.wgpu.TextureSampleSample
 
-// Android / iOS / Ohos：短同步冒烟（仅短样本；勿放大 RT / 冷启动塞 UI 线程）
+// Android / iOS / Ohos：短同步冒烟（主路径 writeBuffer→copyBufferToTexture；勿放大 RT）
 TextureSampleSample.runSync().onSuccess { /* 中心近纯红 */ }
+TextureSampleSample.runWriteTexturePath() // 回归 queue.writeTexture
 TextureSampleSample.runFailureMissingBinding() // 缺 TEXTURE_BINDING 须失败
 TextureSampleSample.runFailureBadFormat() // format=99 须失败
+TextureSampleSample.runFailureBadBytesPerRow() // bytesPerRow 非 256 对齐须失败
+TextureSampleSample.runFailureMissingCopyDst() // 纹理缺 COPY_DST 须失败
 
-// H5：必须 Async；须本波 ops v3 wasm + glue
+// H5：必须 Async；须本波 ops v4 wasm + glue
 TextureSampleSample.runAsync { result -> result.onSuccess { /* ok */ } }
 ```
 
-规则：`queue.writeTexture` 行距 256 对齐；嵌套 BGL + `visibility` 必填；无 Present。
+规则：B→T / `writeTexture` 行距均 256 对齐；嵌套 BGL + `visibility` 必填；无 Present；ops **v4**。
 
 ## ComputeReadback 糖
 

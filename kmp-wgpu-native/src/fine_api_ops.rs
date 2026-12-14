@@ -1,7 +1,7 @@
-//! P3 命令包（Kotlin Encoder 累积 → native 一次回放）。
-//! 小端；**version=3 唯一**（ADR 0004；扩展 copyTextureToBuffer；已删 v1/v2 解析）。
+//! 细 API 命令包（Kotlin Encoder 累积 → native 一次回放）。
+//! 小端；**version=4 唯一**（ADR 0005：`copyBufferToTexture`；已删 v3 及更早解析）。
 
-pub const OPS_VERSION: u32 = 3;
+pub const OPS_VERSION: u32 = 4;
 
 pub const OP_BEGIN_COMPUTE_PASS: u32 = 1;
 pub const OP_SET_COMPUTE_PIPELINE: u32 = 2;
@@ -17,6 +17,7 @@ pub const OP_SET_INDEX_BUFFER: u32 = 11;
 pub const OP_DRAW: u32 = 12;
 pub const OP_DRAW_INDEXED: u32 = 13;
 pub const OP_COPY_TEXTURE_TO_BUFFER: u32 = 14;
+pub const OP_COPY_BUFFER_TO_TEXTURE: u32 = 15;
 
 /// BindGroupLayout resource kind。
 pub const BGL_RES_BUFFER: u32 = 0;
