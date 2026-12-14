@@ -193,21 +193,23 @@ object JsWgpuPlatform : WgpuPlatform {
         height: Int,
         format: Int,
         usage: Int,
+        mipLevelCount: Int,
     ): WgpuHandle? {
         return try {
             js(
                 """
-                (function(dev, w, h, fmt, usage){
+                (function(dev, w, h, fmt, usage, mips){
                   if (!dev || typeof dev.createTexture !== 'function') return null;
-                  return dev.createTexture(w, h, fmt, usage);
+                  return dev.createTexture(w, h, fmt, usage, mips);
                 })
                 """,
-            ).unsafeCast<(Any?, Int, Int, Int, Int) -> Any?>()(
+            ).unsafeCast<(Any?, Int, Int, Int, Int, Int) -> Any?>()(
                 deviceHandle,
                 width,
                 height,
                 format,
                 usage,
+                mipLevelCount,
             )
         } catch (_: Throwable) {
             null
@@ -218,16 +220,26 @@ object JsWgpuPlatform : WgpuPlatform {
         jsVoid2(deviceHandle, "destroyTexture", texture)
     }
 
-    override fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle? {
+    override fun createTextureView(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): WgpuHandle? {
         return try {
             js(
                 """
-                (function(dev, tex){
+                (function(dev, tex, base, count){
                   if (!dev || typeof dev.createTextureView !== 'function') return null;
-                  return dev.createTextureView(tex);
+                  return dev.createTextureView(tex, base, count);
                 })
                 """,
-            ).unsafeCast<(Any?, Any?) -> Any?>()(deviceHandle, texture)
+            ).unsafeCast<(Any?, Any?, Int, Int) -> Any?>()(
+                deviceHandle,
+                texture,
+                baseMipLevel,
+                mipLevelCount,
+            )
         } catch (_: Throwable) {
             null
         }
@@ -235,6 +247,71 @@ object JsWgpuPlatform : WgpuPlatform {
 
     override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
         jsVoid2(deviceHandle, "destroyTextureView", view)
+    }
+
+    override fun writeTexture(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean {
+        return try {
+            js(
+                """
+                (function(dev, tex, mip, ox, oy, w, h, d, data, off, bpr, rpi){
+                  if (!dev || typeof dev.writeTexture !== 'function') return false;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  dev.writeTexture(tex, mip, ox, oy, w, h, d, u8, Number(off), bpr, rpi);
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, Int, Int, Int, Int, Int, Int, ByteArray, Long, Int, Int) -> Boolean>()(
+                deviceHandle,
+                texture,
+                mipLevel,
+                originX,
+                originY,
+                width,
+                height,
+                depth,
+                data,
+                dataOffset,
+                bytesPerRow,
+                rowsPerImage,
+            )
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun createSampler(deviceHandle: WgpuHandle, descriptor: ByteArray): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, data){
+                  if (!dev || typeof dev.createSampler !== 'function') return null;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  return dev.createSampler(u8);
+                })
+                """,
+            ).unsafeCast<(Any?, ByteArray) -> Any?>()(deviceHandle, descriptor)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroySampler(deviceHandle: WgpuHandle, sampler: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroySampler", sampler)
     }
 
     override fun createRenderPipeline(

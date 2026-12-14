@@ -1,7 +1,7 @@
-//! P2 命令包（Kotlin Encoder 累积 → native 一次回放）。
-//! 小端；**version=2 唯一**（ADR 0003；已删 v1）。
+//! P3 命令包（Kotlin Encoder 累积 → native 一次回放）。
+//! 小端；**version=3 唯一**（ADR 0004；扩展 copyTextureToBuffer；已删 v1/v2 解析）。
 
-pub const OPS_VERSION: u32 = 2;
+pub const OPS_VERSION: u32 = 3;
 
 pub const OP_BEGIN_COMPUTE_PASS: u32 = 1;
 pub const OP_SET_COMPUTE_PIPELINE: u32 = 2;
@@ -18,12 +18,28 @@ pub const OP_DRAW: u32 = 12;
 pub const OP_DRAW_INDEXED: u32 = 13;
 pub const OP_COPY_TEXTURE_TO_BUFFER: u32 = 14;
 
-/// BindGroupLayout entry kind（与 Kotlin BindingType 对齐）。
+/// BindGroupLayout resource kind。
+pub const BGL_RES_BUFFER: u32 = 0;
+pub const BGL_RES_TEXTURE: u32 = 1;
+pub const BGL_RES_SAMPLER: u32 = 2;
+
+/// Buffer binding type（与 Kotlin BufferBindingType 对齐）。
 pub const BGL_STORAGE_RO: u32 = 0;
 pub const BGL_STORAGE_RW: u32 = 1;
 pub const BGL_UNIFORM: u32 = 2;
 
-/// Texture format（P2）。
+pub const SHADER_VERTEX: u32 = 0x1;
+pub const SHADER_FRAGMENT: u32 = 0x2;
+pub const SHADER_COMPUTE: u32 = 0x4;
+
+pub const TEX_SAMPLE_FLOAT: u32 = 0;
+pub const TEX_DIM_2D: u32 = 0;
+
+pub const SAMPLER_FILTERING: u32 = 0;
+pub const SAMPLER_NON_FILTERING: u32 = 1;
+pub const SAMPLER_COMPARISON: u32 = 2;
+
+/// Texture format（P2/P3）。
 pub const TEX_FORMAT_RGBA8_UNORM: u32 = 0;
 pub const TEX_FORMAT_RGBA8_UNORM_SRGB: u32 = 1;
 

@@ -291,13 +291,14 @@ pub extern "C" fn kmp_wgpu_device_create_texture(
     height: u32,
     format: u32,
     usage: u32,
+    mip_level_count: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         let Some(s) = (unsafe { session(device) }) else {
             set_err("create_texture: bad device");
             return 0u64;
         };
-        match unsafe { s.create_texture(width, height, format, usage) } {
+        match unsafe { s.create_texture(width, height, format, usage, mip_level_count) } {
             Ok(p) => {
                 clear_err();
                 p as u64
@@ -319,13 +320,24 @@ pub extern "C" fn kmp_wgpu_device_destroy_texture(_device: u64, texture: u64) {
 }
 
 #[no_mangle]
-pub extern "C" fn kmp_wgpu_device_create_texture_view(device: u64, texture: u64) -> u64 {
+pub extern "C" fn kmp_wgpu_device_create_texture_view(
+    device: u64,
+    texture: u64,
+    base_mip_level: u32,
+    mip_level_count: u32,
+) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         let Some(s) = (unsafe { session(device) }) else {
             set_err("create_texture_view: bad device");
             return 0u64;
         };
-        match unsafe { s.create_texture_view(texture as *mut wgpu::Texture) } {
+        match unsafe {
+            s.create_texture_view(
+                texture as *mut wgpu::Texture,
+                base_mip_level,
+                mip_level_count,
+            )
+        } {
             Ok(p) => {
                 clear_err();
                 p as u64
@@ -337,6 +349,100 @@ pub extern "C" fn kmp_wgpu_device_create_texture_view(device: u64, texture: u64)
         }
     }));
     result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_write_texture(
+    device: u64,
+    texture: u64,
+    mip_level: u32,
+    origin_x: u32,
+    origin_y: u32,
+    width: u32,
+    height: u32,
+    depth: u32,
+    data: *const u8,
+    data_len: u32,
+    data_offset: u32,
+    bytes_per_row: u32,
+    rows_per_image: u32,
+) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("write_texture: bad device");
+            return 0u32;
+        };
+        if data.is_null() || data_len == 0 {
+            set_err("write_texture: empty data");
+            return 0;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(data, data_len as usize) };
+        let off = data_offset as usize;
+        if off > bytes.len() {
+            set_err("write_texture: data_offset out of range");
+            return 0;
+        }
+        match unsafe {
+            s.write_texture(
+                texture as *mut wgpu::Texture,
+                mip_level,
+                origin_x,
+                origin_y,
+                width,
+                height,
+                depth,
+                &bytes[off..],
+                bytes_per_row,
+                rows_per_image,
+            )
+        } {
+            Ok(()) => {
+                clear_err();
+                1
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_sampler(
+    device: u64,
+    blob_ptr: *const u8,
+    len: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_sampler: bad device");
+            return 0u64;
+        };
+        let Ok(bytes) = (unsafe { blob(blob_ptr, len) }) else {
+            set_err("create_sampler: empty blob");
+            return 0;
+        };
+        match s.create_sampler(bytes) {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_sampler(_device: u64, sampler: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_sampler(sampler as *mut wgpu::Sampler);
+    }));
 }
 
 #[no_mangle]

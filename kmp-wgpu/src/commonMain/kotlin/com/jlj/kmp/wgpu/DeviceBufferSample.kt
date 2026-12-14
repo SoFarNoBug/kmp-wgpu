@@ -1,7 +1,7 @@
 package com.jlj.kmp.wgpu
 
 /**
- * P0 冒烟：createDevice → createBuffer → writeBuffer → destroy。
+ * P0 冒烟：createDevice → createBuffer → queue.writeBuffer → destroy。
  * H5 请用 [runAsync]（无同步 createDevice）。
  */
 object DeviceBufferSample {
@@ -17,7 +17,7 @@ object DeviceBufferSample {
                 usage = BufferUsage.COPY_DST or BufferUsage.COPY_SRC,
             )
             val payload = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
-            device.writeBuffer(buf, 0L, payload)
+            device.queue.writeBuffer(buf, 0L, payload)
             buf.destroy()
             Result.success("ok backend-agnostic buffer write ${payload.size}B")
         } catch (t: Throwable) {
@@ -40,7 +40,7 @@ object DeviceBufferSample {
                     usage = BufferUsage.COPY_DST or BufferUsage.COPY_SRC,
                 )
                 val payload = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
-                device.writeBuffer(buf, 0L, payload)
+                device.queue.writeBuffer(buf, 0L, payload)
                 buf.destroy()
                 onDone(Result.success("ok buffer write ${payload.size}B"))
             } catch (t: Throwable) {

@@ -784,13 +784,20 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
     height: jint,
     format: jint,
     usage: jint,
+    mip_level_count: jint,
 ) -> jlong {
     let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
         set_last_create_error("nativeCreateTexture: bad device");
         return 0;
     };
     match unsafe {
-        session.create_texture(width.max(0) as u32, height.max(0) as u32, format as u32, usage as u32)
+        session.create_texture(
+            width.max(0) as u32,
+            height.max(0) as u32,
+            format as u32,
+            usage as u32,
+            mip_level_count.max(1) as u32,
+        )
     } {
         Ok(p) => {
             clear_last_create_error();
@@ -821,12 +828,20 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
     _class: JClass,
     device_handle: jlong,
     texture: jlong,
+    base_mip_level: jint,
+    mip_level_count: jint,
 ) -> jlong {
     let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
         set_last_create_error("nativeCreateTextureView: bad device");
         return 0;
     };
-    match unsafe { session.create_texture_view(texture as *mut wgpu::Texture) } {
+    match unsafe {
+        session.create_texture_view(
+            texture as *mut wgpu::Texture,
+            base_mip_level.max(0) as u32,
+            mip_level_count.max(0) as u32,
+        )
+    } {
         Ok(p) => {
             clear_last_create_error();
             p as jlong
@@ -836,6 +851,106 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
             0
         }
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeWriteTexture<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    device_handle: jlong,
+    texture: jlong,
+    mip_level: jint,
+    origin_x: jint,
+    origin_y: jint,
+    width: jint,
+    height: jint,
+    depth: jint,
+    data: jni::objects::JByteArray<'local>,
+    data_offset: jlong,
+    bytes_per_row: jint,
+    rows_per_image: jint,
+) -> jboolean {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeWriteTexture: bad device");
+        return jni::sys::JNI_FALSE;
+    };
+    let bytes = match env.convert_byte_array(&data) {
+        Ok(b) => b,
+        Err(_) => {
+            set_last_create_error("nativeWriteTexture: bad data");
+            return jni::sys::JNI_FALSE;
+        }
+    };
+    let off = data_offset.max(0) as usize;
+    if off > bytes.len() {
+        set_last_create_error("nativeWriteTexture: data_offset out of range");
+        return jni::sys::JNI_FALSE;
+    }
+    match unsafe {
+        session.write_texture(
+            texture as *mut wgpu::Texture,
+            mip_level.max(0) as u32,
+            origin_x.max(0) as u32,
+            origin_y.max(0) as u32,
+            width.max(0) as u32,
+            height.max(0) as u32,
+            depth.max(1) as u32,
+            &bytes[off..],
+            bytes_per_row.max(0) as u32,
+            rows_per_image.max(0) as u32,
+        )
+    } {
+        Ok(()) => {
+            clear_last_create_error();
+            jni::sys::JNI_TRUE
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            jni::sys::JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateSampler<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    device_handle: jlong,
+    blob: jni::objects::JByteArray<'local>,
+) -> jlong {
+    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+        set_last_create_error("nativeCreateSampler: bad device");
+        return 0;
+    };
+    let bytes = match env.convert_byte_array(&blob) {
+        Ok(b) => b,
+        Err(_) => {
+            set_last_create_error("nativeCreateSampler: bad blob");
+            return 0;
+        }
+    };
+    match session.create_sampler(&bytes) {
+        Ok(p) => {
+            clear_last_create_error();
+            p as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroySampler(
+    _env: JNIEnv,
+    _class: JClass,
+    _device: jlong,
+    sampler: jlong,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_sampler(sampler as *mut wgpu::Sampler);
+    }));
 }
 
 #[no_mangle]

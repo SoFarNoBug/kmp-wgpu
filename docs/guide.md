@@ -6,7 +6,7 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render（`Texture`/`RenderPipeline`/`draw*`）。Present 细控见 Roadmap P4。
+3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render、**P3** 纹理采样（`Sampler`/`writeTexture`/嵌套 BGL）。Present 细控见 Roadmap P4。
 
 ## 各端依赖清单
 
@@ -68,8 +68,8 @@ npm i @sofarnobug/kmp-wgpu-native@0.1.0
 ```text
 细 API Device（无窗口主路径）—— 包 kmp-wgpu
   createDevice[Async]
-  → createBuffer / writeBuffer / destroy
-  →（P1+）自拼 Compute / Render …
+  → createBuffer / queue.writeBuffer / destroy
+  →（P1+）自拼 Compute / Render /（P3）Sampler + writeTexture …
 
 ComputeReadback 糖（无窗口粗块）—— 包 kmp-wgpu
   createComputeReadback[Async]
@@ -127,12 +127,14 @@ expect object WgpuRuntime {
 
 ## API · 细 API `Device` / `Buffer`（P0）
 
+> **Breaking（P3 / ADR 0004）：** `writeBuffer` / `writeTexture` 挂在 **`Queue`**（近 WebGPU），不再是 `Device.writeBuffer`。
+
 ```kotlin
 createDevice(): Device?                    // H5 无同步 → createDeviceAsync
 createDeviceAsync { result -> … }
 
 device.createBuffer(sizeBytes, usage)     // BufferUsage 位或
-device.writeBuffer(buffer, offset, bytes)
+device.queue.writeBuffer(buffer, offset, bytes)
 buffer.destroy()
 device.destroy()
 ```
@@ -154,27 +156,27 @@ device.destroy()
 val module = device.createShaderModule(COMPUTE_SAMPLE_DOUBLE_WGSL)
 val bgl = device.createBindGroupLayout(
     listOf(
-        BindGroupLayoutEntry(0, BindingType.STORAGE_READ_ONLY),
-        BindGroupLayoutEntry(1, BindingType.STORAGE_READ_WRITE),
+        BindGroupLayoutEntry(0, ShaderStage.COMPUTE, BindGroupLayoutResource.Buffer(BufferBindingType.STORAGE_READ_ONLY)),
+        BindGroupLayoutEntry(1, ShaderStage.COMPUTE, BindGroupLayoutResource.Buffer(BufferBindingType.STORAGE_READ_WRITE)),
     ),
 )
 val pl = device.createPipelineLayout(listOf(bgl))
 val pipeline = device.createComputePipeline(pl, module, "main")
-val bg = device.createBindGroup(bgl, listOf(BindGroupEntry(0, inBuf), BindGroupEntry(1, outBuf)))
+val bg = device.createBindGroup(bgl, listOf(BindGroupEntry.buffer(0, inBuf), BindGroupEntry.buffer(1, outBuf)))
 val encoder = device.createCommandEncoder()
 val pass = encoder.beginComputePass()
 pass.setPipeline(pipeline)
 pass.setBindGroup(0, bg)
 pass.dispatchWorkgroups(workgroups)
 pass.end()
-encoder.copyBufferToBuffer(outBuf, 0, staging, 0, bytes)
+encoder.copyBufferToBuffer(outBuf, staging, bytes)
 device.queue.submit(encoder.finish())
 val bytesOut = staging.mapRead()          // H5：mapReadAsync
 ```
 
 | 规则 | 说明 |
 |---|---|
-| Layout | 须显式 `createBindGroupLayout`（P1 先 `@group(0)`） |
+| Layout | 须显式嵌套 BGL + **必填 `visibility`**（P3 / ADR 0004） |
 | 读回 | 自备 MAP_READ staging + `copyBufferToBuffer` + `mapRead` / `mapReadAsync` |
 | Encoder | Kotlin 侧记清单，`queue.submit` 一次进 native |
 | 冒烟 | `ComputePipelineSample.runSync()` / `runAsync` |
@@ -188,8 +190,9 @@ val bytesOut = staging.mapRead()          // H5：mapReadAsync
 自拼 `Texture` / `RenderPipeline` / `beginRenderPass` → `draw`/`drawIndexed` → `copyTextureToBuffer` → `mapRead`（ADR 0003；**不接 Present**）：
 
 ```kotlin
-val tex = device.createTexture(w, h, TextureFormat.RGBA8_UNORM,
-    TextureUsage.RENDER_ATTACHMENT or TextureUsage.COPY_SRC)
+val tex = device.createTexture(
+    TextureDescriptor(w, h, TextureFormat.RGBA8_UNORM, TextureUsage.RENDER_ATTACHMENT or TextureUsage.COPY_SRC),
+)
 val view = tex.createView()
 val pipeline = device.createRenderPipeline(
     layout = device.createPipelineLayout(),
@@ -207,7 +210,7 @@ pass.setVertexBuffer(0, vb)
 pass.setIndexBuffer(ib, IndexFormat.UINT16)
 pass.drawIndexed(3)
 pass.end()
-enc.copyTextureToBuffer(tex, staging, bytesPerRow = bpr)
+enc.copyTextureToBuffer(TexelCopyTextureInfo(tex), TexelCopyBufferInfo(staging, bytesPerRow = bpr), Extent3D(w, h))
 device.queue.submit(enc.finish())
 staging.mapRead() // H5：mapReadAsync
 ```
@@ -216,9 +219,40 @@ staging.mapRead() // H5：mapReadAsync
 |---|---|
 | Color | `RGBA8Unorm` / `RGBA8UnormSrgb`；`loadOp` Clear/Load；无 depth |
 | Vertex | P2 **仅 Vertex** step（Instance 未接） |
-| copy | `bytesPerRow` 必须是 **256 倍数**；默认 `textureCopyBytesPerRow`；读回 stride 同此值 |
+| copy | `TexelCopy*`；`bytesPerRow` 须 **256 倍数**；默认 `textureCopyBytesPerRow` |
 | 冒烟 | `RenderPipelineSample.runSync()` / `runAsync`；失败路径 `runFailurePath()` |
 | 同步 | 同 Compute：短样本才 `runSync` |
+
+---
+
+## API · 细 API 纹理采样（P3）
+
+离屏采样贴图（ADR 0004；**不接 Present**；无 `copyBufferToTexture` / generateMipmap）：
+
+```kotlin
+val src = device.createTexture(
+    TextureDescriptor(w, h, TextureFormat.RGBA8_UNORM, TextureUsage.TEXTURE_BINDING or TextureUsage.COPY_DST, mipLevelCount = 1),
+)
+device.queue.writeTexture(TexelCopyTextureInfo(src), pixels, TexelCopyBufferLayout(bytesPerRow = textureCopyBytesPerRow(w)), Extent3D(w, h))
+val sampler = device.createSampler(SamplerDescriptor(/* filter / address / lod / compare */))
+val bgl = device.createBindGroupLayout(
+    listOf(
+        BindGroupLayoutEntry(0, ShaderStage.FRAGMENT, BindGroupLayoutResource.Texture()),
+        BindGroupLayoutEntry(1, ShaderStage.FRAGMENT, BindGroupLayoutResource.Sampler()),
+    ),
+)
+val bg = device.createBindGroup(bgl, listOf(BindGroupEntry.texture(0, src.createView()), BindGroupEntry.sampler(1, sampler)))
+// beginRenderPass → setBindGroup → draw → copyTextureToBuffer → mapRead
+```
+
+| 规则 | 说明 |
+|---|---|
+| 上传 | 仅 `queue.writeTexture`（矩形 + TexelCopy*）；`copyBufferToTexture` → 0.4 |
+| Sampler | 近完整 `SamplerDescriptor`；mip 链可建可写，无库内 generateMipmap |
+| Bind | 分槽 TextureView + Sampler；BGL 嵌套 + visibility 必填 |
+| ops | **version=3**（扩展 copyTextureToBuffer 载荷） |
+| 冒烟 | `TextureSampleSample.runSync()` / `runAsync`；`runFailureMissingBinding` / `runFailureBadFormat` |
+| 线程 | `runSync` / 同步 `mapRead` **仅短样本**；H5 与宿主默认 `runAsync`（勿把冷启动 adapter / 大 RT 塞 UI 线程） |
 
 ---
 
@@ -451,7 +485,7 @@ H5：无 WebGPU → create 失败（诚实 `BLOCKED` 语义由上层映射）；
 | `Device` / `Queue` / `Buffer` | **P0 有**（无窗口；create / write / destroy；单线程亲和） |
 | `ShaderModule` / `BindGroupLayout` / `ComputePipeline` / `BindGroup` / `CommandEncoder` | **P1 有**（compute；清单批提交） |
 | `Instance` / `Adapter` | 壳；Present 经 surface 工厂创建 |
-| `RenderPipeline` / `Texture` / `TextureView` | **P2**：离屏 color RT + draw/drawIndexed；无 Present、无 depth、无 Sampler（ADR 0003） |
+| `RenderPipeline` / `Texture` / `TextureView` | **P2+**：离屏 color RT + draw；P3 起可采样绑定 + Sampler（ADR 0003/0004） |
 | `WgpuHandle` | expect：Android `Long`；H5 为 dynamic session 等 |
 
 需要自拼 Compute / 逐条 draw 时：见 [roadmap](roadmap-wgpu-primitives.md)；勿在粗块 API 上硬拧。

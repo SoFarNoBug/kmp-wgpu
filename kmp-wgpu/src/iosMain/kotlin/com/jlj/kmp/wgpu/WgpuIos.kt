@@ -9,17 +9,26 @@ import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_bind_group_layout
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_buffer
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_compute_pipeline
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_pipeline_layout
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_render_pipeline
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_sampler
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_shader_module
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_texture
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_texture_view
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_bind_group
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_bind_group_layout
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_buffer
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_compute_pipeline
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_pipeline_layout
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_render_pipeline
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_sampler
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_shader_module
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_texture
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_texture_view
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_map_read
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_submit_ops
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_write_buffer
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_write_texture
 import kmp.wgpu.native.cinterop.kmp_wgpu_has_wgpu
 import kmp.wgpu.native.cinterop.kmp_wgpu_last_create_error
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_backend_id
@@ -232,6 +241,7 @@ object IosWgpuPlatform : WgpuPlatform {
         height: Int,
         format: Int,
         usage: Int,
+        mipLevelCount: Int,
     ): WgpuHandle? {
         if (deviceHandle == 0L || !isLibraryLoaded()) return null
         val h = runCatching {
@@ -241,6 +251,7 @@ object IosWgpuPlatform : WgpuPlatform {
                 height.toUInt(),
                 format.toUInt(),
                 usage.toUInt(),
+                mipLevelCount.toUInt(),
             ).toLong()
         }.getOrDefault(0L)
         return h.takeIf { it != 0L }
@@ -251,10 +262,20 @@ object IosWgpuPlatform : WgpuPlatform {
         runCatching { kmp_wgpu_device_destroy_texture(deviceHandle.toULong(), texture.toULong()) }
     }
 
-    override fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle? {
+    override fun createTextureView(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): WgpuHandle? {
         if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return null
         val h = runCatching {
-            kmp_wgpu_device_create_texture_view(deviceHandle.toULong(), texture.toULong()).toLong()
+            kmp_wgpu_device_create_texture_view(
+                deviceHandle.toULong(),
+                texture.toULong(),
+                baseMipLevel.toUInt(),
+                mipLevelCount.toUInt(),
+            ).toLong()
         }.getOrDefault(0L)
         return h.takeIf { it != 0L }
     }
@@ -262,6 +283,61 @@ object IosWgpuPlatform : WgpuPlatform {
     override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
         if (view == 0L || !isLibraryLoaded()) return
         runCatching { kmp_wgpu_device_destroy_texture_view(deviceHandle.toULong(), view.toULong()) }
+    }
+
+    override fun writeTexture(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            data.usePinned { pinned ->
+                kmp_wgpu_device_write_texture(
+                    deviceHandle.toULong(),
+                    texture.toULong(),
+                    mipLevel.toUInt(),
+                    originX.toUInt(),
+                    originY.toUInt(),
+                    width.toUInt(),
+                    height.toUInt(),
+                    depth.toUInt(),
+                    pinned.addressOf(0),
+                    data.size.toUInt(),
+                    dataOffset.toUInt(),
+                    bytesPerRow.toUInt(),
+                    rowsPerImage.toUInt(),
+                ).toInt() == 1
+            }
+        }.getOrDefault(false)
+    }
+
+    override fun createSampler(deviceHandle: WgpuHandle, descriptor: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            descriptor.usePinned { pinned ->
+                kmp_wgpu_device_create_sampler(
+                    deviceHandle.toULong(),
+                    pinned.addressOf(0),
+                    descriptor.size.toUInt(),
+                ).toLong()
+            }
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroySampler(deviceHandle: WgpuHandle, sampler: WgpuHandle) {
+        if (sampler == 0L || !isLibraryLoaded()) return
+        runCatching { kmp_wgpu_device_destroy_sampler(deviceHandle.toULong(), sampler.toULong()) }
     }
 
     override fun createRenderPipeline(

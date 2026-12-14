@@ -5,28 +5,32 @@
 ## Language
 
 **Device**:
-细 API 的无窗口 GPU 设备：资源创建归属（Buffer / 后续 Pipeline 等）。与 Present Session 分表。
+细 API 的无窗口 GPU 设备：资源创建归属（Buffer / Texture / Pipeline / Sampler 等）。与 Present Session 分表。
 _Avoid_: HeadlessDevice, Surface Session 壳叫 Device
 
 **Queue**:
-隶属于细 API `Device` 的提交队列（P0 可薄封装）。
-_Avoid_: 把 Present tick 叫 Queue submit
+隶属于细 API `Device` 的提交队列：`submit`、以及 host 写入 `writeBuffer` / `writeTexture`（近 WebGPU `GPUQueue`）。
+_Avoid_: 把 Present tick 叫 Queue submit；在 Device 上挂 write*
 
 **Buffer**:
-细 API 在 `Device` 上创建的 GPU 缓冲（创建 / 写入 / 销毁；可读回时经 staging + map）。
+细 API 在 `Device` 上创建的 GPU 缓冲（创建 / 经 Queue 写入 / 销毁；可读回时经 staging + map）。
 _Avoid_: 仅 label 的占位壳（0.1 已废）
 
 **ShaderModule**:
 一段 WGSL 着色器模块，供管线引用。
 _Avoid_: 把整份特效目录塞进库
 
+**ShaderStage**:
+BindGroupLayout 条目的可见性位旗（VERTEX / FRAGMENT / COMPUTE）；创建 layout 时显式必填。
+_Avoid_: 按 binding 种类隐式猜测当唯一公开面
+
 **BindGroupLayout**:
-绑定组的「插座说明书」：几个口、各口资源类型（如 storage 只读/可写）。
-_Avoid_: 隐式从 WGSL 猜 layout 当唯一公开面
+绑定组的「插座说明书」：嵌套 buffer / texture / sampler layout + visibility。
+_Avoid_: 隐式从 WGSL 猜 layout 当唯一公开面；扁平 BindingType-only（P3 前）
 
 **BindGroup**:
-按 BindGroupLayout 把具体 Buffer（等）插到着色器绑定口。
-_Avoid_: 与 Present 纹理绑定混称
+按 BindGroupLayout 把具体 Buffer / TextureView / Sampler 插到着色器绑定口。
+_Avoid_: 与 Present 纹理绑定混称；单槽合并 view+sampler
 
 **PipelineLayout**:
 一组 BindGroupLayout 的管线布局（P1 通常仅 `@group(0)`）。
@@ -37,28 +41,40 @@ _Avoid_: 与 ComputePipeline 混称
 _Avoid_: FullscreenPass / ModelPass
 
 **CommandEncoder**:
-细 API 侧累计 GPU 命令清单（compute / render pass、buffer/texture copy 等），提交前可分步记录；命令包 version=2。
+细 API 侧累计 GPU 命令清单（compute / render pass、TexelCopy* buffer/texture copy 等），提交前可分步记录；命令包 version=2。
 _Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表；ops v1
 
 **CommandBuffer**:
 Encoder finish 后的可提交命令包。
 _Avoid_: 未 finish 的 Encoder
 
+**TextureDescriptor**:
+创建 Texture 的近 WebGPU 描述（size / format / usage / mipLevelCount；本期 dimension 固定 2D）。
+_Avoid_: 长期保留扁平四参 createTexture 为唯一面
+
 **Texture**:
-细 API 在 `Device` 上创建的 GPU 纹理（P2：离屏 color RT 子集；format 仅 RGBA8Unorm / RGBA8UnormSrgb）。
-_Avoid_: Present swap 纹理；P2 无 Sampler / 无通用 writeTexture
+细 API 在 `Device` 上创建的 GPU 纹理（format 仅 RGBA8Unorm / RGBA8UnormSrgb；可多级 mip；可作离屏 RT 或采样源）。
+_Avoid_: Present swap 纹理；库内 generateMipmap
 
 **TextureView**:
-Texture 的视图，作 RenderPass color attachment。
+Texture 的视图：RenderPass color attachment 或采样绑定；可选 baseMipLevel / mipLevelCount（默认整链）。
 _Avoid_: 与 Present surface view 混称
+
+**Sampler**:
+纹理采样规则（近完整 SamplerDescriptor：filter / address / mipmap / lod / compare）。
+_Avoid_: 与 Texture 混称；Present 侧隐式采样器当细 API
+
+**TexelCopyTextureInfo** / **TexelCopyBufferInfo** / **TexelCopyBufferLayout** / **Extent3D**:
+近 WebGPU 的拷贝/上传坐标与布局对象；用于 `queue.writeTexture` 与 Encoder `copyTextureToBuffer` 等。
+_Avoid_: 长期双轨「扁平 copy + IDL copy」
 
 **RenderPipeline**:
 渲染管线：VS/FS + vertex layouts + 可选 PipelineLayout + color target format。P2 vertex **仅 Vertex** step。
 _Avoid_: FullscreenPass / ModelPass 糖；Instance step（未接）
 
 **RenderPass**:
-在 CommandEncoder 上编码的离屏渲染通道（无 depth；load Clear/Load）。`copyTextureToBuffer` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
-_Avoid_: Present 一整帧 tick
+在 CommandEncoder 上编码的离屏渲染通道（无 depth；load Clear/Load）。P3 起 Fragment 可采样绑定纹理。`copyTextureToBuffer` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
+_Avoid_: Present 一整帧 tick；本期 Compute 纹理采样 / storage texture
 
 **SurfaceDevice**:
 绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。

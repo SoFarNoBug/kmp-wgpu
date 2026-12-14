@@ -321,7 +321,7 @@ impl HeadlessCompute {
         drop(Box::from_raw(module));
     }
 
-    /// entries blob: u32 count; then (binding u32, visibility u32 ignored, kind u32)×count
+    /// Nested BGL blob (ADR 0004): count + (binding, visibility, resource_kind, payload)×N
     pub fn create_bind_group_layout(
         &self,
         entries_blob: &[u8],
@@ -334,29 +334,103 @@ impl HeadlessCompute {
         let mut entries = Vec::with_capacity(count);
         for _ in 0..count {
             let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let _visibility = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let visibility_bits = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let mut visibility = wgpu::ShaderStages::empty();
+            if visibility_bits & crate::fine_api_ops::SHADER_VERTEX != 0 {
+                visibility |= wgpu::ShaderStages::VERTEX;
+            }
+            if visibility_bits & crate::fine_api_ops::SHADER_FRAGMENT != 0 {
+                visibility |= wgpu::ShaderStages::FRAGMENT;
+            }
+            if visibility_bits & crate::fine_api_ops::SHADER_COMPUTE != 0 {
+                visibility |= wgpu::ShaderStages::COMPUTE;
+            }
+            if visibility.is_empty() {
+                return Err("create_bind_group_layout: empty visibility".into());
+            }
             let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
             let ty = match kind {
-                crate::fine_api_ops::BGL_STORAGE_RO => wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                crate::fine_api_ops::BGL_STORAGE_RW => wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: false },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                crate::fine_api_ops::BGL_UNIFORM => wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                _ => return Err(format!("create_bind_group_layout: unknown kind {kind}")),
+                crate::fine_api_ops::BGL_RES_BUFFER => {
+                    let buffer_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let has_dyn = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let min_size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+                    if has_dyn != 0 {
+                        return Err("create_bind_group_layout: hasDynamicOffset not supported".into());
+                    }
+                    let ty = match buffer_type {
+                        crate::fine_api_ops::BGL_STORAGE_RO => {
+                            wgpu::BufferBindingType::Storage { read_only: true }
+                        }
+                        crate::fine_api_ops::BGL_STORAGE_RW => {
+                            wgpu::BufferBindingType::Storage { read_only: false }
+                        }
+                        crate::fine_api_ops::BGL_UNIFORM => wgpu::BufferBindingType::Uniform,
+                        other => {
+                            return Err(format!(
+                                "create_bind_group_layout: unknown buffer type {other}"
+                            ))
+                        }
+                    };
+                    wgpu::BindingType::Buffer {
+                        ty,
+                        has_dynamic_offset: false,
+                        min_binding_size: if min_size == 0 {
+                            None
+                        } else {
+                            std::num::NonZeroU64::new(min_size)
+                        },
+                    }
+                }
+                crate::fine_api_ops::BGL_RES_TEXTURE => {
+                    let sample_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let view_dim = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let multisampled = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    if sample_type != crate::fine_api_ops::TEX_SAMPLE_FLOAT {
+                        return Err(format!(
+                            "create_bind_group_layout: unsupported sample_type {sample_type}"
+                        ));
+                    }
+                    if view_dim != crate::fine_api_ops::TEX_DIM_2D {
+                        return Err(format!(
+                            "create_bind_group_layout: unsupported view_dimension {view_dim}"
+                        ));
+                    }
+                    if multisampled != 0 {
+                        return Err("create_bind_group_layout: multisampled textures not supported".into());
+                    }
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    }
+                }
+                crate::fine_api_ops::BGL_RES_SAMPLER => {
+                    let sampler_ty = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let ty = match sampler_ty {
+                        crate::fine_api_ops::SAMPLER_FILTERING => {
+                            wgpu::SamplerBindingType::Filtering
+                        }
+                        crate::fine_api_ops::SAMPLER_NON_FILTERING => {
+                            wgpu::SamplerBindingType::NonFiltering
+                        }
+                        crate::fine_api_ops::SAMPLER_COMPARISON => {
+                            wgpu::SamplerBindingType::Comparison
+                        }
+                        other => {
+                            return Err(format!(
+                                "create_bind_group_layout: unknown sampler type {other}"
+                            ))
+                        }
+                    };
+                    wgpu::BindingType::Sampler(ty)
+                }
+                other => {
+                    return Err(format!("create_bind_group_layout: unknown resource kind {other}"))
+                }
             };
             entries.push(wgpu::BindGroupLayoutEntry {
                 binding,
-                visibility: wgpu::ShaderStages::COMPUTE,
+                visibility,
                 ty,
                 count: None,
             });
@@ -460,11 +534,11 @@ impl HeadlessCompute {
         drop(Box::from_raw(p));
     }
 
-    /// entries blob: u32 count; then (binding u32, buffer u64, offset u64, size u64)×count
-    /// size==0 → whole buffer
+    /// entries blob: count + (binding, kind, handle, offset, size)×N
+    /// kind 0=buffer, 1=texture_view, 2=sampler；buffer size==0 → whole buffer
     ///
     /// # Safety
-    /// `layout` and every buffer handle in `entries_blob` must be live create_* pointers.
+    /// `layout` and every handle in `entries_blob` must be live create_* pointers.
     pub unsafe fn create_bind_group(
         &self,
         layout: *mut wgpu::BindGroupLayout,
@@ -478,37 +552,87 @@ impl HeadlessCompute {
         if count == 0 || count > 16 {
             return Err("create_bind_group: bad entry count".into());
         }
-        let mut parsed: Vec<(u32, *mut wgpu::Buffer, u64, u64)> = Vec::with_capacity(count);
+        enum Parsed {
+            Buffer {
+                binding: u32,
+                buf: *mut wgpu::Buffer,
+                offset: u64,
+                size: u64,
+            },
+            Texture {
+                binding: u32,
+                view: *mut wgpu::TextureView,
+            },
+            Sampler {
+                binding: u32,
+                sampler: *mut wgpu::Sampler,
+            },
+        }
+        let mut parsed: Vec<Parsed> = Vec::with_capacity(count);
         for _ in 0..count {
             let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let buf = crate::fine_api_ops::read_u64(entries_blob, &mut i)? as *mut wgpu::Buffer;
+            let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let handle = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
             let offset = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
             let size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
-            if buf.is_null() {
-                return Err("create_bind_group: null buffer".into());
+            if handle == 0 {
+                return Err("create_bind_group: null handle".into());
             }
-            parsed.push((binding, buf, offset, size));
+            match kind {
+                0 => parsed.push(Parsed::Buffer {
+                    binding,
+                    buf: handle as *mut wgpu::Buffer,
+                    offset,
+                    size,
+                }),
+                1 => parsed.push(Parsed::Texture {
+                    binding,
+                    view: handle as *mut wgpu::TextureView,
+                }),
+                2 => parsed.push(Parsed::Sampler {
+                    binding,
+                    sampler: handle as *mut wgpu::Sampler,
+                }),
+                other => {
+                    return Err(format!("create_bind_group: unknown resource kind {other}"))
+                }
+            }
         }
         let wgpu_entries: Vec<wgpu::BindGroupEntry> = parsed
             .iter()
-            .map(|(binding, buf, offset, size)| {
-                let buffer = &**buf;
-                let size_opt = if *size == 0 {
-                    None
-                } else {
-                    Some(
-                        std::num::NonZeroU64::new(*size)
-                            .expect("size != 0 checked above"),
-                    )
-                };
-                wgpu::BindGroupEntry {
-                    binding: *binding,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer,
-                        offset: *offset,
-                        size: size_opt,
-                    }),
+            .map(|p| match p {
+                Parsed::Buffer {
+                    binding,
+                    buf,
+                    offset,
+                    size,
+                } => {
+                    let buffer = &**buf;
+                    let size_opt = if *size == 0 {
+                        None
+                    } else {
+                        Some(
+                            std::num::NonZeroU64::new(*size)
+                                .expect("size != 0 checked above"),
+                        )
+                    };
+                    wgpu::BindGroupEntry {
+                        binding: *binding,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer,
+                            offset: *offset,
+                            size: size_opt,
+                        }),
+                    }
                 }
+                Parsed::Texture { binding, view } => wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: wgpu::BindingResource::TextureView(&**view),
+                },
+                Parsed::Sampler { binding, sampler } => wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: wgpu::BindingResource::Sampler(&**sampler),
+                },
             })
             .collect();
         let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -538,9 +662,13 @@ impl HeadlessCompute {
         height: u32,
         format: u32,
         usage_bits: u32,
+        mip_level_count: u32,
     ) -> Result<*mut wgpu::Texture, String> {
         if width == 0 || height == 0 {
             return Err("create_texture: bad size".into());
+        }
+        if mip_level_count == 0 {
+            return Err("create_texture: mip_level_count must be >= 1".into());
         }
         let fmt = map_texture_format(format)?;
         let usage = map_texture_usage(usage_bits);
@@ -554,7 +682,7 @@ impl HeadlessCompute {
                 height,
                 depth_or_array_layers: 1,
             },
-            mip_level_count: 1,
+            mip_level_count,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: fmt,
@@ -566,16 +694,135 @@ impl HeadlessCompute {
 
     /// # Safety
     /// `texture` must be a live pointer from [`Self::create_texture`].
+    /// `mip_level_count == 0` means remaining levels from `base_mip_level`.
     pub unsafe fn create_texture_view(
         &self,
         texture: *mut wgpu::Texture,
+        base_mip_level: u32,
+        mip_level_count: u32,
     ) -> Result<*mut wgpu::TextureView, String> {
         let _ = self;
         if texture.is_null() {
             return Err("create_texture_view: null texture".into());
         }
-        let view = (*texture).create_view(&wgpu::TextureViewDescriptor::default());
+        let view = (*texture).create_view(&wgpu::TextureViewDescriptor {
+            label: Some("kmp-wgpu-tex-view"),
+            base_mip_level,
+            mip_level_count: if mip_level_count == 0 {
+                None
+            } else {
+                Some(mip_level_count)
+            },
+            ..Default::default()
+        });
         Ok(Box::into_raw(Box::new(view)))
+    }
+
+    /// Host write into texture (near queue.write_texture).
+    ///
+    /// # Safety
+    /// `texture` must be live from [`Self::create_texture`].
+    pub unsafe fn write_texture(
+        &self,
+        texture: *mut wgpu::Texture,
+        mip_level: u32,
+        origin_x: u32,
+        origin_y: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+        data: &[u8],
+        bytes_per_row: u32,
+        rows_per_image: u32,
+    ) -> Result<(), String> {
+        if texture.is_null() {
+            return Err("write_texture: null texture".into());
+        }
+        if width == 0 || height == 0 || depth == 0 {
+            return Err("write_texture: bad size".into());
+        }
+        if bytes_per_row == 0 || bytes_per_row % 256 != 0 {
+            return Err(format!(
+                "write_texture: bytes_per_row must be multiple of 256 (got {bytes_per_row})"
+            ));
+        }
+        if bytes_per_row < width * 4 {
+            return Err("write_texture: bytes_per_row < width*4".into());
+        }
+        if rows_per_image < height {
+            return Err("write_texture: rows_per_image < height".into());
+        }
+        let need = (bytes_per_row as usize)
+            .saturating_mul(rows_per_image as usize)
+            .saturating_mul(depth as usize);
+        if data.len() < need {
+            return Err(format!(
+                "write_texture: data too small (need {need}, got {})",
+                data.len()
+            ));
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &*texture,
+                mip_level,
+                origin: wgpu::Origin3d {
+                    x: origin_x,
+                    y: origin_y,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &data[..need],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(rows_per_image),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: depth,
+            },
+        );
+        Ok(())
+    }
+
+    /// Sampler descriptor blob: 9×u32 (filters/address/lod bits/compare).
+    pub fn create_sampler(&self, desc_blob: &[u8]) -> Result<*mut wgpu::Sampler, String> {
+        let mut i = 0usize;
+        let mag = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let min = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let mipmap = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let addr_u = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let addr_v = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let addr_w = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let lod_min = crate::fine_api_ops::read_f32(desc_blob, &mut i)?;
+        let lod_max = crate::fine_api_ops::read_f32(desc_blob, &mut i)?;
+        let compare = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("kmp-wgpu-sampler"),
+            address_mode_u: map_address_mode(addr_u)?,
+            address_mode_v: map_address_mode(addr_v)?,
+            address_mode_w: map_address_mode(addr_w)?,
+            mag_filter: map_filter_mode(mag)?,
+            min_filter: map_filter_mode(min)?,
+            mipmap_filter: map_mipmap_filter_mode(mipmap)?,
+            lod_min_clamp: lod_min,
+            lod_max_clamp: lod_max,
+            compare: map_compare(compare)?,
+            anisotropy_clamp: 1,
+            border_color: None,
+        });
+        Ok(Box::into_raw(Box::new(sampler)))
+    }
+
+    /// # Safety
+    /// `sampler` must be null or unique create_sampler pointer not previously destroyed.
+    pub unsafe fn destroy_sampler(sampler: *mut wgpu::Sampler) {
+        if sampler.is_null() {
+            return;
+        }
+        drop(Box::from_raw(sampler));
     }
 
     /// # Safety
@@ -706,7 +953,7 @@ impl HeadlessCompute {
         drop(Box::from_raw(p));
     }
 
-    /// 回放 Kotlin Encoder 命令包并 submit（ops version=2）。
+    /// 回放 Kotlin Encoder 命令包并 submit（ops version=3）。
     ///
     /// # Safety
     /// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
@@ -905,13 +1152,18 @@ impl HeadlessCompute {
                 }
                 FineCmd::CopyTextureToBuffer {
                     texture,
+                    mip_level,
+                    origin_x,
+                    origin_y,
                     buffer,
                     buffer_offset,
                     bytes_per_row,
+                    rows_per_image,
                     width,
                     height,
+                    depth,
                 } => {
-                    if *texture == 0 || *buffer == 0 || *width == 0 || *height == 0 {
+                    if *texture == 0 || *buffer == 0 || *width == 0 || *height == 0 || *depth == 0 {
                         return Err("submit_ops: bad copy_texture_to_buffer args".into());
                     }
                     if *bytes_per_row == 0 || *bytes_per_row % 256 != 0 {
@@ -923,8 +1175,12 @@ impl HeadlessCompute {
                     encoder.copy_texture_to_buffer(
                         wgpu::TexelCopyTextureInfo {
                             texture: &*(*texture as *mut wgpu::Texture),
-                            mip_level: 0,
-                            origin: wgpu::Origin3d::ZERO,
+                            mip_level: *mip_level,
+                            origin: wgpu::Origin3d {
+                                x: *origin_x,
+                                y: *origin_y,
+                                z: 0,
+                            },
                             aspect: wgpu::TextureAspect::All,
                         },
                         wgpu::TexelCopyBufferInfo {
@@ -932,13 +1188,13 @@ impl HeadlessCompute {
                             layout: wgpu::TexelCopyBufferLayout {
                                 offset: *buffer_offset,
                                 bytes_per_row: Some(*bytes_per_row),
-                                rows_per_image: Some(*height),
+                                rows_per_image: Some(*rows_per_image),
                             },
                         },
                         wgpu::Extent3d {
                             width: *width,
                             height: *height,
-                            depth_or_array_layers: 1,
+                            depth_or_array_layers: *depth,
                         },
                     );
                     idx += 1;
@@ -1036,11 +1292,16 @@ enum FineCmd {
     },
     CopyTextureToBuffer {
         texture: u64,
+        mip_level: u32,
+        origin_x: u32,
+        origin_y: u32,
         buffer: u64,
         buffer_offset: u64,
         bytes_per_row: u32,
+        rows_per_image: u32,
         width: u32,
         height: u32,
+        depth: u32,
     },
 }
 
@@ -1048,7 +1309,7 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
     let mut i = 0usize;
     let ver = crate::fine_api_ops::read_u32(ops, &mut i)?;
     if ver != crate::fine_api_ops::OPS_VERSION {
-        return Err(format!("submit_ops: bad version {ver} (need v2)"));
+        return Err(format!("submit_ops: bad version {ver} (need v3)"));
     }
     let op_count = crate::fine_api_ops::read_u32(ops, &mut i)? as usize;
     let mut cmds = Vec::with_capacity(op_count);
@@ -1115,11 +1376,16 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
             },
             crate::fine_api_ops::OP_COPY_TEXTURE_TO_BUFFER => FineCmd::CopyTextureToBuffer {
                 texture: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                mip_level: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                origin_x: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                origin_y: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 buffer: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 buffer_offset: crate::fine_api_ops::read_u64(ops, &mut i)?,
                 bytes_per_row: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                rows_per_image: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 width: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 height: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                depth: crate::fine_api_ops::read_u32(ops, &mut i)?,
             },
             other => return Err(format!("submit_ops: unknown op {other}")),
         };
@@ -1168,10 +1434,53 @@ fn map_texture_usage(bits: u32) -> wgpu::TextureUsages {
     if bits & 0x02 != 0 {
         u |= wgpu::TextureUsages::COPY_DST;
     }
+    if bits & 0x04 != 0 {
+        u |= wgpu::TextureUsages::TEXTURE_BINDING;
+    }
     if bits & 0x10 != 0 {
         u |= wgpu::TextureUsages::RENDER_ATTACHMENT;
     }
     u
+}
+
+fn map_filter_mode(v: u32) -> Result<wgpu::FilterMode, String> {
+    match v {
+        0 => Ok(wgpu::FilterMode::Nearest),
+        1 => Ok(wgpu::FilterMode::Linear),
+        other => Err(format!("bad filter mode {other}")),
+    }
+}
+
+fn map_mipmap_filter_mode(v: u32) -> Result<wgpu::MipmapFilterMode, String> {
+    match v {
+        0 => Ok(wgpu::MipmapFilterMode::Nearest),
+        1 => Ok(wgpu::MipmapFilterMode::Linear),
+        other => Err(format!("bad mipmap filter mode {other}")),
+    }
+}
+
+fn map_address_mode(v: u32) -> Result<wgpu::AddressMode, String> {
+    match v {
+        0 => Ok(wgpu::AddressMode::ClampToEdge),
+        1 => Ok(wgpu::AddressMode::Repeat),
+        2 => Ok(wgpu::AddressMode::MirrorRepeat),
+        other => Err(format!("bad address mode {other}")),
+    }
+}
+
+fn map_compare(v: u32) -> Result<Option<wgpu::CompareFunction>, String> {
+    match v {
+        0 => Ok(None),
+        1 => Ok(Some(wgpu::CompareFunction::Never)),
+        2 => Ok(Some(wgpu::CompareFunction::Less)),
+        3 => Ok(Some(wgpu::CompareFunction::Equal)),
+        4 => Ok(Some(wgpu::CompareFunction::LessEqual)),
+        5 => Ok(Some(wgpu::CompareFunction::Greater)),
+        6 => Ok(Some(wgpu::CompareFunction::NotEqual)),
+        7 => Ok(Some(wgpu::CompareFunction::GreaterEqual)),
+        8 => Ok(Some(wgpu::CompareFunction::Always)),
+        other => Err(format!("bad compare function {other}")),
+    }
 }
 
 fn map_texture_format(format: u32) -> Result<wgpu::TextureFormat, String> {

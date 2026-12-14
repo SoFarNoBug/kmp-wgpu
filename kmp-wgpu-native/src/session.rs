@@ -289,9 +289,13 @@ impl OffscreenDeviceSession {
         height: u32,
         format: u32,
         usage: u32,
+        mip_level_count: u32,
     ) -> Result<f64, JsValue> {
-        let p = unsafe { self.inner.create_texture(width, height, format, usage) }
-            .map_err(|e| JsValue::from_str(&e))?;
+        let p = unsafe {
+            self.inner
+                .create_texture(width, height, format, usage, mip_level_count.max(1))
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
         Ok(p as u64 as f64)
     }
 
@@ -303,10 +307,18 @@ impl OffscreenDeviceSession {
     }
 
     #[wasm_bindgen(js_name = createTextureView)]
-    pub fn create_texture_view(&self, texture: f64) -> Result<f64, JsValue> {
+    pub fn create_texture_view(
+        &self,
+        texture: f64,
+        base_mip_level: u32,
+        mip_level_count: u32,
+    ) -> Result<f64, JsValue> {
         let p = unsafe {
-            self.inner
-                .create_texture_view(texture as u64 as *mut wgpu::Texture)
+            self.inner.create_texture_view(
+                texture as u64 as *mut wgpu::Texture,
+                base_mip_level,
+                mip_level_count,
+            )
         }
         .map_err(|e| JsValue::from_str(&e))?;
         Ok(p as u64 as f64)
@@ -316,6 +328,58 @@ impl OffscreenDeviceSession {
     pub fn destroy_texture_view(&self, view: f64) {
         unsafe {
             HeadlessCompute::destroy_texture_view(view as u64 as *mut wgpu::TextureView);
+        }
+    }
+
+    #[wasm_bindgen(js_name = writeTexture)]
+    pub fn write_texture(
+        &self,
+        texture: f64,
+        mip_level: u32,
+        origin_x: u32,
+        origin_y: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+        data: &[u8],
+        data_offset: u32,
+        bytes_per_row: u32,
+        rows_per_image: u32,
+    ) -> Result<(), JsValue> {
+        let off = data_offset as usize;
+        if off > data.len() {
+            return Err(JsValue::from_str("writeTexture: data_offset out of range"));
+        }
+        unsafe {
+            self.inner.write_texture(
+                texture as u64 as *mut wgpu::Texture,
+                mip_level,
+                origin_x,
+                origin_y,
+                width,
+                height,
+                depth.max(1),
+                &data[off..],
+                bytes_per_row,
+                rows_per_image,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = createSampler)]
+    pub fn create_sampler(&self, desc: &[u8]) -> Result<f64, JsValue> {
+        let p = self
+            .inner
+            .create_sampler(desc)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroySampler)]
+    pub fn destroy_sampler(&self, sampler: f64) {
+        unsafe {
+            HeadlessCompute::destroy_sampler(sampler as u64 as *mut wgpu::Sampler);
         }
     }
 

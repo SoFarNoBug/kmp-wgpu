@@ -13,12 +13,14 @@
 | API | 状态 |
 | --- | --- |
 | `createDevice` / `Device` / `Queue` / `Buffer` | **P0 有**（无窗口；单线程亲和） |
-| `DeviceBufferSample` | P0 冒烟 |
+| `DeviceBufferSample` | P0 冒烟（`queue.writeBuffer`） |
 | `ShaderModule` / BGL / `ComputePipeline` / `BindGroup` / Encoder / `mapRead` | **P1 有**（ADR 0002） |
 | `ComputePipelineSample` | P1 冒烟（细 API 乘 2） |
 | `ComputeReadback` / `createComputeReadback*` | 粗块糖（内部走细 API） |
-| `Texture` / `TextureView` / `RenderPipeline` / Encoder render + `copyTextureToBuffer` | **P2 有**（ADR 0003；离屏；无 Present/depth/Sampler） |
+| `Texture` / `TextureView` / `RenderPipeline` / Encoder render + `copyTextureToBuffer` | **P2 有**（ADR 0003；离屏） |
 | `RenderPipelineSample` | P2 冒烟（离屏索引三角 + 中心像素） |
+| `Sampler` / `queue.writeTexture` / 嵌套 BGL+visibility / `TexelCopy*` | **P3 有**（ADR 0004；离屏采样；无 Present） |
+| `TextureSampleSample` | P3 冒烟（色块采样 + 故意失败） |
 
 ## ComputeReadback 糖
 
@@ -32,6 +34,7 @@
 - H5：只用 Async；宿主挂 `__kmpWgpu.createDevice`
 - **勿**对 ComputeReadback 调用 `tick` / `setFragmentShader`
 - `copyTextureToBuffer`：`bytesPerRow` 须 **256 对齐**（默认 `textureCopyBytesPerRow`）；staging ≥ `bytesPerRow * height`
+- P3：host 写入走 `queue.writeBuffer` / `queue.writeTexture`；Encoder ops **v3**
 
 ## Native
 

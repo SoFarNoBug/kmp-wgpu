@@ -111,12 +111,54 @@ uint32_t kmp_wgpu_device_submit_ops(uint64_t device, const uint8_t *ops, uint32_
 /** 返回读到的字节数；0=失败。 */
 uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out, uint32_t out_cap);
 
-/** P2 离屏 Texture / RenderPipeline。句柄 0 = 失败。 */
+/**
+ * Create a 2D texture (P2/P3 offscreen).
+ * @param format  0=RGBA8Unorm, 1=RGBA8UnormSrgb
+ * @param usage   TextureUsage bitset (non-zero)
+ * @param mip_level_count  >=1
+ * @return opaque handle, or 0 on failure
+ */
 uint64_t kmp_wgpu_device_create_texture(
-    uint64_t device, uint32_t width, uint32_t height, uint32_t format, uint32_t usage);
+    uint64_t device, uint32_t width, uint32_t height, uint32_t format, uint32_t usage,
+    uint32_t mip_level_count);
 void kmp_wgpu_device_destroy_texture(uint64_t device, uint64_t texture);
-uint64_t kmp_wgpu_device_create_texture_view(uint64_t device, uint64_t texture);
+
+/**
+ * Create a texture view over a mip range.
+ * @param base_mip_level  first mip (0-based)
+ * @param mip_level_count  >=1
+ * @return opaque handle, or 0 on failure
+ */
+uint64_t kmp_wgpu_device_create_texture_view(
+    uint64_t device, uint64_t texture, uint32_t base_mip_level, uint32_t mip_level_count);
 void kmp_wgpu_device_destroy_texture_view(uint64_t device, uint64_t view);
+
+/**
+ * Host write into texture (near queue.writeTexture).
+ * @param bytes_per_row  must be a multiple of 256 and >= width*4
+ * @param rows_per_image  >= height
+ * @return 1 on success, 0 on failure
+ */
+uint32_t kmp_wgpu_device_write_texture(
+    uint64_t device, uint64_t texture, uint32_t mip_level, uint32_t origin_x, uint32_t origin_y,
+    uint32_t width, uint32_t height, uint32_t depth,
+    const uint8_t *data, uint32_t data_len, uint32_t data_offset,
+    uint32_t bytes_per_row, uint32_t rows_per_image);
+
+/**
+ * Create a sampler from a little-endian descriptor blob (9×u32: filters/address/lod/compare).
+ * @return opaque handle, or 0 on failure
+ */
+uint64_t kmp_wgpu_device_create_sampler(uint64_t device, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_sampler(uint64_t device, uint64_t sampler);
+
+/**
+ * Create an offscreen render pipeline (color target only; no depth).
+ * @param layout  pipeline layout handle, or 0 for default empty layout if supported
+ * @param color_format  0=RGBA8Unorm, 1=RGBA8UnormSrgb
+ * @param vertex_layouts  little-endian vertex layout blob (may be empty)
+ * @return opaque handle, or 0 on failure
+ */
 uint64_t kmp_wgpu_device_create_render_pipeline(
     uint64_t device,
     uint64_t layout,

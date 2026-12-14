@@ -130,6 +130,7 @@
 | 版本 | 0.2 本期先 **P0**（文档+改名+Buffer）；P1 另期（Q6=a） |
 | P1 定案 | 近 WebGPU 多步；显式 BGL；copy+map；糖改接细 API；Encoder Kotlin 批提交（ADR 0002） |
 | P2 定案 | 离屏 RT only（不接 Present）；最小 Texture/View + copyTextureToBuffer；无 depth；ops **v2 唯一**；双 format + Clear/Load；Present 粗块不动（ADR 0003） |
+| P3 定案 | 离屏采样子集；`SamplerDescriptor` 近完整；`TextureDescriptor`+mip；`queue.write*`；嵌套 BGL+visibility；`TexelCopy*`；无 Present / 无 copyBufferToTexture / 无 generateMipmap（ADR 0004） |
 
 ## 7. 建议分支与文档节奏
 
@@ -147,8 +148,8 @@
 - [x] 0.2 · P0 地基（命名整改 + Device/Buffer · `feat/wgpu-primitives-0.2`）
 - [x] 0.2 · P1 Compute 自由（`feat/wgpu-primitives-0.2-p1` · ADR 0002）
 - [x] 0.3 · P2 Render 自由（`feat/wgpu-primitives-0.3-p2` · ADR 0003）
-- [ ] 0.3/0.4 · P3 纹理
-- [ ] 0.4 · P4 Surface 细控
+- [x] 0.3 · P3 纹理子集（`feat/wgpu-primitives-0.3-p3` · ADR 0004）
+- [ ] 0.4 · P3 收齐 + P4 Surface 细控
 - [ ] 0.5+ · P5 能力矩阵
 
 ---
@@ -161,3 +162,4 @@
 | 2026-12-13 | 审讯定案回写 §6；P0 开工（ADR 0001） |
 | 2026-12-13 | P1 审讯定案（ADR 0002）；`feat/wgpu-primitives-0.2-p1` |
 | 2026-12-14 | P2 审讯定案（ADR 0003）；`feat/wgpu-primitives-0.3-p2` |
+| 2026-12-14 | P3 审讯定案（ADR 0004）；`feat/wgpu-primitives-0.3-p3` |

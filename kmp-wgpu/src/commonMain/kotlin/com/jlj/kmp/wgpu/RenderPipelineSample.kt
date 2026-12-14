@@ -54,7 +54,14 @@ object RenderPipelineSample {
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             runCatching {
-                device.createTexture(8, 8, format = 99, usage = TextureUsage.RENDER_ATTACHMENT)
+                device.createTexture(
+                    TextureDescriptor(
+                        width = 8,
+                        height = 8,
+                        format = 99,
+                        usage = TextureUsage.RENDER_ATTACHMENT,
+                    ),
+                )
             }.fold(
                 onSuccess = {
                     runCatching { it.destroy() }
@@ -110,10 +117,12 @@ private fun Device.buildIndexedTriangle(): TriangleBuild {
     }
 
     val tex = createTexture(
-        w,
-        h,
-        TextureFormat.RGBA8_UNORM,
-        TextureUsage.RENDER_ATTACHMENT or TextureUsage.COPY_SRC,
+        TextureDescriptor(
+            width = w,
+            height = h,
+            format = TextureFormat.RGBA8_UNORM,
+            usage = TextureUsage.RENDER_ATTACHMENT or TextureUsage.COPY_SRC,
+        ),
     )
     val view = tex.createView()
     val vb = createBuffer(vertBytes.size.toLong(), BufferUsage.VERTEX or BufferUsage.COPY_DST)
@@ -123,8 +132,8 @@ private fun Device.buildIndexedTriangle(): TriangleBuild {
         (bytesPerRow.toLong() * h),
         BufferUsage.MAP_READ or BufferUsage.COPY_DST,
     )
-    writeBuffer(vb, 0L, vertBytes)
-    writeBuffer(ib, 0L, indexBytes)
+    queue.writeBuffer(vb, 0L, vertBytes)
+    queue.writeBuffer(ib, 0L, indexBytes)
 
     val vs = createShaderModule(
         """
@@ -173,7 +182,11 @@ private fun Device.buildIndexedTriangle(): TriangleBuild {
     pass.setIndexBuffer(ib, IndexFormat.UINT16)
     pass.drawIndexed(3)
     pass.end()
-    enc.copyTextureToBuffer(tex, staging, bytesPerRow = bytesPerRow)
+    enc.copyTextureToBuffer(
+        TexelCopyTextureInfo(tex),
+        TexelCopyBufferInfo(staging, bytesPerRow = bytesPerRow),
+        Extent3D(w, h, 1),
+    )
     queue.submit(enc.finish())
 
     return TriangleBuild(

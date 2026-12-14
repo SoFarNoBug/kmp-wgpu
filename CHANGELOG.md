@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### 0.3 P3 纹理采样子集（ADR 0004）
+
+- [BREAK] `writeBuffer` / `writeTexture` 归 **`Queue`**（删除 `Device.writeBuffer`）
+- [BREAK] `createTexture(TextureDescriptor)`；`createView` 可选 mip descriptor
+- [BREAK] 嵌套 `BindGroupLayoutEntry`（visibility 必填 + buffer/texture/sampler layout）；`BindGroupEntry` 工厂
+- [BREAK] `copyTextureToBuffer` / `copyBufferToBuffer` 近 IDL（`TexelCopy*` / `Extent3D`）；Encoder **ops version=3**
+- [ADD] `Sampler` / `SamplerDescriptor`；`queue.writeTexture`；`TextureUsage.TEXTURE_BINDING`
+- [ADD] `TextureSampleSample`：色块采样离屏 + 故意失败（缺 binding / 坏 format）
+- [NOTE] 无 Present / 无 `copyBufferToTexture` / 无 generateMipmap / dynamic offset 拒绝 true
+- [NOTE] iOS / 鸿蒙须他机重编 native；本提交含 Android `.so` + wasm（编完后入库）
+- [NOTE] `runSync` / `mapRead` 仅短样本；宿主默认 `runAsync`
+
 ### 0.3 P2 Render 离屏（ADR 0003）
 
 - [ADD] 细 API：`Texture` / `TextureView` / `RenderPipeline`；`CommandEncoder` render pass（`draw` / `drawIndexed`）+ `copyTextureToBuffer`

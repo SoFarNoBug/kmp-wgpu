@@ -3,7 +3,7 @@
 /**
  * @CreateDate: 2026/12/13
  * @Author: jlj
- * @Description: 细 API Device / Buffer（ADR 0001 · P0）。与 ComputeReadback 糖、SurfaceDevice 分表。
+ * @Description: 细 API Device 扩展（ADR 0001–0004）。write* 在 [Queue]；与 ComputeReadback / SurfaceDevice 分表。
  */
 
 /**
@@ -31,22 +31,6 @@ fun Device.createBuffer(sizeBytes: Long, usage: Int): Buffer {
     return Buffer(bufHandle, this, sizeBytes)
 }
 
-/**
- * 写入 Buffer（offset 起写入 [data] 全部字节）。
- */
-fun Device.writeBuffer(buffer: Buffer, offset: Long, data: ByteArray) {
-    ensureOwnerThread()
-    if (!isAlive) throw IllegalStateException("Device destroyed")
-    if (!buffer.isAlive) throw IllegalStateException("Buffer destroyed")
-    if (buffer.device !== this) throw IllegalArgumentException("Buffer belongs to another Device")
-    if (offset < 0L || offset + data.size > buffer.size) {
-        throw IllegalArgumentException("write out of range")
-    }
-    if (!platform.writeBuffer(handle, buffer.handle, offset, data)) {
-        throw IllegalStateException(platform.lastGpuError().ifBlank { "writeBuffer failed" })
-    }
-}
-
 fun Device.createShaderModule(wgsl: String): ShaderModule {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
@@ -59,6 +43,12 @@ fun Device.createBindGroupLayout(entries: List<BindGroupLayoutEntry>): BindGroup
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
     if (entries.isEmpty()) throw IllegalArgumentException("entries empty")
+    for (e in entries) {
+        val res = e.resource
+        if (res is BindGroupLayoutResource.Buffer && res.hasDynamicOffset) {
+            throw IllegalArgumentException("hasDynamicOffset=true not supported in P3")
+        }
+    }
     val blob = encodeLayoutEntries(entries)
     val h = platform.createBindGroupLayout(handle, blob)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createBindGroupLayout failed" })
@@ -75,16 +65,33 @@ fun Device.createPipelineLayout(layouts: List<BindGroupLayout> = emptyList()): P
     return PipelineLayout(h, this)
 }
 
-fun Device.createTexture(width: Int, height: Int, format: Int, usage: Int): Texture {
+fun Device.createTexture(descriptor: TextureDescriptor): Texture {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
-    if (width < 1 || height < 1) throw IllegalArgumentException("bad texture size")
-    if (format != TextureFormat.RGBA8_UNORM && format != TextureFormat.RGBA8_UNORM_SRGB) {
-        throw IllegalArgumentException("unsupported texture format $format")
+    if (descriptor.width < 1 || descriptor.height < 1) throw IllegalArgumentException("bad texture size")
+    if (descriptor.mipLevelCount < 1) throw IllegalArgumentException("mipLevelCount must be >= 1")
+    if (descriptor.format != TextureFormat.RGBA8_UNORM && descriptor.format != TextureFormat.RGBA8_UNORM_SRGB) {
+        throw IllegalArgumentException("unsupported texture format ${descriptor.format}")
     }
-    val h = platform.createTexture(handle, width, height, format, usage)
-        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createTexture failed" })
-    return Texture(h, this, width, height, format)
+    if (descriptor.usage == 0) throw IllegalArgumentException("texture usage empty")
+    val h = platform.createTexture(
+        handle,
+        descriptor.width,
+        descriptor.height,
+        descriptor.format,
+        descriptor.usage,
+        descriptor.mipLevelCount,
+    ) ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createTexture failed" })
+    return Texture(h, this, descriptor.width, descriptor.height, descriptor.format, descriptor.mipLevelCount)
+}
+
+fun Device.createSampler(descriptor: SamplerDescriptor = SamplerDescriptor()): Sampler {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    val blob = encodeSamplerDescriptor(descriptor)
+    val h = platform.createSampler(handle, blob)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createSampler failed" })
+    return Sampler(h, this)
 }
 
 fun Device.createRenderPipeline(
@@ -165,15 +172,44 @@ fun Device.createCommandEncoder(): CommandEncoder {
     return CommandEncoder(this)
 }
 
+/** BGL blob：count + (binding, visibility, kind, …payload) */
 private fun encodeLayoutEntries(entries: List<BindGroupLayoutEntry>): ByteArray {
-    val out = ByteArray(4 + entries.size * 12)
+    var n = 4
+    for (e in entries) {
+        n += 12
+        n += when (e.resource) {
+            is BindGroupLayoutResource.Buffer -> 16
+            is BindGroupLayoutResource.Texture -> 12
+            is BindGroupLayoutResource.Sampler -> 4
+        }
+    }
+    val out = ByteArray(n)
     writeLeU32(out, 0, entries.size)
     var at = 4
     for (e in entries) {
         writeLeU32(out, at, e.binding)
-        writeLeU32(out, at + 4, 0)
-        writeLeU32(out, at + 8, e.type)
-        at += 12
+        writeLeU32(out, at + 4, e.visibility)
+        when (val res = e.resource) {
+            is BindGroupLayoutResource.Buffer -> {
+                writeLeU32(out, at + 8, 0)
+                writeLeU32(out, at + 12, res.type)
+                writeLeU32(out, at + 16, if (res.hasDynamicOffset) 1 else 0)
+                writeLeU64(out, at + 20, res.minBindingSize)
+                at += 28
+            }
+            is BindGroupLayoutResource.Texture -> {
+                writeLeU32(out, at + 8, 1)
+                writeLeU32(out, at + 12, res.sampleType)
+                writeLeU32(out, at + 16, res.viewDimension)
+                writeLeU32(out, at + 20, if (res.multisampled) 1 else 0)
+                at += 24
+            }
+            is BindGroupLayoutResource.Sampler -> {
+                writeLeU32(out, at + 8, 2)
+                writeLeU32(out, at + 12, res.type)
+                at += 16
+            }
+        }
     }
     return out
 }
@@ -189,17 +225,50 @@ private fun encodeLayoutHandles(layouts: List<BindGroupLayout>): ByteArray {
     return out
 }
 
+/** BG blob：count + (binding, kind, handle, offset, size)×N */
 private fun encodeBindEntries(entries: List<BindGroupEntry>): ByteArray {
-    val out = ByteArray(4 + entries.size * (4 + 8 + 8 + 8))
+    val out = ByteArray(4 + entries.size * (4 + 4 + 8 + 8 + 8))
     writeLeU32(out, 0, entries.size)
     var at = 4
     for (e in entries) {
         writeLeU32(out, at, e.binding)
-        writeLeU64(out, at + 4, wgpuHandleBits(e.buffer.handle))
-        writeLeU64(out, at + 12, e.offset)
-        writeLeU64(out, at + 20, e.size)
-        at += 28
+        when {
+            e.buffer != null -> {
+                writeLeU32(out, at + 4, 0)
+                writeLeU64(out, at + 8, wgpuHandleBits(e.buffer.handle))
+                writeLeU64(out, at + 16, e.offset)
+                writeLeU64(out, at + 24, e.size)
+            }
+            e.textureView != null -> {
+                writeLeU32(out, at + 4, 1)
+                writeLeU64(out, at + 8, wgpuHandleBits(e.textureView.handle))
+                writeLeU64(out, at + 16, 0L)
+                writeLeU64(out, at + 24, 0L)
+            }
+            e.sampler != null -> {
+                writeLeU32(out, at + 4, 2)
+                writeLeU64(out, at + 8, wgpuHandleBits(e.sampler.handle))
+                writeLeU64(out, at + 16, 0L)
+                writeLeU64(out, at + 24, 0L)
+            }
+            else -> throw IllegalArgumentException("BindGroupEntry empty resource")
+        }
+        at += 32
     }
+    return out
+}
+
+private fun encodeSamplerDescriptor(d: SamplerDescriptor): ByteArray {
+    val out = ByteArray(9 * 4)
+    writeLeU32(out, 0, d.magFilter)
+    writeLeU32(out, 4, d.minFilter)
+    writeLeU32(out, 8, d.mipmapFilter)
+    writeLeU32(out, 12, d.addressModeU)
+    writeLeU32(out, 16, d.addressModeV)
+    writeLeU32(out, 20, d.addressModeW)
+    writeLeU32(out, 24, d.lodMinClamp.toRawBits())
+    writeLeU32(out, 28, d.lodMaxClamp.toRawBits())
+    writeLeU32(out, 32, d.compare)
     return out
 }
 

@@ -217,10 +217,11 @@ object AndroidWgpuPlatform : WgpuPlatform {
         height: Int,
         format: Int,
         usage: Int,
+        mipLevelCount: Int,
     ): WgpuHandle? {
         if (deviceHandle == 0L || !isLibraryLoaded()) return null
         val h = runCatching {
-            nativeCreateTexture(deviceHandle, width, height, format, usage)
+            nativeCreateTexture(deviceHandle, width, height, format, usage, mipLevelCount)
         }.getOrDefault(0L)
         return h.takeIf { it != 0L }
     }
@@ -230,15 +231,66 @@ object AndroidWgpuPlatform : WgpuPlatform {
         runCatching { nativeDestroyTexture(deviceHandle, texture) }
     }
 
-    override fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle? {
+    override fun createTextureView(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): WgpuHandle? {
         if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return null
-        val h = runCatching { nativeCreateTextureView(deviceHandle, texture) }.getOrDefault(0L)
+        val h = runCatching {
+            nativeCreateTextureView(deviceHandle, texture, baseMipLevel, mipLevelCount)
+        }.getOrDefault(0L)
         return h.takeIf { it != 0L }
     }
 
     override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
         if (view == 0L || !isLibraryLoaded()) return
         runCatching { nativeDestroyTextureView(deviceHandle, view) }
+    }
+
+    override fun writeTexture(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            nativeWriteTexture(
+                deviceHandle,
+                texture,
+                mipLevel,
+                originX,
+                originY,
+                width,
+                height,
+                depth,
+                data,
+                dataOffset,
+                bytesPerRow,
+                rowsPerImage,
+            )
+        }.getOrDefault(false)
+    }
+
+    override fun createSampler(deviceHandle: WgpuHandle, descriptor: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateSampler(deviceHandle, descriptor) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroySampler(deviceHandle: WgpuHandle, sampler: WgpuHandle) {
+        if (sampler == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroySampler(deviceHandle, sampler) }
     }
 
     override fun createRenderPipeline(
@@ -474,10 +526,32 @@ object AndroidWgpuPlatform : WgpuPlatform {
         height: Int,
         format: Int,
         usage: Int,
+        mipLevelCount: Int,
     ): Long
     private external fun nativeDestroyTexture(deviceHandle: Long, texture: Long)
-    private external fun nativeCreateTextureView(deviceHandle: Long, texture: Long): Long
+    private external fun nativeCreateTextureView(
+        deviceHandle: Long,
+        texture: Long,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): Long
     private external fun nativeDestroyTextureView(deviceHandle: Long, view: Long)
+    private external fun nativeWriteTexture(
+        deviceHandle: Long,
+        texture: Long,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean
+    private external fun nativeCreateSampler(deviceHandle: Long, descriptor: ByteArray): Long
+    private external fun nativeDestroySampler(deviceHandle: Long, sampler: Long)
     private external fun nativeCreateRenderPipeline(
         deviceHandle: Long,
         layout: Long,

@@ -62,13 +62,65 @@ class Device internal constructor(
     }
 }
 
-/** 细 API Queue：提交 [CommandBuffer]（ADR 0002）。 */
+/** 细 API Queue：submit + host 写入（近 WebGPU GPUQueue · ADR 0004）。 */
 class Queue internal constructor(internal val device: Device) {
     fun submit(commandBuffer: CommandBuffer) {
         device.ensureOwnerThread()
         if (!device.isAlive) throw IllegalStateException("Device destroyed")
         if (!device.platform.submitOps(device.handle, commandBuffer.ops)) {
             throw IllegalStateException(device.platform.lastGpuError().ifBlank { "queue.submit failed" })
+        }
+    }
+
+    fun writeBuffer(buffer: Buffer, offset: Long, data: ByteArray) {
+        device.ensureOwnerThread()
+        if (!device.isAlive) throw IllegalStateException("Device destroyed")
+        if (!buffer.isAlive) throw IllegalStateException("Buffer destroyed")
+        if (buffer.device !== device) throw IllegalArgumentException("Buffer belongs to another Device")
+        if (offset < 0L || offset + data.size > buffer.size) {
+            throw IllegalArgumentException("write out of range")
+        }
+        if (!device.platform.writeBuffer(device.handle, buffer.handle, offset, data)) {
+            throw IllegalStateException(device.platform.lastGpuError().ifBlank { "writeBuffer failed" })
+        }
+    }
+
+    fun writeTexture(
+        destination: TexelCopyTextureInfo,
+        data: ByteArray,
+        dataLayout: TexelCopyBufferLayout,
+        size: Extent3D,
+    ) {
+        device.ensureOwnerThread()
+        if (!device.isAlive) throw IllegalStateException("Device destroyed")
+        val tex = destination.texture
+        if (!tex.isAlive) throw IllegalStateException("Texture destroyed")
+        if (tex.device !== device) throw IllegalArgumentException("Texture belongs to another Device")
+        if (size.width < 1 || size.height < 1 || size.depthOrArrayLayers < 1) {
+            throw IllegalArgumentException("bad writeTexture size")
+        }
+        val bpr = dataLayout.bytesPerRow
+        if (bpr != null && (bpr <= 0 || bpr % 256 != 0)) {
+            throw IllegalArgumentException("bytesPerRow must be a positive multiple of 256 (got $bpr)")
+        }
+        val bytesPerRow = bpr ?: textureCopyBytesPerRow(size.width)
+        val rowsPerImage = dataLayout.rowsPerImage ?: size.height
+        if (!device.platform.writeTexture(
+                device.handle,
+                tex.handle,
+                destination.mipLevel,
+                destination.originX,
+                destination.originY,
+                size.width,
+                size.height,
+                size.depthOrArrayLayers,
+                data,
+                dataLayout.offset,
+                bytesPerRow,
+                rowsPerImage,
+            )
+        ) {
+            throw IllegalStateException(device.platform.lastGpuError().ifBlank { "writeTexture failed" })
         }
     }
 }
@@ -137,17 +189,145 @@ object BufferUsage {
     const val STORAGE: Int = 0x80
 }
 
-/** Texture usage 位旗（P2 子集）。 */
+/** Texture usage 位旗（对齐 WebGPU）。 */
 object TextureUsage {
     const val COPY_SRC: Int = 0x01
     const val COPY_DST: Int = 0x02
+    const val TEXTURE_BINDING: Int = 0x04
     const val RENDER_ATTACHMENT: Int = 0x10
 }
 
-/** P2 color format（ADR 0003）。 */
+/** Color format（ADR 0003/0004：仅两档）。 */
 object TextureFormat {
     const val RGBA8_UNORM: Int = 0
     const val RGBA8_UNORM_SRGB: Int = 1
+}
+
+/** BindGroupLayout visibility（对齐 WebGPU GPUShaderStage）。 */
+object ShaderStage {
+    const val VERTEX: Int = 0x1
+    const val FRAGMENT: Int = 0x2
+    const val COMPUTE: Int = 0x4
+}
+
+object FilterMode {
+    const val NEAREST: Int = 0
+    const val LINEAR: Int = 1
+}
+
+object AddressMode {
+    const val CLAMP_TO_EDGE: Int = 0
+    const val REPEAT: Int = 1
+    const val MIRROR_REPEAT: Int = 2
+}
+
+/** 0 = None（不启用 compare）。 */
+object CompareFunction {
+    const val NONE: Int = 0
+    const val NEVER: Int = 1
+    const val LESS: Int = 2
+    const val EQUAL: Int = 3
+    const val LESS_EQUAL: Int = 4
+    const val GREATER: Int = 5
+    const val NOT_EQUAL: Int = 6
+    const val GREATER_EQUAL: Int = 7
+    const val ALWAYS: Int = 8
+}
+
+object TextureSampleType {
+    const val FLOAT: Int = 0
+}
+
+object TextureViewDimension {
+    const val D2: Int = 0
+}
+
+object SamplerBindingType {
+    const val FILTERING: Int = 0
+    const val NON_FILTERING: Int = 1
+    const val COMPARISON: Int = 2
+}
+
+object BufferBindingType {
+    const val STORAGE_READ_ONLY: Int = 0
+    const val STORAGE_READ_WRITE: Int = 1
+    const val UNIFORM: Int = 2
+}
+
+/** @deprecated 用 [BufferBindingType]；保留别名以免旧注释断链。 */
+object BindingType {
+    const val STORAGE_READ_ONLY: Int = BufferBindingType.STORAGE_READ_ONLY
+    const val STORAGE_READ_WRITE: Int = BufferBindingType.STORAGE_READ_WRITE
+    const val UNIFORM: Int = BufferBindingType.UNIFORM
+}
+
+class Extent3D(
+    val width: Int,
+    val height: Int = 1,
+    val depthOrArrayLayers: Int = 1,
+)
+
+class TextureDescriptor(
+    val width: Int,
+    val height: Int,
+    val format: Int,
+    val usage: Int,
+    val mipLevelCount: Int = 1,
+)
+
+class TextureViewDescriptor(
+    val baseMipLevel: Int = 0,
+    val mipLevelCount: Int? = null,
+)
+
+class SamplerDescriptor(
+    val magFilter: Int = FilterMode.NEAREST,
+    val minFilter: Int = FilterMode.NEAREST,
+    val mipmapFilter: Int = FilterMode.NEAREST,
+    val addressModeU: Int = AddressMode.CLAMP_TO_EDGE,
+    val addressModeV: Int = AddressMode.CLAMP_TO_EDGE,
+    val addressModeW: Int = AddressMode.CLAMP_TO_EDGE,
+    val lodMinClamp: Float = 0f,
+    val lodMaxClamp: Float = 32f,
+    val compare: Int = CompareFunction.NONE,
+)
+
+class TexelCopyTextureInfo(
+    val texture: Texture,
+    val mipLevel: Int = 0,
+    val originX: Int = 0,
+    val originY: Int = 0,
+)
+
+class TexelCopyBufferInfo(
+    val buffer: Buffer,
+    val offset: Long = 0L,
+    val bytesPerRow: Int? = null,
+    val rowsPerImage: Int? = null,
+)
+
+class TexelCopyBufferLayout(
+    val offset: Long = 0L,
+    val bytesPerRow: Int? = null,
+    val rowsPerImage: Int? = null,
+)
+
+sealed class BindGroupLayoutResource {
+    class Buffer(
+        val type: Int,
+        val hasDynamicOffset: Boolean = false,
+        val minBindingSize: Long = 0L,
+    ) : BindGroupLayoutResource()
+
+    class Texture(
+        val sampleType: Int = TextureSampleType.FLOAT,
+        val viewDimension: Int = TextureViewDimension.D2,
+        val multisampled: Boolean = false,
+    ) : BindGroupLayoutResource()
+
+    class Sampler(
+        val type: Int = SamplerBindingType.FILTERING,
+    ) : BindGroupLayoutResource()
 }
 
 object LoadOp {
@@ -194,14 +374,24 @@ class Texture internal constructor(
     val width: Int,
     val height: Int,
     val format: Int,
+    val mipLevelCount: Int,
 ) {
     private var _alive: Boolean = true
     val isAlive: Boolean get() = _alive
 
-    fun createView(): TextureView {
+    fun createView(descriptor: TextureViewDescriptor? = null): TextureView {
         device.ensureOwnerThread()
         if (!_alive) throw IllegalStateException("Texture destroyed")
-        val h = device.platform.createTextureView(device.handle, handle)
+        val base = descriptor?.baseMipLevel ?: 0
+        val count = descriptor?.mipLevelCount ?: 0
+        if (base < 0 || base >= mipLevelCount) {
+            throw IllegalArgumentException("baseMipLevel out of range")
+        }
+        if (count < 0) throw IllegalArgumentException("mipLevelCount < 0")
+        if (count > 0 && base + count > mipLevelCount) {
+            throw IllegalArgumentException("mip view range exceeds texture")
+        }
+        val h = device.platform.createTextureView(device.handle, handle, base, count)
             ?: throw IllegalStateException(device.platform.lastGpuError().ifBlank { "createTextureView failed" })
         return TextureView(h, device, this)
     }
@@ -230,6 +420,21 @@ class TextureView internal constructor(
     }
 }
 
+class Sampler internal constructor(
+    val handle: WgpuHandle,
+    internal val device: Device,
+) {
+    private var _alive: Boolean = true
+    val isAlive: Boolean get() = _alive
+
+    fun destroy() {
+        device.ensureOwnerThread()
+        if (!_alive) return
+        _alive = false
+        device.platform.destroySampler(device.handle, handle)
+    }
+}
+
 class RenderPipeline internal constructor(
     val handle: WgpuHandle,
     internal val device: Device,
@@ -245,24 +450,31 @@ class RenderPipeline internal constructor(
     }
 }
 
-/** BindGroupLayout 条目种类（P1 子集）。 */
-object BindingType {
-    const val STORAGE_READ_ONLY: Int = 0
-    const val STORAGE_READ_WRITE: Int = 1
-    const val UNIFORM: Int = 2
-}
-
 class BindGroupLayoutEntry(
     val binding: Int,
-    val type: Int,
+    val visibility: Int,
+    val resource: BindGroupLayoutResource,
 )
 
-class BindGroupEntry(
+class BindGroupEntry private constructor(
     val binding: Int,
-    val buffer: Buffer,
-    val offset: Long = 0L,
-    val size: Long = 0L,
-)
+    val buffer: Buffer?,
+    val offset: Long,
+    val size: Long,
+    val textureView: TextureView?,
+    val sampler: Sampler?,
+) {
+    companion object {
+        fun buffer(binding: Int, buffer: Buffer, offset: Long = 0L, size: Long = 0L): BindGroupEntry =
+            BindGroupEntry(binding, buffer, offset, size, null, null)
+
+        fun texture(binding: Int, view: TextureView): BindGroupEntry =
+            BindGroupEntry(binding, null, 0L, 0L, view, null)
+
+        fun sampler(binding: Int, sampler: Sampler): BindGroupEntry =
+            BindGroupEntry(binding, null, 0L, 0L, null, sampler)
+    }
+}
 
 class ShaderModule internal constructor(
     val handle: WgpuHandle,
@@ -341,7 +553,7 @@ class BindGroup internal constructor(
 
 /**
  * 细 API 命令清单（Kotlin 侧累积，[finish] 后由 [Queue.submit] 一次进 native）。
- * ops version=2（ADR 0003）。与 Present tick 分表。
+ * ops version=3（ADR 0004：扩展 copyTextureToBuffer 载荷）。与 Present tick 分表。
  */
 class CommandEncoder internal constructor(
     internal val device: Device,
@@ -393,24 +605,24 @@ class CommandEncoder internal constructor(
     }
 
     fun copyBufferToBuffer(
-        src: Buffer,
-        srcOffset: Long,
-        dst: Buffer,
-        dstOffset: Long,
+        source: Buffer,
+        destination: Buffer,
         size: Long,
+        sourceOffset: Long = 0L,
+        destinationOffset: Long = 0L,
     ) {
         device.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyBufferToBuffer inside pass" }
-        if (src.device !== device || dst.device !== device) {
+        if (source.device !== device || destination.device !== device) {
             throw IllegalArgumentException("Buffer belongs to another Device")
         }
         chunks.add(
             GpuOps.opCopy(
-                wgpuHandleBits(src.handle),
-                srcOffset,
-                wgpuHandleBits(dst.handle),
-                dstOffset,
+                wgpuHandleBits(source.handle),
+                sourceOffset,
+                wgpuHandleBits(destination.handle),
+                destinationOffset,
                 size,
             ),
         )
@@ -418,38 +630,48 @@ class CommandEncoder internal constructor(
     }
 
     /**
-     * 默认 [bytesPerRow] = [textureCopyBytesPerRow]（≥ `width*4` 且 256 对齐）。
-     * Staging 缓冲至少 `bytesPerRow * texture.height`；读回用同一 stride。
+     * 近 WebGPU `copyTextureToBuffer`。[destination.bytesPerRow] 默认按 copy 宽 256 对齐。
      */
     fun copyTextureToBuffer(
-        texture: Texture,
-        buffer: Buffer,
-        bufferOffset: Long = 0L,
-        bytesPerRow: Int = textureCopyBytesPerRow(texture.width),
+        source: TexelCopyTextureInfo,
+        destination: TexelCopyBufferInfo,
+        copySize: Extent3D,
     ) {
         device.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyTextureToBuffer inside pass" }
+        val texture = source.texture
+        val buffer = destination.buffer
         if (texture.device !== device || buffer.device !== device) {
             throw IllegalArgumentException("resource belongs to another Device")
         }
         if (!texture.isAlive || !buffer.isAlive) {
             throw IllegalStateException("texture or buffer destroyed")
         }
+        if (copySize.width < 1 || copySize.height < 1 || copySize.depthOrArrayLayers < 1) {
+            throw IllegalArgumentException("bad copy size")
+        }
+        val bytesPerRow = destination.bytesPerRow ?: textureCopyBytesPerRow(copySize.width)
         if (bytesPerRow <= 0 || bytesPerRow % 256 != 0) {
             throw IllegalArgumentException("bytesPerRow must be a positive multiple of 256 (got $bytesPerRow)")
         }
-        if (bytesPerRow < texture.width * 4) {
+        if (bytesPerRow < copySize.width * 4) {
             throw IllegalArgumentException("bytesPerRow $bytesPerRow < width*4")
         }
+        val rowsPerImage = destination.rowsPerImage ?: copySize.height
         chunks.add(
             GpuOps.opCopyTextureToBuffer(
-                wgpuHandleBits(texture.handle),
-                wgpuHandleBits(buffer.handle),
-                bufferOffset,
-                bytesPerRow,
-                texture.width,
-                texture.height,
+                texture = wgpuHandleBits(texture.handle),
+                mipLevel = source.mipLevel,
+                originX = source.originX,
+                originY = source.originY,
+                buffer = wgpuHandleBits(buffer.handle),
+                bufferOffset = destination.offset,
+                bytesPerRow = bytesPerRow,
+                rowsPerImage = rowsPerImage,
+                width = copySize.width,
+                height = copySize.height,
+                depth = copySize.depthOrArrayLayers,
             ),
         )
         opCount++
@@ -625,7 +847,7 @@ class CommandBuffer internal constructor(
 )
 
 internal object GpuOps {
-    const val VERSION: Int = 2
+    const val VERSION: Int = 3
     const val BEGIN_COMPUTE_PASS: Int = 1
     const val SET_COMPUTE_PIPELINE: Int = 2
     const val SET_BIND_GROUP: Int = 3
@@ -744,20 +966,31 @@ internal object GpuOps {
 
     fun opCopyTextureToBuffer(
         texture: Long,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
         buffer: Long,
         bufferOffset: Long,
         bytesPerRow: Int,
+        rowsPerImage: Int,
         width: Int,
         height: Int,
+        depth: Int,
     ): ByteArray {
-        val out = ByteArray(4 + 8 + 8 + 8 + 4 + 4 + 4)
+        // op + tex + mip/ox/oy + buf + offset + bpr/rpi + w/h/d
+        val out = ByteArray(4 + 8 + 12 + 8 + 8 + 8 + 12)
         writeU32(out, 0, COPY_TEXTURE_TO_BUFFER)
         writeU64(out, 4, texture)
-        writeU64(out, 12, buffer)
-        writeU64(out, 20, bufferOffset)
-        writeU32(out, 28, bytesPerRow)
-        writeU32(out, 32, width)
-        writeU32(out, 36, height)
+        writeU32(out, 12, mipLevel)
+        writeU32(out, 16, originX)
+        writeU32(out, 20, originY)
+        writeU64(out, 24, buffer)
+        writeU64(out, 32, bufferOffset)
+        writeU32(out, 40, bytesPerRow)
+        writeU32(out, 44, rowsPerImage)
+        writeU32(out, 48, width)
+        writeU32(out, 52, height)
+        writeU32(out, 56, depth)
         return out
     }
 
@@ -841,10 +1074,32 @@ interface WgpuPlatform {
         height: Int,
         format: Int,
         usage: Int,
+        mipLevelCount: Int,
     ): WgpuHandle?
     fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle)
-    fun createTextureView(deviceHandle: WgpuHandle, texture: WgpuHandle): WgpuHandle?
+    fun createTextureView(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): WgpuHandle?
     fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle)
+    fun writeTexture(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean
+    fun createSampler(deviceHandle: WgpuHandle, descriptor: ByteArray): WgpuHandle?
+    fun destroySampler(deviceHandle: WgpuHandle, sampler: WgpuHandle)
     fun createRenderPipeline(
         deviceHandle: WgpuHandle,
         pipelineLayout: WgpuHandle?,

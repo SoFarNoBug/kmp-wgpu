@@ -98,8 +98,16 @@ private fun Device.buildStorageDouble(
     val module = createShaderModule(wgsl)
     val bgl = createBindGroupLayout(
         listOf(
-            BindGroupLayoutEntry(0, BindingType.STORAGE_READ_ONLY),
-            BindGroupLayoutEntry(1, BindingType.STORAGE_READ_WRITE),
+            BindGroupLayoutEntry(
+                0,
+                ShaderStage.COMPUTE,
+                BindGroupLayoutResource.Buffer(BufferBindingType.STORAGE_READ_ONLY),
+            ),
+            BindGroupLayoutEntry(
+                1,
+                ShaderStage.COMPUTE,
+                BindGroupLayoutResource.Buffer(BufferBindingType.STORAGE_READ_WRITE),
+            ),
         ),
     )
     val pl = createPipelineLayout(listOf(bgl))
@@ -107,18 +115,18 @@ private fun Device.buildStorageDouble(
     val bg = createBindGroup(
         bgl,
         listOf(
-            BindGroupEntry(0, inputBuf),
-            BindGroupEntry(1, outputBuf),
+            BindGroupEntry.buffer(0, inputBuf),
+            BindGroupEntry.buffer(1, outputBuf),
         ),
     )
-    writeBuffer(inputBuf, 0L, bytes)
+    queue.writeBuffer(inputBuf, 0L, bytes)
     val encoder = createCommandEncoder()
     val pass = encoder.beginComputePass()
     pass.setPipeline(pipeline)
     pass.setBindGroup(0, bg)
     pass.dispatchWorkgroups(workgroups.coerceAtLeast(1), 1, 1)
     pass.end()
-    encoder.copyBufferToBuffer(outputBuf, 0L, staging, 0L, n)
+    encoder.copyBufferToBuffer(outputBuf, staging, n)
     queue.submit(encoder.finish())
     return StorageDoubleBuild(
         staging = staging,
