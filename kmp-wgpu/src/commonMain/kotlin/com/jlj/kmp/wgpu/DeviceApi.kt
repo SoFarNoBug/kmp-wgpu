@@ -47,6 +47,136 @@ fun Device.writeBuffer(buffer: Buffer, offset: Long, data: ByteArray) {
     }
 }
 
+fun Device.createShaderModule(wgsl: String): ShaderModule {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    val h = platform.createShaderModule(handle, wgsl)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createShaderModule failed" })
+    return ShaderModule(h, this)
+}
+
+fun Device.createBindGroupLayout(entries: List<BindGroupLayoutEntry>): BindGroupLayout {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    if (entries.isEmpty()) throw IllegalArgumentException("entries empty")
+    val blob = encodeLayoutEntries(entries)
+    val h = platform.createBindGroupLayout(handle, blob)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createBindGroupLayout failed" })
+    return BindGroupLayout(h, this)
+}
+
+fun Device.createPipelineLayout(layouts: List<BindGroupLayout>): PipelineLayout {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    if (layouts.isEmpty()) throw IllegalArgumentException("layouts empty")
+    val blob = encodeLayoutHandles(layouts)
+    val h = platform.createPipelineLayout(handle, blob)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createPipelineLayout failed" })
+    return PipelineLayout(h, this)
+}
+
+fun Device.createComputePipeline(
+    layout: PipelineLayout,
+    module: ShaderModule,
+    entryPoint: String = "main",
+): ComputePipeline {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    val h = platform.createComputePipeline(handle, layout.handle, module.handle, entryPoint)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createComputePipeline failed" })
+    return ComputePipeline(h, this)
+}
+
+fun Device.createBindGroup(layout: BindGroupLayout, entries: List<BindGroupEntry>): BindGroup {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    val blob = encodeBindEntries(entries)
+    val h = platform.createBindGroup(handle, layout.handle, blob)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createBindGroup failed" })
+    return BindGroup(h, this)
+}
+
+fun Device.createCommandEncoder(): CommandEncoder {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    return CommandEncoder(this)
+}
+
+private fun encodeLayoutEntries(entries: List<BindGroupLayoutEntry>): ByteArray {
+    val out = ByteArray(4 + entries.size * 12)
+    writeLeU32(out, 0, entries.size)
+    var at = 4
+    for (e in entries) {
+        writeLeU32(out, at, e.binding)
+        writeLeU32(out, at + 4, 0)
+        writeLeU32(out, at + 8, e.type)
+        at += 12
+    }
+    return out
+}
+
+private fun encodeLayoutHandles(layouts: List<BindGroupLayout>): ByteArray {
+    val out = ByteArray(4 + layouts.size * 8)
+    writeLeU32(out, 0, layouts.size)
+    var at = 4
+    for (l in layouts) {
+        writeLeU64(out, at, wgpuHandleBits(l.handle))
+        at += 8
+    }
+    return out
+}
+
+private fun encodeBindEntries(entries: List<BindGroupEntry>): ByteArray {
+    val out = ByteArray(4 + entries.size * (4 + 8 + 8 + 8))
+    writeLeU32(out, 0, entries.size)
+    var at = 4
+    for (e in entries) {
+        writeLeU32(out, at, e.binding)
+        writeLeU64(out, at + 4, wgpuHandleBits(e.buffer.handle))
+        writeLeU64(out, at + 12, e.offset)
+        writeLeU64(out, at + 20, e.size)
+        at += 28
+    }
+    return out
+}
+
+internal fun writeLeU32(out: ByteArray, at: Int, v: Int) {
+    out[at] = (v and 0xff).toByte()
+    out[at + 1] = ((v ushr 8) and 0xff).toByte()
+    out[at + 2] = ((v ushr 16) and 0xff).toByte()
+    out[at + 3] = ((v ushr 24) and 0xff).toByte()
+}
+
+internal fun writeLeU64(out: ByteArray, at: Int, v: Long) {
+    var x = v
+    for (i in 0 until 8) {
+        out[at + i] = (x and 0xff).toByte()
+        x = x ushr 8
+    }
+}
+
+internal fun ByteArray.toFloatArrayLe(): FloatArray {
+    val n = size / 4
+    val out = FloatArray(n)
+    for (i in 0 until n) {
+        val b0 = this[i * 4].toInt() and 0xff
+        val b1 = this[i * 4 + 1].toInt() and 0xff
+        val b2 = this[i * 4 + 2].toInt() and 0xff
+        val b3 = this[i * 4 + 3].toInt() and 0xff
+        val bits = b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+        out[i] = Float.fromBits(bits)
+    }
+    return out
+}
+
+internal fun FloatArray.toLeBytes(): ByteArray {
+    val out = ByteArray(size * 4)
+    for (i in indices) {
+        writeLeU32(out, i * 4, this[i].toRawBits())
+    }
+    return out
+}
+
 internal fun wrapOffscreenDevice(handle: WgpuHandle, platform: WgpuPlatform): Device {
     return Device(
         handle = handle,

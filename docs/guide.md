@@ -146,6 +146,42 @@ device.destroy()
 
 ---
 
+## API · 细 API Compute（P1）
+
+业务不用 `computeReadback*`，按 WebGPU 心智自拼（ADR 0002）：
+
+```kotlin
+val module = device.createShaderModule(COMPUTE_SAMPLE_DOUBLE_WGSL)
+val bgl = device.createBindGroupLayout(
+    listOf(
+        BindGroupLayoutEntry(0, BindingType.STORAGE_READ_ONLY),
+        BindGroupLayoutEntry(1, BindingType.STORAGE_READ_WRITE),
+    ),
+)
+val pl = device.createPipelineLayout(listOf(bgl))
+val pipeline = device.createComputePipeline(pl, module, "main")
+val bg = device.createBindGroup(bgl, listOf(BindGroupEntry(0, inBuf), BindGroupEntry(1, outBuf)))
+val encoder = device.createCommandEncoder()
+val pass = encoder.beginComputePass()
+pass.setPipeline(pipeline)
+pass.setBindGroup(0, bg)
+pass.dispatchWorkgroups(workgroups)
+pass.end()
+encoder.copyBufferToBuffer(outBuf, 0, staging, 0, bytes)
+device.queue.submit(encoder.finish())
+val bytesOut = staging.mapRead()          // H5：mapReadAsync
+```
+
+| 规则 | 说明 |
+|---|---|
+| Layout | 须显式 `createBindGroupLayout`（P1 先 `@group(0)`） |
+| 读回 | 自备 MAP_READ staging + `copyBufferToBuffer` + `mapRead` / `mapReadAsync` |
+| Encoder | Kotlin 侧记清单，`queue.submit` 一次进 native |
+| 冒烟 | `ComputePipelineSample.runSync()` / `runAsync` |
+| 糖 | `ComputeReadback` 对外不变，内部走同一细 API |
+
+---
+
 ## API · ComputeReadback（`kmp-wgpu`）
 
 ### `ComputeReadback`
@@ -373,9 +409,9 @@ H5：无 WebGPU → create 失败（诚实 `BLOCKED` 语义由上层映射）；
 | 类型 | 状态 |
 |---|---|
 | `Device` / `Queue` / `Buffer` | **P0 有**（无窗口；create / write / destroy；单线程亲和） |
+| `ShaderModule` / `BindGroupLayout` / `ComputePipeline` / `BindGroup` / `CommandEncoder` | **P1 有**（compute；清单批提交） |
 | `Instance` / `Adapter` | 壳；Present 经 surface 工厂创建 |
-| `ShaderModule` / `RenderPipeline` / `Texture` / `BindGroup` | **占位壳**（多仅 `label`）；P1+ |
-| `CommandEncoder` | 仅内部式 `recordFullscreenTick` / `takePendingTickDt`；**无**逐条 draw FFI |
+| `RenderPipeline` / `Texture` | **占位**；P2+ |
 | `WgpuHandle` | expect：Android `Long`；H5 为 dynamic session 等 |
 
 需要自拼 Compute / 逐条 draw 时：见 [roadmap](roadmap-wgpu-primitives.md)；勿在粗块 API 上硬拧。

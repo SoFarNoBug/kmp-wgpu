@@ -1,5 +1,9 @@
 package com.jlj.kmp.wgpu
 
+actual fun wgpuHandleBits(handle: WgpuHandle): Long {
+    return js("(function(h){ return Number(h); })").unsafeCast<(Any) -> Double>()(handle).toLong()
+}
+
 actual fun createDevice(): Device? = null
 
 actual fun createDeviceAsync(onDone: (Result<Device>) -> Unit) {

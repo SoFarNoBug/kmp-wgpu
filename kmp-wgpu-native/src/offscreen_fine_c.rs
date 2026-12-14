@@ -1,0 +1,285 @@
+//! iOS / Ohos：细 API C ABI（P1）。与 Present Session 分表。
+
+use crate::compute_readback::HeadlessCompute;
+use std::ffi::{c_char, CStr};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+fn set_err(msg: impl Into<String>) {
+    #[cfg(target_os = "ios")]
+    crate::ios_c_api::set_last_create_error(msg);
+    #[cfg(target_env = "ohos")]
+    crate::ohos_c_api::set_last_create_error(msg);
+}
+
+fn clear_err() {
+    #[cfg(target_os = "ios")]
+    crate::ios_c_api::clear_last_create_error();
+    #[cfg(target_env = "ohos")]
+    crate::ohos_c_api::clear_last_create_error();
+}
+
+/// # Safety
+/// `handle` must be 0, or a live `Box::into_raw` pointer to `HeadlessCompute` owned by the caller
+/// (not destroyed). The returned reference is valid only while that ownership holds and no other
+/// aliasing mutable access occurs.
+unsafe fn session<'a>(handle: u64) -> Option<&'a mut HeadlessCompute> {
+    if handle == 0 {
+        return None;
+    }
+    Some(&mut *(handle as *mut HeadlessCompute))
+}
+
+/// # Safety
+/// `ptr` must be valid for `len` bytes for the duration of the returned borrow (or null when
+/// `len == 0`, which yields an error).
+unsafe fn blob<'a>(ptr: *const u8, len: u32) -> Result<&'a [u8], String> {
+    if ptr.is_null() || len == 0 {
+        return Err("empty blob".into());
+    }
+    Ok(std::slice::from_raw_parts(ptr, len as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_shader_module(device: u64, wgsl: *const c_char) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_shader_module: bad device");
+            return 0u64;
+        };
+        if wgsl.is_null() {
+            set_err("create_shader_module: null wgsl");
+            return 0;
+        }
+        let Ok(src) = (unsafe { CStr::from_ptr(wgsl) }).to_str() else {
+            set_err("create_shader_module: bad utf8");
+            return 0;
+        };
+        match s.create_shader_module(src) {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_shader_module(_device: u64, module: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_shader_module(module as *mut wgpu::ShaderModule);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_bind_group_layout(
+    device: u64,
+    blob_ptr: *const u8,
+    len: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_bind_group_layout: bad device");
+            return 0u64;
+        };
+        let Ok(bytes) = (unsafe { blob(blob_ptr, len) }) else {
+            set_err("create_bind_group_layout: empty blob");
+            return 0;
+        };
+        match s.create_bind_group_layout(bytes) {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_bind_group_layout(_device: u64, layout: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_bind_group_layout(layout as *mut wgpu::BindGroupLayout);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_pipeline_layout(
+    device: u64,
+    blob_ptr: *const u8,
+    len: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_pipeline_layout: bad device");
+            return 0u64;
+        };
+        let Ok(bytes) = (unsafe { blob(blob_ptr, len) }) else {
+            set_err("create_pipeline_layout: empty blob");
+            return 0;
+        };
+        match unsafe { s.create_pipeline_layout(bytes) } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_pipeline_layout(_device: u64, layout: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_pipeline_layout(layout as *mut wgpu::PipelineLayout);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_compute_pipeline(
+    device: u64,
+    layout: u64,
+    module: u64,
+    entry: *const c_char,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_compute_pipeline: bad device");
+            return 0u64;
+        };
+        let entry_point = if entry.is_null() {
+            "main"
+        } else {
+            unsafe { CStr::from_ptr(entry) }.to_str().unwrap_or("main")
+        };
+        match unsafe {
+            s.create_compute_pipeline(
+                layout as *mut wgpu::PipelineLayout,
+                module as *mut wgpu::ShaderModule,
+                entry_point,
+            )
+        } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_compute_pipeline(_device: u64, pipeline: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_compute_pipeline(pipeline as *mut wgpu::ComputePipeline);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_bind_group(
+    device: u64,
+    layout: u64,
+    blob_ptr: *const u8,
+    len: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("create_bind_group: bad device");
+            return 0u64;
+        };
+        let Ok(bytes) = (unsafe { blob(blob_ptr, len) }) else {
+            set_err("create_bind_group: empty blob");
+            return 0;
+        };
+        match unsafe { s.create_bind_group(layout as *mut wgpu::BindGroupLayout, bytes) } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_bind_group(_device: u64, group: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_bind_group(group as *mut wgpu::BindGroup);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_submit_ops(device: u64, ops: *const u8, len: u32) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("submit_ops: bad device");
+            return 0u32;
+        };
+        let Ok(bytes) = (unsafe { blob(ops, len) }) else {
+            set_err("submit_ops: empty ops");
+            return 0;
+        };
+        match unsafe { s.submit_ops(bytes) } {
+            Ok(()) => {
+                clear_err();
+                1
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_map_read(
+    device: u64,
+    buffer: u64,
+    out: *mut u8,
+    out_cap: u32,
+) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { session(device) }) else {
+            set_err("map_read: bad device");
+            return 0u32;
+        };
+        if out.is_null() || out_cap == 0 || buffer == 0 {
+            set_err("map_read: bad args");
+            return 0;
+        }
+        let out_slice = unsafe { std::slice::from_raw_parts_mut(out, out_cap as usize) };
+        match pollster::block_on(unsafe { s.map_read(buffer as *mut wgpu::Buffer, out_slice) }) {
+            Ok(n) => {
+                clear_err();
+                n as u32
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}

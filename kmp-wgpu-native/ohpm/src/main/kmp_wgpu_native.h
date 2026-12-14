@@ -93,6 +93,24 @@ uint32_t kmp_wgpu_device_write_buffer(
 
 void kmp_wgpu_device_destroy_buffer(uint64_t device, uint64_t buffer);
 
+/** P1 细 API。句柄 0 = 失败（文案见 kmp_wgpu_last_create_error）。 */
+uint64_t kmp_wgpu_device_create_shader_module(uint64_t device, const char *wgsl);
+void kmp_wgpu_device_destroy_shader_module(uint64_t device, uint64_t module);
+uint64_t kmp_wgpu_device_create_bind_group_layout(uint64_t device, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_bind_group_layout(uint64_t device, uint64_t layout);
+uint64_t kmp_wgpu_device_create_pipeline_layout(uint64_t device, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_pipeline_layout(uint64_t device, uint64_t layout);
+uint64_t kmp_wgpu_device_create_compute_pipeline(
+    uint64_t device, uint64_t layout, uint64_t module, const char *entry_point);
+void kmp_wgpu_device_destroy_compute_pipeline(uint64_t device, uint64_t pipeline);
+uint64_t kmp_wgpu_device_create_bind_group(
+    uint64_t device, uint64_t layout, const uint8_t *blob, uint32_t len);
+void kmp_wgpu_device_destroy_bind_group(uint64_t device, uint64_t group);
+/** 1=ok 0=fail。ops 为 Kotlin Encoder 命令包。 */
+uint32_t kmp_wgpu_device_submit_ops(uint64_t device, const uint8_t *ops, uint32_t len);
+/** 返回读到的字节数；0=失败。 */
+uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out, uint32_t out_cap);
+
 /**
  * WGSL compute + f32 回读（ComputeReadback 糖）。
  * @param out_floats 调用方缓冲；out_cap 为可写 float 个数（通常 = input_len）

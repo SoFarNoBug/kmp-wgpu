@@ -19,6 +19,16 @@ DeviceBufferSample.runAsync { result ->
 线程亲和：在非创建线程调用 `createBuffer` / `writeBuffer` / `destroy` 会抛
 `IllegalStateException(... thread affinity violated ...)`。
 
+## 细 API Compute（0.2 P1）
+
+```kotlin
+import com.jlj.kmp.wgpu.ComputePipelineSample
+
+// 不用 ComputeReadback 糖
+ComputePipelineSample.runSync().onSuccess { out -> /* ×2 */ }
+ComputePipelineSample.runAsync { result -> result.onSuccess { /* H5 */ } }
+```
+
 ## ComputeReadback 糖
 
 ```kotlin

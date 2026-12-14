@@ -269,7 +269,9 @@ impl HeadlessCompute {
         Ok(Box::into_raw(Box::new(buf)))
     }
 
-    pub fn write_buffer(
+    /// # Safety
+    /// `buffer` must be a non-null pointer returned by [`Self::create_buffer`] and not yet destroyed.
+    pub unsafe fn write_buffer(
         &self,
         buffer: *mut wgpu::Buffer,
         offset: u64,
@@ -278,7 +280,7 @@ impl HeadlessCompute {
         if buffer.is_null() {
             return Err("write_buffer: null buffer".into());
         }
-        let buf = unsafe { &*buffer };
+        let buf = &*buffer;
         if offset.saturating_add(data.len() as u64) > buf.size() {
             return Err("write_buffer: out of range".into());
         }
@@ -286,14 +288,413 @@ impl HeadlessCompute {
         Ok(())
     }
 
-    pub fn destroy_buffer(buffer: *mut wgpu::Buffer) {
+    /// # Safety
+    /// `buffer` must be null, or a unique pointer from [`Self::create_buffer`] not previously destroyed.
+    pub unsafe fn destroy_buffer(buffer: *mut wgpu::Buffer) {
         if buffer.is_null() {
             return;
         }
-        unsafe {
-            drop(Box::from_raw(buffer));
-        }
+        drop(Box::from_raw(buffer));
     }
+
+    // --- P1 细 API ---
+
+    pub fn create_shader_module(&self, wgsl: &str) -> Result<*mut wgpu::ShaderModule, String> {
+        if wgsl.is_empty() {
+            return Err("create_shader_module: empty wgsl".into());
+        }
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("kmp-wgpu-cs"),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(wgsl)),
+            });
+        Ok(Box::into_raw(Box::new(module)))
+    }
+
+    /// # Safety
+    /// `module` must be null, or a unique pointer from [`Self::create_shader_module`] not previously destroyed.
+    pub unsafe fn destroy_shader_module(module: *mut wgpu::ShaderModule) {
+        if module.is_null() {
+            return;
+        }
+        drop(Box::from_raw(module));
+    }
+
+    /// entries blob: u32 count; then (binding u32, visibility u32 ignored, kind u32)×count
+    pub fn create_bind_group_layout(
+        &self,
+        entries_blob: &[u8],
+    ) -> Result<*mut wgpu::BindGroupLayout, String> {
+        let mut i = 0usize;
+        let count = crate::fine_api_ops::read_u32(entries_blob, &mut i)? as usize;
+        if count == 0 || count > 16 {
+            return Err("create_bind_group_layout: bad entry count".into());
+        }
+        let mut entries = Vec::with_capacity(count);
+        for _ in 0..count {
+            let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let _visibility = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let ty = match kind {
+                crate::fine_api_ops::BGL_STORAGE_RO => wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                crate::fine_api_ops::BGL_STORAGE_RW => wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: false },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                crate::fine_api_ops::BGL_UNIFORM => wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                _ => return Err(format!("create_bind_group_layout: unknown kind {kind}")),
+            };
+            entries.push(wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty,
+                count: None,
+            });
+        }
+        let bgl = self
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("kmp-wgpu-bgl"),
+                entries: &entries,
+            });
+        Ok(Box::into_raw(Box::new(bgl)))
+    }
+
+    /// # Safety
+    /// `bgl` must be null, or a unique pointer from [`Self::create_bind_group_layout`] not previously destroyed.
+    pub unsafe fn destroy_bind_group_layout(bgl: *mut wgpu::BindGroupLayout) {
+        if bgl.is_null() {
+            return;
+        }
+        drop(Box::from_raw(bgl));
+    }
+
+    /// layouts blob: u32 count; then u64 bgl_handle × count（P1 通常 1）
+    ///
+    /// # Safety
+    /// Each `bgl_handle` in `layouts_blob` must be a live pointer from [`Self::create_bind_group_layout`].
+    pub unsafe fn create_pipeline_layout(
+        &self,
+        layouts_blob: &[u8],
+    ) -> Result<*mut wgpu::PipelineLayout, String> {
+        let mut i = 0usize;
+        let count = crate::fine_api_ops::read_u32(layouts_blob, &mut i)? as usize;
+        if count == 0 || count > 4 {
+            return Err("create_pipeline_layout: bad layout count".into());
+        }
+        let mut owned: Vec<*mut wgpu::BindGroupLayout> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let h = crate::fine_api_ops::read_u64(layouts_blob, &mut i)?;
+            if h == 0 {
+                return Err("create_pipeline_layout: null bgl".into());
+            }
+            owned.push(h as *mut wgpu::BindGroupLayout);
+        }
+        let refs: Vec<&wgpu::BindGroupLayout> = owned.iter().map(|p| &**p).collect();
+        let opt_refs: Vec<Option<&wgpu::BindGroupLayout>> =
+            refs.iter().map(|r| Some(*r)).collect();
+        let pl = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kmp-wgpu-pl"),
+                bind_group_layouts: &opt_refs,
+                immediate_size: 0,
+            });
+        Ok(Box::into_raw(Box::new(pl)))
+    }
+
+    /// # Safety
+    /// `pl` must be null, or a unique pointer from [`Self::create_pipeline_layout`] not previously destroyed.
+    pub unsafe fn destroy_pipeline_layout(pl: *mut wgpu::PipelineLayout) {
+        if pl.is_null() {
+            return;
+        }
+        drop(Box::from_raw(pl));
+    }
+
+    /// # Safety
+    /// `pipeline_layout` / `module` must be live pointers from this module's create_* and not destroyed.
+    pub unsafe fn create_compute_pipeline(
+        &self,
+        pipeline_layout: *mut wgpu::PipelineLayout,
+        module: *mut wgpu::ShaderModule,
+        entry_point: &str,
+    ) -> Result<*mut wgpu::ComputePipeline, String> {
+        if pipeline_layout.is_null() || module.is_null() {
+            return Err("create_compute_pipeline: null layout/module".into());
+        }
+        let entry = if entry_point.is_empty() {
+            "main"
+        } else {
+            entry_point
+        };
+        let pipeline = self
+            .device
+            .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("kmp-wgpu-compute"),
+                layout: Some(&*pipeline_layout),
+                module: &*module,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            });
+        Ok(Box::into_raw(Box::new(pipeline)))
+    }
+
+    /// # Safety
+    /// `p` must be null, or a unique pointer from [`Self::create_compute_pipeline`] not previously destroyed.
+    pub unsafe fn destroy_compute_pipeline(p: *mut wgpu::ComputePipeline) {
+        if p.is_null() {
+            return;
+        }
+        drop(Box::from_raw(p));
+    }
+
+    /// entries blob: u32 count; then (binding u32, buffer u64, offset u64, size u64)×count
+    /// size==0 → whole buffer
+    ///
+    /// # Safety
+    /// `layout` and every buffer handle in `entries_blob` must be live create_* pointers.
+    pub unsafe fn create_bind_group(
+        &self,
+        layout: *mut wgpu::BindGroupLayout,
+        entries_blob: &[u8],
+    ) -> Result<*mut wgpu::BindGroup, String> {
+        if layout.is_null() {
+            return Err("create_bind_group: null layout".into());
+        }
+        let mut i = 0usize;
+        let count = crate::fine_api_ops::read_u32(entries_blob, &mut i)? as usize;
+        if count == 0 || count > 16 {
+            return Err("create_bind_group: bad entry count".into());
+        }
+        let mut parsed: Vec<(u32, *mut wgpu::Buffer, u64, u64)> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let buf = crate::fine_api_ops::read_u64(entries_blob, &mut i)? as *mut wgpu::Buffer;
+            let offset = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+            let size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+            if buf.is_null() {
+                return Err("create_bind_group: null buffer".into());
+            }
+            parsed.push((binding, buf, offset, size));
+        }
+        let wgpu_entries: Vec<wgpu::BindGroupEntry> = parsed
+            .iter()
+            .map(|(binding, buf, offset, size)| {
+                let buffer = &**buf;
+                let size_opt = if *size == 0 {
+                    None
+                } else {
+                    Some(
+                        std::num::NonZeroU64::new(*size)
+                            .expect("size != 0 checked above"),
+                    )
+                };
+                wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer,
+                        offset: *offset,
+                        size: size_opt,
+                    }),
+                }
+            })
+            .collect();
+        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("kmp-wgpu-bg"),
+            layout: &*layout,
+            entries: &wgpu_entries,
+        });
+        Ok(Box::into_raw(Box::new(bg)))
+    }
+
+    /// # Safety
+    /// `bg` must be null, or a unique pointer from [`Self::create_bind_group`] not previously destroyed.
+    pub unsafe fn destroy_bind_group(bg: *mut wgpu::BindGroup) {
+        if bg.is_null() {
+            return;
+        }
+        drop(Box::from_raw(bg));
+    }
+
+    /// 回放 Kotlin Encoder 命令包并 submit。
+    ///
+    /// # Safety
+    /// Every pipeline / bind-group / buffer handle encoded in `ops` must be live create_* pointers.
+    pub unsafe fn submit_ops(&self, ops: &[u8]) -> Result<(), String> {
+        let cmds = parse_fine_ops(ops)?;
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("kmp-wgpu-fine-enc"),
+            });
+        let mut idx = 0usize;
+        while idx < cmds.len() {
+            match cmds[idx] {
+                FineCmd::BeginPass => {
+                    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                        label: Some("kmp-wgpu-fine-pass"),
+                        timestamp_writes: None,
+                    });
+                    idx += 1;
+                    let mut ended = false;
+                    while idx < cmds.len() {
+                        match cmds[idx] {
+                            FineCmd::SetPipeline(h) => {
+                                if h == 0 {
+                                    return Err("submit_ops: null pipeline".into());
+                                }
+                                pass.set_pipeline(&*(h as *mut wgpu::ComputePipeline));
+                            }
+                            FineCmd::SetBindGroup(index, h) => {
+                                if h == 0 {
+                                    return Err("submit_ops: null bind_group".into());
+                                }
+                                pass.set_bind_group(index, &*(h as *mut wgpu::BindGroup), &[]);
+                            }
+                            FineCmd::Dispatch(x, y, z) => {
+                                pass.dispatch_workgroups(x.max(1), y.max(1), z.max(1));
+                            }
+                            FineCmd::EndPass => {
+                                ended = true;
+                                idx += 1;
+                                break;
+                            }
+                            FineCmd::BeginPass => {
+                                return Err("submit_ops: nested compute pass".into());
+                            }
+                            FineCmd::Copy { .. } => {
+                                return Err("submit_ops: copy inside compute pass".into());
+                            }
+                        }
+                        idx += 1;
+                    }
+                    drop(pass);
+                    if !ended {
+                        return Err("submit_ops: compute pass not ended".into());
+                    }
+                }
+                FineCmd::Copy {
+                    src,
+                    src_off,
+                    dst,
+                    dst_off,
+                    size,
+                } => {
+                    if src == 0 || dst == 0 || size == 0 {
+                        return Err("submit_ops: bad copy args".into());
+                    }
+                    encoder.copy_buffer_to_buffer(
+                        &*(src as *mut wgpu::Buffer),
+                        src_off,
+                        &*(dst as *mut wgpu::Buffer),
+                        dst_off,
+                        size,
+                    );
+                    idx += 1;
+                }
+                FineCmd::EndPass => return Err("submit_ops: end_compute_pass without begin".into()),
+                FineCmd::SetPipeline(_) | FineCmd::SetBindGroup(_, _) | FineCmd::Dispatch(_, _, _) => {
+                    return Err("submit_ops: compute op outside pass".into());
+                }
+            }
+        }
+        self.queue.submit(Some(encoder.finish()));
+        Ok(())
+    }
+
+    /// 同步 map 读 MAP_READ buffer 全文到 out；返回字节数。
+    ///
+    /// # Safety
+    /// `buffer` must be a live pointer from [`Self::create_buffer`] with `MAP_READ` usage.
+    pub async unsafe fn map_read(
+        &self,
+        buffer: *mut wgpu::Buffer,
+        out: &mut [u8],
+    ) -> Result<usize, String> {
+        if buffer.is_null() {
+            return Err("map_read: null buffer".into());
+        }
+        let buf = &*buffer;
+        let size = buf.size() as usize;
+        if out.len() < size {
+            return Err("map_read: out buffer too small".into());
+        }
+        let slice = buf.slice(..);
+        map_buffer_sync(&self.device, slice).await?;
+        let data = slice
+            .get_mapped_range()
+            .map_err(|e| format!("map_read: get_mapped_range: {e}"))?;
+        out[..size].copy_from_slice(&data);
+        drop(data);
+        buf.unmap();
+        Ok(size)
+    }
+}
+
+enum FineCmd {
+    BeginPass,
+    SetPipeline(u64),
+    SetBindGroup(u32, u64),
+    Dispatch(u32, u32, u32),
+    EndPass,
+    Copy {
+        src: u64,
+        src_off: u64,
+        dst: u64,
+        dst_off: u64,
+        size: u64,
+    },
+}
+
+fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
+    let mut i = 0usize;
+    let ver = crate::fine_api_ops::read_u32(ops, &mut i)?;
+    if ver != crate::fine_api_ops::OPS_VERSION {
+        return Err(format!("submit_ops: bad version {ver}"));
+    }
+    let op_count = crate::fine_api_ops::read_u32(ops, &mut i)? as usize;
+    let mut cmds = Vec::with_capacity(op_count);
+    for _ in 0..op_count {
+        let op = crate::fine_api_ops::read_u32(ops, &mut i)?;
+        let cmd = match op {
+            crate::fine_api_ops::OP_BEGIN_COMPUTE_PASS => FineCmd::BeginPass,
+            crate::fine_api_ops::OP_SET_PIPELINE => {
+                FineCmd::SetPipeline(crate::fine_api_ops::read_u64(ops, &mut i)?)
+            }
+            crate::fine_api_ops::OP_SET_BIND_GROUP => FineCmd::SetBindGroup(
+                crate::fine_api_ops::read_u32(ops, &mut i)?,
+                crate::fine_api_ops::read_u64(ops, &mut i)?,
+            ),
+            crate::fine_api_ops::OP_DISPATCH => FineCmd::Dispatch(
+                crate::fine_api_ops::read_u32(ops, &mut i)?,
+                crate::fine_api_ops::read_u32(ops, &mut i)?,
+                crate::fine_api_ops::read_u32(ops, &mut i)?,
+            ),
+            crate::fine_api_ops::OP_END_COMPUTE_PASS => FineCmd::EndPass,
+            crate::fine_api_ops::OP_COPY_BUFFER_TO_BUFFER => FineCmd::Copy {
+                src: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                src_off: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                dst: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                dst_off: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                size: crate::fine_api_ops::read_u64(ops, &mut i)?,
+            },
+            other => return Err(format!("submit_ops: unknown op {other}")),
+        };
+        cmds.push(cmd);
+    }
+    Ok(cmds)
 }
 
 fn map_buffer_usage(bits: u32) -> wgpu::BufferUsages {

@@ -26,11 +26,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 /**
  * 无窗口 Compute 回读糖句柄（与 Present Session / 细 API Device 分表）。
+ * P1 起内部持有细 API [Device]，不再走独立 native run 路径（ADR 0002）。
  */
-class ComputeReadback(
-    val handle: WgpuHandle,
-    internal val destroyFn: (WgpuHandle) -> Unit,
+class ComputeReadback internal constructor(
+    internal val device: Device,
 ) {
+    val handle: WgpuHandle get() = device.handle
+
     private var alive: Boolean = true
 
     val isAlive: Boolean get() = alive
@@ -39,7 +41,7 @@ class ComputeReadback(
     fun destroy() {
         if (!alive) return
         alive = false
-        destroyFn(handle)
+        device.destroy()
     }
 }
 
@@ -56,24 +58,42 @@ expect fun createComputeReadback(): ComputeReadback?
 expect fun createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit)
 
 /**
- * 一次粗块：WGSL compute + f32 回读（同步）。
- * Android：仅短样本；大负载用 [computeReadbackAsync]。
+ * 一次粗块：WGSL compute + f32 回读（同步）。内部走细 API。
+ * Android：仅短样本；大负载用 [computeReadbackAsync]。H5 无同步。
  */
-expect fun ComputeReadback.computeReadback(
+fun ComputeReadback.computeReadback(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
-): Result<FloatArray>
+): Result<FloatArray> {
+    if (!isAlive) return Result.failure(IllegalStateException("ComputeReadback destroyed"))
+    if (input.isEmpty()) return Result.failure(IllegalArgumentException("empty input"))
+    return try {
+        Result.success(device.runStorageDouble(shaderWgsl, input, workgroupCountX.coerceAtLeast(1)))
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+}
 
 /**
- * 异步粗块。[onDone] 可能不在调用线程。
+ * 异步粗块。[onDone] 可能不在调用线程。内部走细 API + mapReadAsync。
  */
-expect fun ComputeReadback.computeReadbackAsync(
+fun ComputeReadback.computeReadbackAsync(
     shaderWgsl: String,
     input: FloatArray,
     workgroupCountX: Int,
     onDone: (Result<FloatArray>) -> Unit,
-)
+) {
+    if (!isAlive) {
+        onDone(Result.failure(IllegalStateException("ComputeReadback destroyed")))
+        return
+    }
+    if (input.isEmpty()) {
+        onDone(Result.failure(IllegalArgumentException("empty input")))
+        return
+    }
+    device.runStorageDoubleAsync(shaderWgsl, input, workgroupCountX.coerceAtLeast(1), onDone)
+}
 
 /** 可复现示例：输入 → 期望 ×2；走 Async，Demo 须自行回 UI 线程。 */
 object ComputeReadbackSample {

@@ -113,6 +113,187 @@ object JsWgpuPlatform : WgpuPlatform {
         ).unsafeCast<(Any?, Any?) -> Unit>()(deviceHandle, bufferHandle)
     }
 
+    override fun createShaderModule(deviceHandle: WgpuHandle, wgsl: String): WgpuHandle? {
+        return jsCallNum(deviceHandle, "createShaderModule", wgsl)
+    }
+
+    override fun destroyShaderModule(deviceHandle: WgpuHandle, module: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyShaderModule", module)
+    }
+
+    override fun createBindGroupLayout(deviceHandle: WgpuHandle, entries: ByteArray): WgpuHandle? {
+        return jsCallBlob(deviceHandle, "createBindGroupLayout", entries)
+    }
+
+    override fun destroyBindGroupLayout(deviceHandle: WgpuHandle, layout: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyBindGroupLayout", layout)
+    }
+
+    override fun createPipelineLayout(deviceHandle: WgpuHandle, layouts: ByteArray): WgpuHandle? {
+        return jsCallBlob(deviceHandle, "createPipelineLayout", layouts)
+    }
+
+    override fun destroyPipelineLayout(deviceHandle: WgpuHandle, layout: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyPipelineLayout", layout)
+    }
+
+    override fun createComputePipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle,
+        module: WgpuHandle,
+        entryPoint: String,
+    ): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, layout, module, entry){
+                  if (!dev || typeof dev.createComputePipeline !== 'function') return null;
+                  return dev.createComputePipeline(layout, module, entry);
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, Any?, String) -> Any?>()(
+                deviceHandle,
+                pipelineLayout,
+                module,
+                entryPoint,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroyComputePipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyComputePipeline", pipeline)
+    }
+
+    override fun createBindGroup(deviceHandle: WgpuHandle, layout: WgpuHandle, entries: ByteArray): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, layout, data){
+                  if (!dev || typeof dev.createBindGroup !== 'function') return null;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  return dev.createBindGroup(layout, u8);
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, ByteArray) -> Any?>()(deviceHandle, layout, entries)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroyBindGroup(deviceHandle: WgpuHandle, group: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyBindGroup", group)
+    }
+
+    override fun submitOps(deviceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        return try {
+            js(
+                """
+                (function(dev, data){
+                  if (!dev || typeof dev.submitOps !== 'function') return false;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  dev.submitOps(u8);
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?, ByteArray) -> Boolean>()(deviceHandle, ops)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int = -1
+
+    override fun mapReadAsync(
+        deviceHandle: WgpuHandle,
+        buffer: WgpuHandle,
+        sizeBytes: Long,
+        onDone: (Result<ByteArray>) -> Unit,
+    ) {
+        val done: (Any?, String?) -> Unit = { bytes, err ->
+            if (err != null || bytes == null) {
+                onDone(Result.failure(IllegalStateException(err ?: "mapRead failed")))
+            } else {
+                try {
+                    val len = js("(function(a){ return a.length|0; })").unsafeCast<(Any) -> Int>()(bytes)
+                    val out = ByteArray(len)
+                    for (i in 0 until len) {
+                        out[i] = js("(function(a,i){ return a[i]|0; })")
+                            .unsafeCast<(Any, Int) -> Int>()(bytes, i)
+                            .toByte()
+                    }
+                    onDone(Result.success(out))
+                } catch (t: Throwable) {
+                    onDone(Result.failure(t))
+                }
+            }
+        }
+        try {
+            js(
+                """
+                (function(dev, buf, done){
+                  if (!dev || typeof dev.mapRead !== 'function') {
+                    done(null, 'mapRead missing');
+                    return;
+                  }
+                  Promise.resolve(dev.mapRead(buf))
+                    .then(function(u8){ done(u8, null); })
+                    .catch(function(e){
+                      done(null, (e && e.message) ? e.message : String(e));
+                    });
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, (Any?, String?) -> Unit) -> Unit>()(deviceHandle, buffer, done)
+        } catch (t: Throwable) {
+            onDone(Result.failure(t))
+        }
+    }
+
+    private fun jsCallNum(device: WgpuHandle, method: String, arg: String): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, method, arg){
+                  if (!dev || typeof dev[method] !== 'function') return null;
+                  return dev[method](arg);
+                })
+                """,
+            ).unsafeCast<(Any?, String, String) -> Any?>()(device, method, arg)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun jsCallBlob(device: WgpuHandle, method: String, data: ByteArray): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, method, data){
+                  if (!dev || typeof dev[method] !== 'function') return null;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  return dev[method](u8);
+                })
+                """,
+            ).unsafeCast<(Any?, String, ByteArray) -> Any?>()(device, method, data)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun jsVoid2(device: WgpuHandle, method: String, handle: WgpuHandle) {
+        js(
+            """
+            (function(dev, method, h){
+              if (dev && typeof dev[method] === 'function') dev[method](h);
+            })
+            """,
+        ).unsafeCast<(Any?, String, Any?) -> Unit>()(device, method, handle)
+    }
+
     override fun lastGpuError(): String {
         return js(
             "(window.__kmpWgpu && window.__kmpWgpu.lastError) ? String(window.__kmpWgpu.lastError) : ''",

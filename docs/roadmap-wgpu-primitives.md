@@ -128,6 +128,7 @@
 | 线程 | 细 API **单线程亲和**（创建线程唯一可调）（Q4=a） |
 | 定位 | 粗块 = 糖；新能力优先落细 API |
 | 版本 | 0.2 本期先 **P0**（文档+改名+Buffer）；P1 另期（Q6=a） |
+| P1 定案 | 近 WebGPU 多步；显式 BGL；copy+map；糖改接细 API；Encoder Kotlin 批提交（ADR 0002） |
 
 ## 7. 建议分支与文档节奏
 
@@ -143,7 +144,7 @@
 - [x] 0.1.x 粗块首发（Headless + Fullscreen；渠道见 CHANGELOG）
 - [ ] ModelPass / displayMode 等 Unreleased 粗块收束进发行说明
 - [x] 0.2 · P0 地基（命名整改 + Device/Buffer · `feat/wgpu-primitives-0.2`）
-- [ ] 0.2 · P1 Compute 自由（另期）
+- [x] 0.2 · P1 Compute 自由（`feat/wgpu-primitives-0.2-p1` · ADR 0002）
 - [ ] 0.3 · P2 Render 自由
 - [ ] 0.3/0.4 · P3 纹理
 - [ ] 0.4 · P4 Surface 细控
@@ -157,3 +158,4 @@
 |---|---|
 | 2026-12-13 | 初稿：目标、分层、0.2–0.5 切片与门禁 |
 | 2026-12-13 | 审讯定案回写 §6；P0 开工（ADR 0001） |
+| 2026-12-13 | P1 审讯定案（ADR 0002）；`feat/wgpu-primitives-0.2-p1` |

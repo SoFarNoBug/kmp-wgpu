@@ -1,5 +1,7 @@
 package com.jlj.kmp.wgpu
 
+actual fun wgpuHandleBits(handle: WgpuHandle): Long = handle
+
 actual fun createDevice(): Device? {
     if (!WgpuRuntime.isAvailable()) return null
     val handle = OhosWgpuPlatform.createOffscreenDevice()

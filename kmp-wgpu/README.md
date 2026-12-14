@@ -14,10 +14,10 @@
 | --- | --- |
 | `createDevice` / `Device` / `Queue` / `Buffer` | **P0 有**（无窗口；单线程亲和） |
 | `DeviceBufferSample` | P0 冒烟 |
-| `ComputeReadback` / `createComputeReadback*` | 粗块糖（与细 API 分表命名） |
-| `CommandEncoder.recordFullscreenTick` | 壳；真正提交走 `FullscreenPass.tick` |
-| Texture / BindGroup / Pipeline 自拼 | P1+（见 Roadmap） |
-| 逐条完整 CommandEncoder FFI | 分期推进 |
+| `ShaderModule` / BGL / `ComputePipeline` / `BindGroup` / Encoder / `mapRead` | **P1 有**（ADR 0002） |
+| `ComputePipelineSample` | P1 冒烟（细 API 乘 2） |
+| `ComputeReadback` / `createComputeReadback*` | 粗块糖（内部走细 API） |
+| Texture / RenderPipeline | P2+（见 Roadmap） |
 
 ## ComputeReadback 糖
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 0.2 P1 Compute 自由（ADR 0002）
+
+- [ADD] 细 API：`ShaderModule` / `BindGroupLayout` / `PipelineLayout` / `ComputePipeline` / `BindGroup` / `CommandEncoder`（清单批提交）/ `copyBufferToBuffer` / `mapRead` + `mapReadAsync`
+- [ADD] `ComputePipelineSample`：不用糖复现 `out[i]=in[i]*2`
+- [MODIFY] `ComputeReadback` 糖内部改走细 API（对外签名不变）
+- [NOTE] iOS / 鸿蒙 native 须在对应机器重跑 `build-ios.sh` / `build-ohos.sh`（本提交含源码 + Android `.so` + wasm）
+
 ### Breaking · 0.2 P0 命名与细 API 地基（ADR 0001）
 
 - [BREAK] Present 壳 `Device` → **`SurfaceDevice`**；`GpuSurface.device` / `FullscreenPass.device` → **`surfaceDevice`**

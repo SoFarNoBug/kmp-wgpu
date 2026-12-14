@@ -23,6 +23,15 @@ mod model_pass;
 #[cfg(feature = "wgpu_backend")]
 mod compute_readback;
 
+#[cfg(feature = "wgpu_backend")]
+mod fine_api_ops;
+
+#[cfg(any(
+    all(target_os = "ios", feature = "wgpu_backend"),
+    all(target_env = "ohos", feature = "wgpu_backend"),
+))]
+mod offscreen_fine_c;
+
 #[cfg(all(target_arch = "wasm32", feature = "wgpu_backend"))]
 mod session;
 

@@ -17,13 +17,13 @@ use std::sync::Mutex;
 
 static LAST_CREATE_ERROR: Mutex<String> = Mutex::new(String::new());
 
-fn set_last_create_error(msg: impl Into<String>) {
+pub(crate) fn set_last_create_error(msg: impl Into<String>) {
     if let Ok(mut g) = LAST_CREATE_ERROR.lock() {
         *g = msg.into();
     }
 }
 
-fn clear_last_create_error() {
+pub(crate) fn clear_last_create_error() {
     if let Ok(mut g) = LAST_CREATE_ERROR.lock() {
         g.clear();
     }
@@ -637,6 +637,8 @@ fn box_headless(session: HeadlessCompute) -> u64 {
     Box::into_raw(Box::new(session)) as u64
 }
 
+/// # Safety
+/// `handle` must be 0, or a live `Box::into_raw` pointer to `HeadlessCompute` not yet destroyed.
 unsafe fn from_headless<'a>(handle: u64) -> Option<&'a mut HeadlessCompute> {
     if handle == 0 {
         return None;
@@ -738,7 +740,7 @@ pub extern "C" fn kmp_wgpu_device_write_buffer(
             return 0u32;
         }
         let slice = unsafe { std::slice::from_raw_parts(data, data_len as usize) };
-        match session.write_buffer(buffer as *mut wgpu::Buffer, offset, slice) {
+        match unsafe { session.write_buffer(buffer as *mut wgpu::Buffer, offset, slice) } {
             Ok(()) => {
                 clear_last_create_error();
                 1u32
@@ -760,7 +762,9 @@ pub extern "C" fn kmp_wgpu_device_write_buffer(
 
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_device_destroy_buffer(_device: u64, buffer: u64) {
-    HeadlessCompute::destroy_buffer(buffer as *mut wgpu::Buffer);
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_buffer(buffer as *mut wgpu::Buffer);
+    }));
 }
 
 #[no_mangle]

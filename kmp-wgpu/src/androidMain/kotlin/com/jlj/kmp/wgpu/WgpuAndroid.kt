@@ -13,6 +13,8 @@ actual typealias WgpuHandle = Long
 
 actual fun currentThreadId(): Long = Thread.currentThread().id
 
+actual fun wgpuHandleBits(handle: WgpuHandle): Long = handle
+
 object AndroidWgpuPlatform : WgpuPlatform {
     @Volatile
     private var _libraryLoaded: Boolean? = null
@@ -146,6 +148,97 @@ object AndroidWgpuPlatform : WgpuPlatform {
     }
 
     override fun lastGpuError(): String = lastCreateError()
+
+    override fun createShaderModule(deviceHandle: WgpuHandle, wgsl: String): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateShaderModule(deviceHandle, wgsl) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyShaderModule(deviceHandle: WgpuHandle, module: WgpuHandle) {
+        if (module == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyShaderModule(deviceHandle, module) }
+    }
+
+    override fun createBindGroupLayout(deviceHandle: WgpuHandle, entries: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateBindGroupLayout(deviceHandle, entries) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyBindGroupLayout(deviceHandle: WgpuHandle, layout: WgpuHandle) {
+        if (layout == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyBindGroupLayout(deviceHandle, layout) }
+    }
+
+    override fun createPipelineLayout(deviceHandle: WgpuHandle, layouts: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreatePipelineLayout(deviceHandle, layouts) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyPipelineLayout(deviceHandle: WgpuHandle, layout: WgpuHandle) {
+        if (layout == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyPipelineLayout(deviceHandle, layout) }
+    }
+
+    override fun createComputePipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle,
+        module: WgpuHandle,
+        entryPoint: String,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateComputePipeline(deviceHandle, pipelineLayout, module, entryPoint)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyComputePipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        if (pipeline == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyComputePipeline(deviceHandle, pipeline) }
+    }
+
+    override fun createBindGroup(deviceHandle: WgpuHandle, layout: WgpuHandle, entries: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateBindGroup(deviceHandle, layout, entries) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyBindGroup(deviceHandle: WgpuHandle, group: WgpuHandle) {
+        if (group == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyBindGroup(deviceHandle, group) }
+    }
+
+    override fun submitOps(deviceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeSubmitOps(deviceHandle, ops) }.getOrDefault(false)
+    }
+
+    override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int {
+        if (deviceHandle == 0L || buffer == 0L || out.isEmpty() || !isLibraryLoaded()) return -1
+        return runCatching { nativeMapRead(deviceHandle, buffer, out) }.getOrDefault(-1)
+    }
+
+    override fun mapReadAsync(
+        deviceHandle: WgpuHandle,
+        buffer: WgpuHandle,
+        sizeBytes: Long,
+        onDone: (Result<ByteArray>) -> Unit,
+    ) {
+        try {
+            val out = ByteArray(sizeBytes.toInt())
+            val n = mapRead(deviceHandle, buffer, out)
+            if (n < 0) {
+                onDone(Result.failure(IllegalStateException(lastGpuError().ifBlank { "mapRead failed" })))
+            } else {
+                onDone(Result.success(if (n == out.size) out else out.copyOf(n)))
+            }
+        } catch (t: Throwable) {
+            onDone(Result.failure(t))
+        }
+    }
 
     fun computeReadback(
         handle: Long,
@@ -297,6 +390,23 @@ object AndroidWgpuPlatform : WgpuPlatform {
         data: ByteArray,
     ): Boolean
     private external fun nativeDestroyBuffer(deviceHandle: Long, bufferHandle: Long)
+    private external fun nativeCreateShaderModule(deviceHandle: Long, wgsl: String): Long
+    private external fun nativeDestroyShaderModule(deviceHandle: Long, module: Long)
+    private external fun nativeCreateBindGroupLayout(deviceHandle: Long, blob: ByteArray): Long
+    private external fun nativeDestroyBindGroupLayout(deviceHandle: Long, layout: Long)
+    private external fun nativeCreatePipelineLayout(deviceHandle: Long, blob: ByteArray): Long
+    private external fun nativeDestroyPipelineLayout(deviceHandle: Long, layout: Long)
+    private external fun nativeCreateComputePipeline(
+        deviceHandle: Long,
+        layout: Long,
+        module: Long,
+        entryPoint: String,
+    ): Long
+    private external fun nativeDestroyComputePipeline(deviceHandle: Long, pipeline: Long)
+    private external fun nativeCreateBindGroup(deviceHandle: Long, layout: Long, blob: ByteArray): Long
+    private external fun nativeDestroyBindGroup(deviceHandle: Long, group: Long)
+    private external fun nativeSubmitOps(deviceHandle: Long, ops: ByteArray): Boolean
+    private external fun nativeMapRead(deviceHandle: Long, buffer: Long, out: ByteArray): Int
     private external fun nativeCreateModel(surface: Surface, width: Int, height: Int): Long
     private external fun nativeDestroyModel(handle: Long)
     private external fun nativeResizeModel(handle: Long, width: Int, height: Int)
