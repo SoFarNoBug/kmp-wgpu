@@ -89,6 +89,48 @@ impl KmpWgpuSession {
             .map_err(|e| JsValue::from_str(&e))
     }
 
+    /// P4 细 Present：acquire swap（与 tick 互斥）。
+    #[wasm_bindgen(js_name = getCurrentTexture)]
+    pub fn get_current_texture(&mut self) -> Result<(), JsValue> {
+        self.inner
+            .get_current_texture_fine()
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = createCurrentView)]
+    pub fn create_current_view(&mut self) -> Result<f64, JsValue> {
+        self.inner
+            .create_current_view()
+            .map(|p| p as u64 as f64)
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    pub fn present(&mut self) -> Result<(), JsValue> {
+        self.inner
+            .present_frame()
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = preferredFormat)]
+    pub fn preferred_format(&self) -> u32 {
+        self.inner.preferred_format_code()
+    }
+
+    #[wasm_bindgen(js_name = submitOps)]
+    pub fn submit_ops(&mut self, ops: js_sys::Uint8Array) -> Result<(), JsValue> {
+        let mut bytes = vec![0u8; ops.length() as usize];
+        ops.copy_to(&mut bytes);
+        unsafe { self.inner.submit_ops_fine(&bytes) }.map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// 停旧泵：drive_mode → Idle（Fine ↔ Fullscreen 切换）。
+    #[wasm_bindgen(js_name = resetDriveMode)]
+    pub fn reset_drive_mode(&mut self) -> Result<(), JsValue> {
+        self.inner
+            .reset_drive_mode()
+            .map_err(|e| JsValue::from_str(&e))
+    }
+
     /// 最近一次错误码（setFragmentShader / tick / uncaptured）。
     #[wasm_bindgen(js_name = lastErrorCode)]
     pub fn last_error_code(&self) -> String {

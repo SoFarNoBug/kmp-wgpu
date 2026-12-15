@@ -6,6 +6,7 @@ import com.jlj.kmp.wgpu.SurfaceDevice
  * @CreateDate: 2026/11/17
  * @Author: jlj
  * @Description: 通用全屏片元 Present。无片元时 tick 只清屏。
+ * 与同 Session [GpuSurface.getCurrentTexture] 细 Present **互斥**（ADR 0006）；切换先 [GpuSurface.resetDriveMode]。
  */
 class FullscreenPass(
     val gpuSurface: GpuSurface,

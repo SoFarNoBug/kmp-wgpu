@@ -282,6 +282,111 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeTick(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeGetCurrentTexture(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    let Some(s) = (unsafe { from_handle(handle) }) else {
+        return JNI_FALSE;
+    };
+    match s.core.get_current_texture_fine() {
+        Ok(()) => JNI_TRUE,
+        Err(e) => {
+            s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateCurrentView(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jlong {
+    let Some(s) = (unsafe { from_handle(handle) }) else {
+        return 0;
+    };
+    match s.core.create_current_view() {
+        Ok(p) => p as jlong,
+        Err(e) => {
+            s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativePresent(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    let Some(s) = (unsafe { from_handle(handle) }) else {
+        return JNI_FALSE;
+    };
+    match s.core.present_frame() {
+        Ok(()) => JNI_TRUE,
+        Err(e) => {
+            s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativePreferredFormat(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jint {
+    unsafe { from_handle(handle) }
+        .map(|s| s.core.preferred_format_code() as jint)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSubmitOpsSurface<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass,
+    handle: jlong,
+    ops: JByteArray<'local>,
+) -> jboolean {
+    let Some(s) = (unsafe { from_handle(handle) }) else {
+        return JNI_FALSE;
+    };
+    let Ok(bytes) = env.convert_byte_array(&ops) else {
+        return JNI_FALSE;
+    };
+    match unsafe { s.core.submit_ops_fine(&bytes) } {
+        Ok(()) => JNI_TRUE,
+        Err(e) => {
+            s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeResetDriveMode(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jboolean {
+    let Some(s) = (unsafe { from_handle(handle) }) else {
+        return JNI_FALSE;
+    };
+    match s.core.reset_drive_mode() {
+        Ok(()) => JNI_TRUE,
+        Err(e) => {
+            s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+            JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeBackendId(
     env: JNIEnv,
     _class: JClass,

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 0.5 P4 最小细 Present（ADR 0006）
+
+- [ADD] `GpuSurface.getCurrentTexture` / `present` / `preferredFormat` / `resetDriveMode`；`SurfaceTexture`；`SurfaceDevice.createCommandEncoder` + `PresentQueue`
+- [ADD] core：`FineGpuOwner`；`WgpuPlatform` Present 帧钩子；`presentTextureView` / `presentCommandEncoder` 工厂
+- [ADD] native：Session `get_current_texture` / `create_current_view` / `present` / `preferred_format` / `submit_ops` / `reset_drive_mode`；`drive_mode` 与 Fullscreen 互斥可切换
+- [ADD] `FinePresentSample.run(gpuSurface)`（清屏 + 互斥失败 + reset 后往返）
+- [NOTE] `ModelPass` 分表 Session，不共享 Fullscreen `drive_mode`
+- [NOTE] configure 仍仅宽高；硬非目标：完整 configure / depth·MSAA / 改糖签名 / 并表 / P5
+- [NOTE] iOS / 鸿蒙须他机重编 native；本提交含 Android `.so` + wasm（编完后入库）
+
 ### 0.4 P3 收齐（ADR 0005）
 
 - [BREAK] Encoder 命令包 **ops version=4 唯一**（拒收 v3）

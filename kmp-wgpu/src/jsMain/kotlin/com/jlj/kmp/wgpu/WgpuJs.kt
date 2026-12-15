@@ -371,6 +371,118 @@ object JsWgpuPlatform : WgpuPlatform {
         }
     }
 
+    override fun surfaceGetCurrentTexture(surfaceHandle: WgpuHandle): Boolean {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.getCurrentTexture !== 'function') return false;
+                  s.getCurrentTexture();
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?) -> Boolean>()(surfaceHandle)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun surfaceCreateCurrentView(surfaceHandle: WgpuHandle): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.createCurrentView !== 'function') return null;
+                  return s.createCurrentView();
+                })
+                """,
+            ).unsafeCast<(Any?) -> Any?>()(surfaceHandle)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun surfacePresent(surfaceHandle: WgpuHandle): Boolean {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.present !== 'function') return false;
+                  s.present();
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?) -> Boolean>()(surfaceHandle)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun surfacePreferredFormat(surfaceHandle: WgpuHandle): Int {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.preferredFormat !== 'function') return 0;
+                  return s.preferredFormat()|0;
+                })
+                """,
+            ).unsafeCast<(Any?) -> Int>()(surfaceHandle)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    override fun surfaceSubmitOps(surfaceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        return try {
+            js(
+                """
+                (function(s, data){
+                  if (!s || typeof s.submitOps !== 'function') return false;
+                  var u8 = new Uint8Array(data.length);
+                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  s.submitOps(u8);
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?, ByteArray) -> Boolean>()(surfaceHandle, ops)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun surfaceLastErrorMessage(surfaceHandle: WgpuHandle): String {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s) return '';
+                  if (typeof s.lastErrorMessage === 'function') return String(s.lastErrorMessage() || '');
+                  return '';
+                })
+                """,
+            ).unsafeCast<(Any?) -> String>()(surfaceHandle)
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    override fun surfaceResetDriveMode(surfaceHandle: WgpuHandle): Boolean {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.resetDriveMode !== 'function') return false;
+                  s.resetDriveMode();
+                  return true;
+                })
+                """,
+            ).unsafeCast<(Any?) -> Boolean>()(surfaceHandle)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int = -1
 
     override fun mapReadAsync(

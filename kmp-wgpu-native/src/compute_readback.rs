@@ -958,9 +958,21 @@ impl HeadlessCompute {
     /// # Safety
     /// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
     pub unsafe fn submit_ops(&self, ops: &[u8]) -> Result<(), String> {
+        submit_ops_on(&self.device, &self.queue, ops)
+    }
+}
+
+/// 在任意 Device/Queue 上重放细 API ops（离屏与 Present Session 共用）。
+///
+/// # Safety
+/// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
+pub unsafe fn submit_ops_on(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    ops: &[u8],
+) -> Result<(), String> {
         let cmds = parse_fine_ops(ops)?;
-        let mut encoder = self
-            .device
+        let mut encoder = device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("kmp-wgpu-fine-enc"),
             });
@@ -1267,10 +1279,11 @@ impl HeadlessCompute {
                 }
             }
         }
-        self.queue.submit(Some(encoder.finish()));
+        queue.submit(Some(encoder.finish()));
         Ok(())
-    }
+}
 
+impl HeadlessCompute {
     /// 同步 map 读 MAP_READ buffer 全文到 out；返回字节数。
     ///
     /// # Safety

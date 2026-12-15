@@ -73,24 +73,24 @@ _Avoid_: 长期双轨「扁平 copy + IDL copy」
 _Avoid_: FullscreenPass / ModelPass 糖；Instance step（未接）
 
 **RenderPass**:
-在 CommandEncoder 上编码的离屏渲染通道（无 depth；load Clear/Load）。P3 起 Fragment 可采样绑定纹理。`copyTextureToBuffer` / `copyBufferToTexture` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
-_Avoid_: Present 一整帧 tick；Compute 纹理采样 / storage texture / 库内 generateMipmap（0.4 仍非目标）
+在 CommandEncoder 上编码的渲染通道（无 depth；load Clear/Load）。可用于离屏 RT，或 **0.5** 起 Present 表上画到 swap（ADR 0006）。`copyTextureToBuffer` / `copyBufferToTexture` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
+_Avoid_: 与 Fullscreen/Model 同帧双开 Present；Compute 纹理采样 / storage texture / 库内 generateMipmap
 
 **SurfaceDevice**:
-绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。
-_Avoid_: Device（Present）, SessionDevice
+绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。与离屏 `Device` **分表**；**0.5** 起可承载细 Present 子集（encoder/submit），不可与离屏 `Device` 混用句柄。
+_Avoid_: Device（Present）, SessionDevice；把离屏 Buffer 挂到 Present 表却当同一 Device
 
 **GpuSurface**:
-Present 表面配置与 `SurfaceDevice` 的成对包装。
-_Avoid_: 把 GpuSurface 本身叫 Device
+Present 表面配置与 `SurfaceDevice` 的成对包装；**0.5** 起公开 `getCurrentTexture` / `present`（近 WebGPU）；`SurfaceConfiguration` 仍仅宽高。
+_Avoid_: 把 GpuSurface 本身叫 Device；完整 GPUCanvasConfiguration 字典（本波非目标）
 
 **ComputeReadback**:
 无窗口 **粗块糖**：一次 WGSL compute + `FloatArray` 回读。与细 API `Device` 分表命名；P1 起内部走细 API，不另开双轨。
 _Avoid_: HeadlessDevice, Headless
 
 **FullscreenPass**:
-全屏片元 Present 糖（热换 WGSL 片元 + 宿主外泵 `tick`）。
-_Avoid_: 细 API RenderPass（分表）
+全屏片元 Present 糖（热换 WGSL 片元 + 宿主外泵 `tick`）。与细 Present **互斥**（同一 Session 同时只许一种驱动）。
+_Avoid_: 与细 Present 同帧混用
 
 **ModelPass**:
 网格 Present 糖（与 Fullscreen 分表）。

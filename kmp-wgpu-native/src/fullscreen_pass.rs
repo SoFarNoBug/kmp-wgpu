@@ -33,6 +33,14 @@ pub fn backend_label(backend: wgpu::Backend) -> &'static str {
     }
 }
 
+/// Present Session 驱动互斥（ADR 0006）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriveMode {
+    Idle,
+    FullscreenSugar,
+    FinePresent,
+}
+
 pub struct FullscreenSessionCore {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
@@ -46,6 +54,8 @@ pub struct FullscreenSessionCore {
     pub time: f32,
     pub backend_id: &'static str,
     pub error_sink: ErrorSink,
+    pub drive_mode: DriveMode,
+    pending_frame: Option<wgpu::SurfaceTexture>,
 }
 
 impl FullscreenSessionCore {
@@ -190,7 +200,98 @@ impl FullscreenSessionCore {
             time: 0.0,
             backend_id,
             error_sink,
+            drive_mode: DriveMode::Idle,
+            pending_frame: None,
         })
+    }
+
+    fn enter_sugar(&mut self) -> Result<(), String> {
+        if self.drive_mode == DriveMode::FinePresent {
+            return Err(
+                "drive_mode: FinePresent active; call reset_drive_mode before Fullscreen tick".into(),
+            );
+        }
+        self.drive_mode = DriveMode::FullscreenSugar;
+        Ok(())
+    }
+
+    fn enter_fine(&mut self) -> Result<(), String> {
+        if self.drive_mode == DriveMode::FullscreenSugar {
+            return Err(
+                "drive_mode: FullscreenSugar active; call reset_drive_mode before fine present"
+                    .into(),
+            );
+        }
+        self.drive_mode = DriveMode::FinePresent;
+        Ok(())
+    }
+
+    /// 停旧泵：回 Idle，便于 Fine ↔ Fullscreen 切换（ADR 0006）。须先 present 完 pending。
+    pub fn reset_drive_mode(&mut self) -> Result<(), String> {
+        if self.pending_frame.is_some() {
+            return Err("reset_drive_mode: pending fine frame; present first".into());
+        }
+        self.drive_mode = DriveMode::Idle;
+        Ok(())
+    }
+
+    /// 近 WebGPU getCurrentTexture；成功后须 present_frame。返回 1=ok。
+    pub fn get_current_texture_fine(&mut self) -> Result<(), String> {
+        self.enter_fine()?;
+        if self.pending_frame.is_some() {
+            return Err("get_current_texture: previous frame not presented".into());
+        }
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
+                t
+            }
+            other => {
+                let msg = format!("get_current_texture: {other:?}");
+                self.error_sink.emit(CODE_SURFACE, &msg);
+                return Err(msg);
+            }
+        };
+        self.pending_frame = Some(frame);
+        Ok(())
+    }
+
+    /// 对当前 pending 帧建 TextureView；返回 boxed 句柄。
+    pub fn create_current_view(&mut self) -> Result<*mut wgpu::TextureView, String> {
+        self.enter_fine()?;
+        let Some(frame) = self.pending_frame.as_ref() else {
+            return Err("create_current_view: no pending frame".into());
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        Ok(Box::into_raw(Box::new(view)))
+    }
+
+    pub fn present_frame(&mut self) -> Result<(), String> {
+        self.enter_fine()?;
+        let Some(frame) = self.pending_frame.take() else {
+            return Err("present: no pending frame".into());
+        };
+        self.queue.present(frame);
+        Ok(())
+    }
+
+    /// Kotlin TextureFormat：0=RGBA8Unorm 1=RGBA8UnormSrgb；其它表面格式回 0 并靠业务读 backend。
+    pub fn preferred_format_code(&self) -> u32 {
+        match self.config.format {
+            wgpu::TextureFormat::Rgba8Unorm => 0,
+            wgpu::TextureFormat::Rgba8UnormSrgb => 1,
+            wgpu::TextureFormat::Bgra8Unorm => 0,
+            wgpu::TextureFormat::Bgra8UnormSrgb => 1,
+            _ => 0,
+        }
+    }
+
+    /// # Safety
+    /// ops 句柄须为本 Session device 上 create_* 的活指针（本波清屏 Sample 仅用 surface view）。
+    pub unsafe fn submit_ops_fine(&mut self, ops: &[u8]) -> Result<(), String> {
+        self.enter_fine()?;
+        crate::compute_readback::submit_ops_on(&self.device, &self.queue, ops)
     }
 
     pub fn build_pipe(
@@ -346,6 +447,10 @@ impl FullscreenSessionCore {
     }
 
     pub fn tick(&mut self, dt_secs: f32) -> Result<(), String> {
+        self.enter_sugar()?;
+        if self.pending_frame.is_some() {
+            return Err("tick: pending fine frame not presented".into());
+        }
         if !self.playing {
             return Ok(());
         }

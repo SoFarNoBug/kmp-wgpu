@@ -329,6 +329,42 @@ object AndroidWgpuPlatform : WgpuPlatform {
         return runCatching { nativeSubmitOps(deviceHandle, ops) }.getOrDefault(false)
     }
 
+    override fun surfaceGetCurrentTexture(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeGetCurrentTexture(surfaceHandle) }.getOrDefault(false)
+    }
+
+    override fun surfaceCreateCurrentView(surfaceHandle: WgpuHandle): WgpuHandle? {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateCurrentView(surfaceHandle) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun surfacePresent(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativePresent(surfaceHandle) }.getOrDefault(false)
+    }
+
+    override fun surfacePreferredFormat(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativePreferredFormat(surfaceHandle) }.getOrDefault(0)
+    }
+
+    override fun surfaceSubmitOps(surfaceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeSubmitOpsSurface(surfaceHandle, ops) }.getOrDefault(false)
+    }
+
+    override fun surfaceLastErrorMessage(surfaceHandle: WgpuHandle): String {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return ""
+        return runCatching { nativeLastErrorMessage(surfaceHandle) }.getOrDefault("")
+    }
+
+    override fun surfaceResetDriveMode(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeResetDriveMode(surfaceHandle) }.getOrDefault(false)
+    }
+
     override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int {
         if (deviceHandle == 0L || buffer == 0L || out.isEmpty() || !isLibraryLoaded()) return -1
         return runCatching { nativeMapRead(deviceHandle, buffer, out) }.getOrDefault(-1)
@@ -482,6 +518,12 @@ object AndroidWgpuPlatform : WgpuPlatform {
     private external fun nativeSetFragmentShader(handle: Long, fs: String): Boolean
     private external fun nativeSetPlaying(handle: Long, playing: Boolean)
     private external fun nativeTick(handle: Long, dtSecs: Float): Boolean
+    private external fun nativeGetCurrentTexture(handle: Long): Boolean
+    private external fun nativeCreateCurrentView(handle: Long): Long
+    private external fun nativePresent(handle: Long): Boolean
+    private external fun nativePreferredFormat(handle: Long): Int
+    private external fun nativeSubmitOpsSurface(handle: Long, ops: ByteArray): Boolean
+    private external fun nativeResetDriveMode(handle: Long): Boolean
     private external fun nativeBackendId(handle: Long): String
     private external fun nativeLastErrorCode(handle: Long): String
     private external fun nativeLastErrorMessage(handle: Long): String

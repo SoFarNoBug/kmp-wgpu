@@ -14,7 +14,7 @@ class Adapter(internal val surfaceDevice: SurfaceDevice)
 
 /**
  * Present 侧 Session 句柄壳（绑窗口 / Surface / MetalLayer / XComponent / Canvas）。
- * 与细 API [Device] 分表；勿在此对象上做 Buffer / dispatch。
+ * 与细 API [Device] 分表（ADR 0001）。0.5 起可承载细 Present（ADR 0006）；勿与离屏 Device 混用句柄。
  */
 class SurfaceDevice(
     val handle: WgpuHandle,
@@ -24,9 +24,57 @@ class SurfaceDevice(
         platform.destroySurfaceDevice(handle)
     }
 
+    /** P4：acquire swap（与同 Session Fullscreen tick 互斥）。 */
+    fun surfaceGetCurrentTexture(): Boolean = platform.surfaceGetCurrentTexture(handle)
+
+    fun surfaceCreateCurrentView(): WgpuHandle? = platform.surfaceCreateCurrentView(handle)
+
+    fun surfacePresent(): Boolean = platform.surfacePresent(handle)
+
+    fun surfacePreferredFormat(): Int = platform.surfacePreferredFormat(handle)
+
+    fun surfaceSubmitOps(ops: ByteArray): Boolean = platform.surfaceSubmitOps(handle, ops)
+
+    fun surfaceLastErrorMessage(): String = platform.surfaceLastErrorMessage(handle)
+
+    /** 停旧泵 → Idle；Fine ↔ Fullscreen 切换前调用（pending 须已 present）。 */
+    fun resetDriveMode(): Boolean = platform.surfaceResetDriveMode(handle)
+
     companion object {
         fun wrap(handle: WgpuHandle, platform: WgpuPlatform): SurfaceDevice =
             SurfaceDevice(handle, platform)
+    }
+}
+
+/** 细 API 命令/视图归属：离屏 [Device] 或 Present [SurfaceDevice]（ADR 0006）。 */
+sealed class FineGpuOwner {
+    abstract val platform: WgpuPlatform
+    abstract fun ensureOwnerThread()
+    abstract fun submitOps(ops: ByteArray): Boolean
+    abstract fun destroyTextureView(view: WgpuHandle)
+    abstract fun sameAs(other: FineGpuOwner): Boolean
+
+    class Offscreen(val device: Device) : FineGpuOwner() {
+        override val platform: WgpuPlatform get() = device.platform
+        override fun ensureOwnerThread() = device.ensureOwnerThread()
+        override fun submitOps(ops: ByteArray): Boolean = device.platform.submitOps(device.handle, ops)
+        override fun destroyTextureView(view: WgpuHandle) {
+            device.platform.destroyTextureView(device.handle, view)
+        }
+        override fun sameAs(other: FineGpuOwner): Boolean =
+            other is Offscreen && other.device === device
+    }
+
+    class Present(val surfaceDevice: SurfaceDevice) : FineGpuOwner() {
+        override val platform: WgpuPlatform get() = surfaceDevice.platform
+        override fun ensureOwnerThread() { /* Present 泵由宿主线程；与 Session 同线程约定 */ }
+        override fun submitOps(ops: ByteArray): Boolean =
+            surfaceDevice.surfaceSubmitOps(ops)
+        override fun destroyTextureView(view: WgpuHandle) {
+            surfaceDevice.platform.destroyTextureView(surfaceDevice.handle, view)
+        }
+        override fun sameAs(other: FineGpuOwner): Boolean =
+            other is Present && other.surfaceDevice === surfaceDevice
     }
 }
 
@@ -393,7 +441,7 @@ class Texture internal constructor(
         }
         val h = device.platform.createTextureView(device.handle, handle, base, count)
             ?: throw IllegalStateException(device.platform.lastGpuError().ifBlank { "createTextureView failed" })
-        return TextureView(h, device, this)
+        return TextureView(h, FineGpuOwner.Offscreen(device), this)
     }
 
     fun destroy() {
@@ -406,17 +454,20 @@ class Texture internal constructor(
 
 class TextureView internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
-    internal val texture: Texture,
+    internal val owner: FineGpuOwner,
+    internal val texture: Texture? = null,
 ) {
     private var _alive: Boolean = true
     val isAlive: Boolean get() = _alive
+    /** 离屏路径兼容；Present 表面 view 为 null。 */
+    val device: Device?
+        get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!_alive) return
         _alive = false
-        device.platform.destroyTextureView(device.handle, handle)
+        owner.destroyTextureView(handle)
     }
 }
 
@@ -552,21 +603,27 @@ class BindGroup internal constructor(
 }
 
 /**
- * 细 API 命令清单（Kotlin 侧累积，[finish] 后由 [Queue.submit] 一次进 native）。
- * ops version=4（ADR 0005：`copyBufferToTexture`；拒收 v3）。与 Present tick 分表。
+ * 细 API 命令清单（Kotlin 侧累积，[finish] 后由 Queue/Present submit 一次进 native）。
+ * ops version=4（ADR 0005）。可挂离屏 [Device] 或 Present [SurfaceDevice]（ADR 0006）。
  */
 class CommandEncoder internal constructor(
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private val chunks = ArrayList<ByteArray>()
     private var opCount: Int = 0
     private var passKind: Int = PASS_NONE
     private var finished: Boolean = false
 
+    /** 离屏路径兼容。 */
+    internal val device: Device
+        get() = (owner as? FineGpuOwner.Offscreen)?.device
+            ?: throw IllegalStateException("CommandEncoder is Present-owned")
+
     fun beginComputePass(): ComputePassEncoder {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "pass already open" }
+        check(owner is FineGpuOwner.Offscreen) { "compute pass only on offscreen Device" }
         passKind = PASS_COMPUTE
         chunks.add(GpuOps.op(GpuOps.BEGIN_COMPUTE_PASS))
         opCount++
@@ -581,10 +638,10 @@ class CommandEncoder internal constructor(
         clearB: Float = 0f,
         clearA: Float = 1f,
     ): RenderPassEncoder {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "pass already open" }
-        if (view.device !== device) throw IllegalArgumentException("TextureView belongs to another Device")
+        if (!owner.sameAs(view.owner)) throw IllegalArgumentException("TextureView belongs to another owner")
         if (!view.isAlive) throw IllegalStateException("TextureView destroyed")
         if (loadOp != LoadOp.CLEAR && loadOp != LoadOp.LOAD) {
             throw IllegalArgumentException("unsupported loadOp $loadOp")
@@ -611,9 +668,10 @@ class CommandEncoder internal constructor(
         sourceOffset: Long = 0L,
         destinationOffset: Long = 0L,
     ) {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyBufferToBuffer inside pass" }
+        val device = this.device
         if (source.device !== device || destination.device !== device) {
             throw IllegalArgumentException("Buffer belongs to another Device")
         }
@@ -637,9 +695,10 @@ class CommandEncoder internal constructor(
         destination: TexelCopyBufferInfo,
         copySize: Extent3D,
     ) {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyTextureToBuffer inside pass" }
+        val device = this.device
         val texture = source.texture
         val buffer = destination.buffer
         if (texture.device !== device || buffer.device !== device) {
@@ -685,9 +744,10 @@ class CommandEncoder internal constructor(
         destination: TexelCopyTextureInfo,
         copySize: Extent3D,
     ) {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyBufferToTexture inside pass" }
+        val device = this.device
         val buffer = source.buffer
         val texture = destination.texture
         if (buffer.device !== device || texture.device !== device) {
@@ -726,7 +786,7 @@ class CommandEncoder internal constructor(
     }
 
     fun finish(): CommandBuffer {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "pass not ended" }
         finished = true
@@ -852,13 +912,17 @@ class RenderPassEncoder internal constructor(
 
     fun setVertexBuffer(slot: Int, buffer: Buffer, offset: Long = 0L) {
         check(!ended)
-        if (buffer.device !== encoder.device) throw IllegalArgumentException("Buffer belongs to another Device")
+        val device = (encoder.owner as? FineGpuOwner.Offscreen)?.device
+            ?: throw IllegalStateException("vertex buffer only on offscreen Device encoder")
+        if (buffer.device !== device) throw IllegalArgumentException("Buffer belongs to another Device")
         encoder.setVertexBuffer(slot, buffer, offset)
     }
 
     fun setIndexBuffer(buffer: Buffer, indexFormat: Int, offset: Long = 0L) {
         check(!ended)
-        if (buffer.device !== encoder.device) throw IllegalArgumentException("Buffer belongs to another Device")
+        val device = (encoder.owner as? FineGpuOwner.Offscreen)?.device
+            ?: throw IllegalStateException("index buffer only on offscreen Device encoder")
+        if (buffer.device !== device) throw IllegalArgumentException("Buffer belongs to another Device")
         encoder.setIndexBuffer(buffer, offset, indexFormat)
     }
 
@@ -891,7 +955,8 @@ class RenderPassEncoder internal constructor(
 }
 
 class CommandBuffer internal constructor(
-    internal val ops: ByteArray,
+    /** Encoder 打包后的 ops blob（surface PresentQueue 跨模块 submit 用）。 */
+    val ops: ByteArray,
 )
 
 internal object GpuOps {
@@ -1200,7 +1265,24 @@ interface WgpuPlatform {
         onDone: (Result<ByteArray>) -> Unit,
     )
     fun lastGpuError(): String
+
+    /** P4 细 Present：acquire swap（与 Fullscreen/Model tick 互斥）。 */
+    fun surfaceGetCurrentTexture(surfaceHandle: WgpuHandle): Boolean
+    fun surfaceCreateCurrentView(surfaceHandle: WgpuHandle): WgpuHandle?
+    fun surfacePresent(surfaceHandle: WgpuHandle): Boolean
+    fun surfacePreferredFormat(surfaceHandle: WgpuHandle): Int
+    fun surfaceSubmitOps(surfaceHandle: WgpuHandle, ops: ByteArray): Boolean
+    fun surfaceLastErrorMessage(surfaceHandle: WgpuHandle): String
+    fun surfaceResetDriveMode(surfaceHandle: WgpuHandle): Boolean
 }
+
+/** Present 表 TextureView 工厂（跨模块；构造器 internal）。 */
+fun presentTextureView(handle: WgpuHandle, surfaceDevice: SurfaceDevice): TextureView =
+    TextureView(handle, FineGpuOwner.Present(surfaceDevice), texture = null)
+
+/** Present 表 CommandEncoder 工厂。 */
+fun presentCommandEncoder(surfaceDevice: SurfaceDevice): CommandEncoder =
+    CommandEncoder(FineGpuOwner.Present(surfaceDevice))
 
 expect object WgpuRuntime {
     fun createInstance(): Instance

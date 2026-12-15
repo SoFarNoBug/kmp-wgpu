@@ -169,7 +169,7 @@ fun Device.createBindGroup(layout: BindGroupLayout, entries: List<BindGroupEntry
 fun Device.createCommandEncoder(): CommandEncoder {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
-    return CommandEncoder(this)
+    return CommandEncoder(FineGpuOwner.Offscreen(this))
 }
 
 /** BGL blob：count + (binding, visibility, kind, …payload) */

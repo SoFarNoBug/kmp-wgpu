@@ -6,7 +6,7 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render、**P3** 纹理采样（`Sampler`/`writeTexture`/嵌套 BGL）。Present 细控见 Roadmap P4。
+3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render、**P3**/0.4 纹理与 B→T、**0.5** P4 最小细 Present（ADR 0006）。
 
 ## 各端依赖清单
 
@@ -361,6 +361,35 @@ createComputeReadbackAsync { created ->
     }
 }
 ```
+
+---
+
+## API · 细 Present（P4 最小 / 0.5 · 定案）
+
+**ADR 0006**（已实现；公开面主落 `kmp-wgpu-surface`）。冒烟：`FinePresentSample.run(gpuSurface)`。
+
+```kotlin
+// 宿主外泵每帧：
+val frame = gpuSurface.getCurrentTexture() // 近 IDL 帧纹理
+val view = frame.createView()
+val enc = surfaceDevice.createCommandEncoder() // Present 表；勿与离屏 Device 混句柄
+val pass = enc.beginRenderPass(view, ...)
+// draw ...
+pass.end()
+surfaceDevice.queue.submit(enc.finish()) // PresentQueue
+gpuSurface.present(frame)
+// 切回 Fullscreen 糖前：
+gpuSurface.resetDriveMode()
+```
+
+| 规则 | 说明 |
+|---|---|
+| 挂载 | `SurfaceDevice` / `GpuSurface`；与离屏 `Device` **分表** |
+| 帧循环 | 宿主外泵；getCurrentTexture → encode → submit → present |
+| 互斥 | 与同 Session `FullscreenPass.tick` **不可同帧双开**；切换先 `resetDriveMode()`（→ Idle）。`ModelPass` 为**分表** Session，不共享 drive_mode |
+| configure | **仍仅宽高**；format 库按 caps 选，业务可读当前 format |
+| Sample | 库内细 Present 冒烟 + Fullscreen 回归；`sample/README` 说明 |
+| 非目标 | 完整 configure 字典、depth/MSAA swap、改糖签名、并表、P5 |
 
 ---
 

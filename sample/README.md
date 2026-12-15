@@ -90,4 +90,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4f {
 }
 ```
 
+## 细 Present（0.5 P4）
+
+宿主注入已 create 的 `GpuSurface`（与糖 **互斥**；切换先停旧泵）：
+
+```kotlin
+import com.jlj.kmp.wgpu.surface.FinePresentSample
+
+FinePresentSample.run(gpuSurface).onSuccess { /* 清屏 + 互斥 + resetDriveMode 往返 */ }
+```
+
+手动四步：`getCurrentTexture` → `createView` → Present `createCommandEncoder` / `queue.submit` → `present`；切糖前 `resetDriveMode()`。见 guide「细 Present」。
+
 更多接入说明：[docs/guide.md](../docs/guide.md) · 术语：[CONTEXT.md](../CONTEXT.md) · Roadmap：[docs/roadmap-wgpu-primitives.md](../docs/roadmap-wgpu-primitives.md)。

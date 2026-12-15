@@ -57,6 +57,30 @@ void kmp_wgpu_session_set_playing(uint64_t handle, uint32_t playing);
 uint32_t kmp_wgpu_session_tick(uint64_t handle, float dt_secs);
 
 /**
+ * P4 细 Present（ADR 0006）：acquire swap 纹理；成功后须 create_current_view + submit_ops + present。
+ * @return 1=ok 0=fail（与 Fullscreen tick 互斥）
+ */
+uint32_t kmp_wgpu_session_get_current_texture(uint64_t handle);
+
+/** 对当前 pending 帧建 TextureView；0=失败。 */
+uint64_t kmp_wgpu_session_create_current_view(uint64_t handle);
+
+/** present 当前 pending 帧；1=ok 0=fail。 */
+uint32_t kmp_wgpu_session_present(uint64_t handle);
+
+/** 表面 preferred format：0=RGBA8Unorm 1=RGBA8UnormSrgb（近似）。 */
+uint32_t kmp_wgpu_session_preferred_format(uint64_t handle);
+
+/** Present Session 上重放 Encoder ops（version=4）；1=ok 0=fail。 */
+uint32_t kmp_wgpu_session_submit_ops(uint64_t handle, const uint8_t *ops, uint32_t len);
+
+/**
+ * 停旧泵：drive_mode → Idle（Fine ↔ Fullscreen 切换前调用）。
+ * pending 未 present 时失败。1=ok 0=fail。
+ */
+uint32_t kmp_wgpu_session_reset_drive_mode(uint64_t handle);
+
+/**
  * Copy backend id into out_buf (NUL-terminated). Truncates if needed.
  * @return bytes written excluding NUL, or 0
  */

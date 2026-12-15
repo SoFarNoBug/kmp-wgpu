@@ -14,3 +14,7 @@
 
 - 0.1.x 调用方必须改名才能编过；Holm 等下游另单同步。
 - Native 对外符号按同一词汇表改，不保留旧导出。
+
+## Follow-up
+
+- **0.5 P4 最小细 Present**（挂 `SurfaceDevice`/`GpuSurface`；宿主四步帧；与糖互斥；公开面主落 `kmp-wgpu-surface`）：见 [ADR 0006](0006-p4-minimal-fine-present.md)。本 ADR「分表到底」结论不回溯改写。

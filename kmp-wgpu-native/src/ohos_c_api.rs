@@ -209,6 +209,123 @@ pub extern "C" fn kmp_wgpu_session_tick(handle: u64, dt_secs: f32) -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn kmp_wgpu_session_get_current_texture(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        match s.core.get_current_texture_fine() {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_create_current_view(handle: u64) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u64;
+        };
+        match s.core.create_current_view() {
+            Ok(p) => p as u64,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u64
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_present(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        match s.core.present_frame() {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_preferred_format(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_handle(handle) }
+            .map(|s| s.core.preferred_format_code())
+            .unwrap_or(0)
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_submit_ops(handle: u64, ops: *const u8, len: u32) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        if ops.is_null() || len == 0 {
+            return 0u32;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(ops, len as usize) };
+        match unsafe { s.core.submit_ops_fine(bytes) } {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_reset_drive_mode(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        match s.core.reset_drive_mode() {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
 pub extern "C" fn kmp_wgpu_session_backend_id(
     handle: u64,
     out_buf: *mut c_char,

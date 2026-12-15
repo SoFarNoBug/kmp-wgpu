@@ -47,13 +47,19 @@ import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_meshes
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_playing
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_tick
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_backend_id
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_create_current_view
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_create_ohos
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_destroy
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_get_current_texture
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_last_error_code
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_last_error_message
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_preferred_format
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_present
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_reset_drive_mode
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_resize
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_set_fragment_shader
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_set_playing
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_submit_ops
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_tick
 import kotlin.concurrent.Volatile
 import kotlinx.cinterop.ByteVar
@@ -384,6 +390,58 @@ object OhosWgpuPlatform : WgpuPlatform {
                 ) == 1u
             }.getOrDefault(false)
         }
+    }
+
+    override fun surfaceGetCurrentTexture(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            kmp_wgpu_session_get_current_texture(surfaceHandle.toULong()) == 1u
+        }.getOrDefault(false)
+    }
+
+    override fun surfaceCreateCurrentView(surfaceHandle: WgpuHandle): WgpuHandle? {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            kmp_wgpu_session_create_current_view(surfaceHandle.toULong()).toLong()
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun surfacePresent(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            kmp_wgpu_session_present(surfaceHandle.toULong()) == 1u
+        }.getOrDefault(false)
+    }
+
+    override fun surfacePreferredFormat(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching {
+            kmp_wgpu_session_preferred_format(surfaceHandle.toULong()).toInt()
+        }.getOrDefault(0)
+    }
+
+    override fun surfaceSubmitOps(surfaceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        if (surfaceHandle == 0L || ops.isEmpty() || !isLibraryLoaded()) return false
+        return ops.usePinned { pinned ->
+            runCatching {
+                kmp_wgpu_session_submit_ops(
+                    surfaceHandle.toULong(),
+                    pinned.addressOf(0).reinterpret(),
+                    ops.size.toUInt(),
+                ) == 1u
+            }.getOrDefault(false)
+        }
+    }
+
+    override fun surfaceLastErrorMessage(surfaceHandle: WgpuHandle): String =
+        lastErrorMessage(surfaceHandle)
+
+    override fun surfaceResetDriveMode(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            kmp_wgpu_session_reset_drive_mode(surfaceHandle.toULong()) == 1u
+        }.getOrDefault(false)
     }
 
     override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int {
