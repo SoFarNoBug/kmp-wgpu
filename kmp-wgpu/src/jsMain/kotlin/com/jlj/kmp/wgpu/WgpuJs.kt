@@ -483,6 +483,102 @@ object JsWgpuPlatform : WgpuPlatform {
         }
     }
 
+    override fun deviceAvailableFeatures(deviceHandle: WgpuHandle): Int {
+        return try {
+            js(
+                """
+                (function(dev){
+                  if (!dev || typeof dev.availableFeatures !== 'function') return 0;
+                  return (dev.availableFeatures()|0);
+                })
+                """,
+            ).unsafeCast<(Any?) -> Int>()(deviceHandle)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    override fun deviceEnabledFeatures(deviceHandle: WgpuHandle): Int {
+        return try {
+            js(
+                """
+                (function(dev){
+                  if (!dev || typeof dev.enabledFeatures !== 'function') return 0;
+                  return (dev.enabledFeatures()|0);
+                })
+                """,
+            ).unsafeCast<(Any?) -> Int>()(deviceHandle)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    override fun deviceLimits(deviceHandle: WgpuHandle): LongArray? {
+        return try {
+            val arr = js(
+                """
+                (function(dev){
+                  if (!dev || typeof dev.limitsFlat !== 'function') return null;
+                  var a = dev.limitsFlat();
+                  if (!a || a.length < 4) return null;
+                  return [Number(a[0]), Number(a[1]), Number(a[2]), Number(a[3])];
+                })
+                """,
+            ).unsafeCast<(Any?) -> Array<Double>?>()(deviceHandle) ?: return null
+            longArrayOf(arr[0].toLong(), arr[1].toLong(), arr[2].toLong(), arr[3].toLong())
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun surfaceAvailableFeatures(surfaceHandle: WgpuHandle): Int {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.availableFeatures !== 'function') return 0;
+                  return (s.availableFeatures()|0);
+                })
+                """,
+            ).unsafeCast<(Any?) -> Int>()(surfaceHandle)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    override fun surfaceEnabledFeatures(surfaceHandle: WgpuHandle): Int {
+        return try {
+            js(
+                """
+                (function(s){
+                  if (!s || typeof s.enabledFeatures !== 'function') return 0;
+                  return (s.enabledFeatures()|0);
+                })
+                """,
+            ).unsafeCast<(Any?) -> Int>()(surfaceHandle)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    override fun surfaceLimits(surfaceHandle: WgpuHandle): LongArray? {
+        return try {
+            val arr = js(
+                """
+                (function(s){
+                  if (!s || typeof s.limitsFlat !== 'function') return null;
+                  var a = s.limitsFlat();
+                  if (!a || a.length < 4) return null;
+                  return [Number(a[0]), Number(a[1]), Number(a[2]), Number(a[3])];
+                })
+                """,
+            ).unsafeCast<(Any?) -> Array<Double>?>()(surfaceHandle) ?: return null
+            longArrayOf(arr[0].toLong(), arr[1].toLong(), arr[2].toLong(), arr[3].toLong())
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int = -1
 
     override fun mapReadAsync(

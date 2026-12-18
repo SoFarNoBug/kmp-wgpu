@@ -99,3 +99,19 @@ _Avoid_: 完整场景图 / 游戏引擎；细 API 离屏 RenderPass
 **Thread affinity**:
 细 API `Device`：创建该对象的线程为唯一允许调用线程；违例必须明确报错。
 _Avoid_: 库内隐式大锁串任意线程
+
+**Feature**:
+精选 optional GPU 能力名（近 WebGPU；短表可扩）。用于查询与未来按表开启。
+_Avoid_: 把全量 wgpu Features 一次性冻进公开面；用自由字符串当唯一契约
+
+**availableFeatures**:
+创建 Device / SurfaceDevice 时缓存的 **adapter 快照**：这台机器支持哪些精选 Feature（未必已启用）。
+_Avoid_: 与已启用 `features` 混称；当成 requestDevice 的 required 列表
+
+**features** (enabled):
+本 Device / SurfaceDevice **已启用**的 Feature 集合。0.6 起占位；查询波因未 request 任何 optional，集合为空/近空。
+_Avoid_: 用 `features` 表示「机器支持啥」（那是 availableFeatures）
+
+**SupportedLimits**:
+本 Device / SurfaceDevice **实际夹紧后**的精选上限（如 maxTextureDimension2D、maxBufferSize）。超限创建须诚实失败。
+_Avoid_: 把 adapter 原始理论上限冒充当前 Device limits；全量 GPUSupportedLimits 当本波必交付

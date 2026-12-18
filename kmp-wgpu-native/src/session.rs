@@ -131,6 +131,28 @@ impl KmpWgpuSession {
             .map_err(|e| JsValue::from_str(&e))
     }
 
+    #[wasm_bindgen(js_name = availableFeatures)]
+    pub fn available_features(&self) -> u32 {
+        self.inner.caps.available_features
+    }
+
+    #[wasm_bindgen(js_name = enabledFeatures)]
+    pub fn enabled_features(&self) -> u32 {
+        self.inner.caps.enabled_features
+    }
+
+    /// `[maxTextureDimension2D, maxBufferSize, maxBindGroups, maxComputeWorkgroupsPerDimension]`
+    #[wasm_bindgen(js_name = limitsFlat)]
+    pub fn limits_flat(&self) -> js_sys::Array {
+        let flat = self.inner.caps.limits_flat();
+        let arr = js_sys::Array::new_with_length(4);
+        arr.set(0, JsValue::from_f64(flat[0] as f64));
+        arr.set(1, JsValue::from_f64(flat[1] as f64));
+        arr.set(2, JsValue::from_f64(flat[2] as f64));
+        arr.set(3, JsValue::from_f64(flat[3] as f64));
+        arr
+    }
+
     /// 最近一次错误码（setFragmentShader / tick / uncaptured）。
     #[wasm_bindgen(js_name = lastErrorCode)]
     pub fn last_error_code(&self) -> String {
@@ -186,6 +208,28 @@ impl OffscreenDeviceSession {
     #[wasm_bindgen(js_name = backendId)]
     pub fn backend_id(&self) -> String {
         self.inner.backend_id.to_string()
+    }
+
+    #[wasm_bindgen(js_name = availableFeatures)]
+    pub fn available_features(&self) -> u32 {
+        self.inner.caps.available_features
+    }
+
+    #[wasm_bindgen(js_name = enabledFeatures)]
+    pub fn enabled_features(&self) -> u32 {
+        self.inner.caps.enabled_features
+    }
+
+    /// `[maxTextureDimension2D, maxBufferSize, maxBindGroups, maxComputeWorkgroupsPerDimension]`
+    #[wasm_bindgen(js_name = limitsFlat)]
+    pub fn limits_flat(&self) -> js_sys::Array {
+        let flat = self.inner.caps.limits_flat();
+        let arr = js_sys::Array::new_with_length(4);
+        arr.set(0, JsValue::from_f64(flat[0] as f64));
+        arr.set(1, JsValue::from_f64(flat[1] as f64));
+        arr.set(2, JsValue::from_f64(flat[2] as f64));
+        arr.set(3, JsValue::from_f64(flat[3] as f64));
+        arr
     }
 
     /// 默认示例 WGSL：`out[i] = in[i] * 2`。

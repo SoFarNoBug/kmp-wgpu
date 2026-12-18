@@ -6,7 +6,7 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render、**P3**/0.4 纹理与 B→T、**0.5** P4 最小细 Present（ADR 0006）。
+3. 粗块：ComputeReadback、**FullscreenPass**、**ModelPass**；细 API：**P0** Buffer、**P1** Compute、**P2** 离屏 Render、**P3**/0.4 纹理与 B→T、**0.5** P4 最小细 Present（ADR 0006）、**0.6** P5 caps 查询（ADR 0007）。
 
 ## 各端依赖清单
 
@@ -390,6 +390,30 @@ gpuSurface.resetDriveMode()
 | configure | **仍仅宽高**；format 库按 caps 选，业务可读当前 format |
 | Sample | 库内细 Present 冒烟 + Fullscreen 回归；`sample/README` 说明 |
 | 非目标 | 完整 configure 字典、depth/MSAA swap、改糖签名、并表、P5 |
+
+---
+
+## API · 能力查询（P5 / 0.6 · ADR 0007）
+
+```kotlin
+val device = createDevice() ?: return
+val lim = device.limits
+println(lim.maxTextureDimension2D)
+println(device.hasFeature(Feature.TextureCompressionAstc)) // 机器是否支持（未必已启用）
+println(device.features) // 本波已启用 ≈ 空
+// 超限：
+// createBuffer(size > lim.maxBufferSize) → 失败，消息含 "limits exceeded"
+```
+
+| 规则 | 说明 |
+|---|---|
+| `availableFeatures` | 创建时 adapter 快照（精选 `Feature`） |
+| `features` | 已启用；0.6 占位，集合空/近空 |
+| `limits` | Device **夹紧后**精选字段；与超限失败对齐 |
+| 挂载 | `Device` 与 `SurfaceDevice` 同一套；分表不混句柄 |
+| 超限 | `createBuffer` / `createTexture` 预检；文案含 `limits exceeded` |
+| Sample | `DeviceCapsSample` |
+| 非目标 | requestDevice / 开启 feature、真 Adapter、全量 limits、错误码枚举 |
 
 ---
 

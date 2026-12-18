@@ -24,6 +24,9 @@ mod model_pass;
 mod compute_readback;
 
 #[cfg(feature = "wgpu_backend")]
+mod device_caps;
+
+#[cfg(feature = "wgpu_backend")]
 mod fine_api_ops;
 
 #[cfg(any(

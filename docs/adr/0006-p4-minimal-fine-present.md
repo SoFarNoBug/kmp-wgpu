@@ -27,3 +27,5 @@
 - **非目标（硬）**：完整 configure 字典、depth/stencil 上屏、MSAA swap、改 Fullscreen/Model 对外签名、合并 Device∪SurfaceDevice、P5 features/limits、T→T / generateMipmap、Holm/Kuikly Session 语义。
 - **文档**：roadmap 勾 0.5 定案；guide / CONTEXT / CHANGELOG 短同步；0001 文末指针本 ADR。
 - Native / 四端须同步 getCurrentTexture + present 细路径；实现合入前不宣称渠道已发 0.5。
+
+**Forward:** P5 features/limits 查询见 [ADR 0007](0007-p5-features-limits-query.md)（0.6）。

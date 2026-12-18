@@ -23,6 +23,8 @@
 | `CommandEncoder.copyBufferToTexture` / ops v4 | **0.4 有**（ADR 0005；离屏 B→T；无 Present） |
 | `TextureSampleSample` | P3/0.4 冒烟（色块采样 + 故意失败） |
 | 细 Present（`getCurrentTexture` / present） | **0.5**（ADR 0006；见 `kmp-wgpu-surface` / `FinePresentSample`） |
+| `availableFeatures` / `features` / `limits` | **0.6**（ADR 0007；Device + SurfaceDevice） |
+| `DeviceCapsSample` | P5 冒烟（查询 + 超限故意失败） |
 
 ## ComputeReadback 糖
 

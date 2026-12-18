@@ -56,7 +56,8 @@
 | **0.3** | **P2 + P3 子集** | 自拼 RenderPass / draw；基础纹理绑定 | ModelPass 降为糖之一 |
 | **0.4** | **P3 收齐** | `copyBufferToTexture` + ops v4；Sample 主路径 B→T | ADR 0005；**不含** P4 |
 | **0.5** | **P4 最小子集** | 细 Present：getCurrentTexture → encode → present；与糖可切换 | ADR 0006；完整 configure / depth 另波 |
-| **0.5+** / **0.6+** | **P5 + 扩展** | features/limits 驱动降级；冷门扩展按表推进 | 长期跟踪 WebGPU |
+| **0.6** | **P5 查询波** | `availableFeatures` / `limits` 可读；limits 超限诚实失败 | ADR 0007；不开 requiredFeatures |
+| **0.6+** | **P5 扩展** | 按表开启 optional feature；冷门扩展 | 长期跟踪 WebGPU |
 
 当前仓内 ModelPass displayMode / MSAA 等属 **Unreleased → 并入 0.2 前的粗块补完或随 0.2 发行说明**，不替代 P0/P1 细 API 主线。
 
@@ -105,11 +106,10 @@
 
 **验收（ADR 0006）：** `GpuSurface.getCurrentTexture` + Present 侧 encode/submit + `present`；宿主外泵；与 Fullscreen/Model **互斥可切换**；库内 Sample + Fullscreen 回归；粗块对外签名不回归；四端同水位（BLOCKED 诚实标注）。
 
-### P5 · 能力矩阵（0.5+ / 后续）
+### P5 · 能力矩阵（0.6 查询波 → 其后扩展）
 
-- `features` / `limits` 查询
-- 缺能力 → 创建/编码期诚实失败（可读消息）
-- 可选扩展按表立项，不默认「全开」
+- **0.6（ADR 0007）**：`availableFeatures`（adapter 快照）+ `features`（enabled，本波空）+ `limits`（Device 夹紧后）；缺 **limits** → 创建期诚实失败；Feature 精选短表
+- 可选扩展 / `requestDevice(requiredFeatures)` 按表立项，不默认「全开」（0.6+）
 
 ## 5. 每期统一门禁（四端同一水位）
 
@@ -136,6 +136,7 @@
 | P3 定案 | 离屏采样子集；`SamplerDescriptor` 近完整；`TextureDescriptor`+mip；`queue.write*`；嵌套 BGL+visibility；`TexelCopy*`；无 Present / 无 copyBufferToTexture / 无 generateMipmap（ADR 0004） |
 | 0.4 定案 | **仅 P3 收齐**：`CommandEncoder.copyBufferToTexture`；ops **v4**；Sample 主路径 B→T；硬非目标含 Present/T→T/mip/新格式；**P4 → 0.5**（ADR 0005） |
 | 0.5 定案 | **P4 最小细 Present**：挂 `SurfaceDevice`/`GpuSurface`；宿主四步帧；与糖互斥；公开面主落 `kmp-wgpu-surface`；configure 仅宽高；**ADR 0006** |
+| 0.6 定案 | **P5 查询波**：`availableFeatures`+`limits`+占位 `features`；Device∪SurfaceDevice；limits 超限文案；不开 feature；**ADR 0007** |
 
 ## 7. 建议分支与文档节奏
 
@@ -156,7 +157,8 @@
 - [x] 0.3 · P3 纹理子集（`feat/wgpu-primitives-0.3-p3` · ADR 0004）
 - [x] 0.4 · P3 收齐（`feat/wgpu-primitives-0.4` · ADR 0005）
 - [x] 0.5 · P4 最小细 Present（`feat/wgpu-primitives-0.5` · ADR 0006；实现已合入）
-- [ ] 0.5+ · P5 能力矩阵
+- [x] 0.6 · P5 查询波（`feat/wgpu-primitives-0.6` · ADR 0007）
+- [ ] 0.6+ · P5 扩展（按表开启 feature）
 
 ---
 
@@ -171,3 +173,4 @@
 | 2026-12-14 | P3 审讯定案（ADR 0004）；`feat/wgpu-primitives-0.3-p3` |
 | 2026-12-14 | 0.4 审讯定案（ADR 0005）：仅 P3 收齐；P4 → 0.5；`feat/wgpu-primitives-0.4` |
 | 2026-12-15 | 0.5 审讯定案（ADR 0006）：P4 最小细 Present；`feat/wgpu-primitives-0.5` |
+| 2026-12-17 | 0.6 审讯定案（ADR 0007）：P5 查询 + limits 诚实失败；`feat/wgpu-primitives-0.6` |

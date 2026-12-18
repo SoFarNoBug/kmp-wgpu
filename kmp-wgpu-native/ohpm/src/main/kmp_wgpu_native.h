@@ -81,6 +81,15 @@ uint32_t kmp_wgpu_session_submit_ops(uint64_t handle, const uint8_t *ops, uint32
 uint32_t kmp_wgpu_session_reset_drive_mode(uint64_t handle);
 
 /**
+ * P5 caps（Present / SurfaceDevice）：精选 feature 位旗；
+ * out_limits[4] = maxTextureDimension2D, maxBufferSize, maxBindGroups, maxComputeWorkgroupsPerDimension。
+ * limits 返回 1=ok 0=fail。
+ */
+uint32_t kmp_wgpu_session_available_features(uint64_t handle);
+uint32_t kmp_wgpu_session_enabled_features(uint64_t handle);
+uint32_t kmp_wgpu_session_limits(uint64_t handle, uint64_t *out_limits);
+
+/**
  * Copy backend id into out_buf (NUL-terminated). Truncates if needed.
  * @return bytes written excluding NUL, or 0
  */
@@ -103,6 +112,11 @@ uint64_t kmp_wgpu_device_create(void);
 void kmp_wgpu_device_destroy(uint64_t handle);
 
 uint32_t kmp_wgpu_device_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
+
+/** P5 caps（离屏 Device）。语义同 session_*。 */
+uint32_t kmp_wgpu_device_available_features(uint64_t handle);
+uint32_t kmp_wgpu_device_enabled_features(uint64_t handle);
+uint32_t kmp_wgpu_device_limits(uint64_t handle, uint64_t *out_limits);
 
 /** P0 Buffer：返回 buffer opaque handle；0 = 失败。usage 位旗对齐 Kotlin BufferUsage。 */
 uint64_t kmp_wgpu_device_create_buffer(uint64_t device, uint64_t size_bytes, uint32_t usage);

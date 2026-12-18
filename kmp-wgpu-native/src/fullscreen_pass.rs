@@ -3,6 +3,7 @@
 //! 持有 wgpu Device/Queue/Surface；`set_fragment_shader` / playing / tick。
 //! 无片元时 tick 只清屏（不画 ClearTri）。liquid / scene / ClearTri 已废。
 
+use crate::device_caps::DeviceCaps;
 use crate::error_bridge::{
     install_uncaptured_handler, validate_wgsl_module, ErrorSink, CODE_SHADER_CUSTOM, CODE_SURFACE,
 };
@@ -56,6 +57,8 @@ pub struct FullscreenSessionCore {
     pub error_sink: ErrorSink,
     pub drive_mode: DriveMode,
     pending_frame: Option<wgpu::SurfaceTexture>,
+    /// P5：adapter features 快照 + Device 夹紧后 limits（ADR 0007）。
+    pub caps: DeviceCaps,
 }
 
 impl FullscreenSessionCore {
@@ -100,6 +103,8 @@ impl FullscreenSessionCore {
             })
             .await
             .map_err(|e| format!("request_device: {e}"))?;
+
+        let device_caps = DeviceCaps::from_adapter_and_device(&adapter, &device);
 
         let error_sink = ErrorSink::new();
         install_uncaptured_handler(&device, error_sink.clone());
@@ -202,6 +207,7 @@ impl FullscreenSessionCore {
             error_sink,
             drive_mode: DriveMode::Idle,
             pending_frame: None,
+            caps: device_caps,
         })
     }
 

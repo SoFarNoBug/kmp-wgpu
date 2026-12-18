@@ -13,6 +13,42 @@ class Instance(internal val platform: WgpuPlatform)
 class Adapter(internal val surfaceDevice: SurfaceDevice)
 
 /**
+ * 精选 optional Feature（ADR 0007）；ordinal → ABI 位旗 `1 shl ordinal`。
+ */
+enum class Feature {
+    TextureCompressionBc,
+    TextureCompressionEtc2,
+    TextureCompressionAstc,
+    Float32Filterable,
+    Depth32FloatStencil8,
+    Rg11B10UfloatRenderable,
+    ;
+
+    val mask: Int get() = 1 shl ordinal
+}
+
+/** Device / SurfaceDevice 实际夹紧后的精选 limits（ADR 0007）。 */
+data class SupportedLimits(
+    val maxTextureDimension2D: Int,
+    val maxBufferSize: Long,
+    val maxBindGroups: Int,
+    val maxComputeWorkgroupsPerDimension: Int,
+)
+
+internal fun featureSetFromBits(bits: Int): Set<Feature> =
+    Feature.entries.filter { (bits and it.mask) != 0 }.toSet()
+
+internal fun supportedLimitsFromFlat(flat: LongArray): SupportedLimits {
+    require(flat.size >= 4) { "limits flat needs 4 entries" }
+    return SupportedLimits(
+        maxTextureDimension2D = flat[0].toInt(),
+        maxBufferSize = flat[1],
+        maxBindGroups = flat[2].toInt(),
+        maxComputeWorkgroupsPerDimension = flat[3].toInt(),
+    )
+}
+
+/**
  * Present 侧 Session 句柄壳（绑窗口 / Surface / MetalLayer / XComponent / Canvas）。
  * 与细 API [Device] 分表（ADR 0001）。0.5 起可承载细 Present（ADR 0006）；勿与离屏 Device 混用句柄。
  */
@@ -23,6 +59,26 @@ class SurfaceDevice(
     fun destroy() {
         platform.destroySurfaceDevice(handle)
     }
+
+    /** 机器支持的精选 Feature（adapter 快照）。 */
+    val availableFeatures: Set<Feature>
+        get() = featureSetFromBits(platform.surfaceAvailableFeatures(handle))
+
+    /** 已启用 Feature（0.6 占位，通常为空）。 */
+    val features: Set<Feature>
+        get() = featureSetFromBits(platform.surfaceEnabledFeatures(handle))
+
+    fun hasFeature(feature: Feature): Boolean = feature in availableFeatures
+
+    /** Device 夹紧后的精选 limits。 */
+    val limits: SupportedLimits
+        get() {
+            val flat = platform.surfaceLimits(handle)
+                ?: throw IllegalStateException(
+                    platform.surfaceLastErrorMessage(handle).ifBlank { "surface limits unavailable" },
+                )
+            return supportedLimitsFromFlat(flat)
+        }
 
     /** P4：acquire swap（与同 Session Fullscreen tick 互斥）。 */
     fun surfaceGetCurrentTexture(): Boolean = platform.surfaceGetCurrentTexture(handle)
@@ -92,6 +148,31 @@ class Device internal constructor(
     val queue: Queue = Queue(this)
 
     val isAlive: Boolean get() = alive
+
+    /** 机器支持的精选 Feature（adapter 快照 · ADR 0007）。 */
+    val availableFeatures: Set<Feature>
+        get() {
+            ensureOwnerThread()
+            return featureSetFromBits(platform.deviceAvailableFeatures(handle))
+        }
+
+    /** 已启用 Feature（0.6 占位，通常为空）。 */
+    val features: Set<Feature>
+        get() {
+            ensureOwnerThread()
+            return featureSetFromBits(platform.deviceEnabledFeatures(handle))
+        }
+
+    fun hasFeature(feature: Feature): Boolean = feature in availableFeatures
+
+    /** Device 夹紧后的精选 limits。 */
+    val limits: SupportedLimits
+        get() {
+            ensureOwnerThread()
+            val flat = platform.deviceLimits(handle)
+                ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "device limits unavailable" })
+            return supportedLimitsFromFlat(flat)
+        }
 
     fun ensureOwnerThread() {
         val cur = currentThreadId()
@@ -1274,6 +1355,14 @@ interface WgpuPlatform {
     fun surfaceSubmitOps(surfaceHandle: WgpuHandle, ops: ByteArray): Boolean
     fun surfaceLastErrorMessage(surfaceHandle: WgpuHandle): String
     fun surfaceResetDriveMode(surfaceHandle: WgpuHandle): Boolean
+
+    /** P5 caps（ADR 0007）。 */
+    fun deviceAvailableFeatures(deviceHandle: WgpuHandle): Int
+    fun deviceEnabledFeatures(deviceHandle: WgpuHandle): Int
+    fun deviceLimits(deviceHandle: WgpuHandle): LongArray?
+    fun surfaceAvailableFeatures(surfaceHandle: WgpuHandle): Int
+    fun surfaceEnabledFeatures(surfaceHandle: WgpuHandle): Int
+    fun surfaceLimits(surfaceHandle: WgpuHandle): LongArray?
 }
 
 /** Present 表 TextureView 工厂（跨模块；构造器 internal）。 */

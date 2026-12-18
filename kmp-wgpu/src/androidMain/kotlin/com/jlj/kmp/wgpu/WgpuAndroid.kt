@@ -365,6 +365,36 @@ object AndroidWgpuPlatform : WgpuPlatform {
         return runCatching { nativeResetDriveMode(surfaceHandle) }.getOrDefault(false)
     }
 
+    override fun deviceAvailableFeatures(deviceHandle: WgpuHandle): Int {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeDeviceAvailableFeatures(deviceHandle) }.getOrDefault(0)
+    }
+
+    override fun deviceEnabledFeatures(deviceHandle: WgpuHandle): Int {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeDeviceEnabledFeatures(deviceHandle) }.getOrDefault(0)
+    }
+
+    override fun deviceLimits(deviceHandle: WgpuHandle): LongArray? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        return runCatching { nativeDeviceLimits(deviceHandle) }.getOrNull()
+    }
+
+    override fun surfaceAvailableFeatures(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeSurfaceAvailableFeatures(surfaceHandle) }.getOrDefault(0)
+    }
+
+    override fun surfaceEnabledFeatures(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeSurfaceEnabledFeatures(surfaceHandle) }.getOrDefault(0)
+    }
+
+    override fun surfaceLimits(surfaceHandle: WgpuHandle): LongArray? {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return null
+        return runCatching { nativeSurfaceLimits(surfaceHandle) }.getOrNull()
+    }
+
     override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int {
         if (deviceHandle == 0L || buffer == 0L || out.isEmpty() || !isLibraryLoaded()) return -1
         return runCatching { nativeMapRead(deviceHandle, buffer, out) }.getOrDefault(-1)
@@ -524,6 +554,9 @@ object AndroidWgpuPlatform : WgpuPlatform {
     private external fun nativePreferredFormat(handle: Long): Int
     private external fun nativeSubmitOpsSurface(handle: Long, ops: ByteArray): Boolean
     private external fun nativeResetDriveMode(handle: Long): Boolean
+    private external fun nativeSurfaceAvailableFeatures(handle: Long): Int
+    private external fun nativeSurfaceEnabledFeatures(handle: Long): Int
+    private external fun nativeSurfaceLimits(handle: Long): LongArray?
     private external fun nativeBackendId(handle: Long): String
     private external fun nativeLastErrorCode(handle: Long): String
     private external fun nativeLastErrorMessage(handle: Long): String
@@ -531,6 +564,9 @@ object AndroidWgpuPlatform : WgpuPlatform {
     private external fun nativeCreateOffscreenDevice(): Long
     private external fun nativeDestroyOffscreenDevice(handle: Long)
     private external fun nativeOffscreenBackendId(handle: Long): String
+    private external fun nativeDeviceAvailableFeatures(handle: Long): Int
+    private external fun nativeDeviceEnabledFeatures(handle: Long): Int
+    private external fun nativeDeviceLimits(handle: Long): LongArray?
     private external fun nativeComputeReadback(
         handle: Long,
         wgsl: String,

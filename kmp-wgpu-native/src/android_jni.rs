@@ -7,7 +7,7 @@ use crate::model_pass::ModelSessionCore;
 use jni::objects::{
     JByteArray, JClass, JFloatArray, JIntArray, JObject, JString, JValue, ReleaseMode,
 };
-use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jfloat, jint, jlong, jlongArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use raw_window_handle::{
     AndroidDisplayHandle, AndroidNdkWindowHandle, DisplayHandle, HandleError, HasDisplayHandle,
@@ -387,6 +387,53 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeResetDriv
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSurfaceAvailableFeatures(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jint {
+    unsafe { from_handle(handle) }
+        .map(|s| s.core.caps.available_features as jint)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSurfaceEnabledFeatures(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jint {
+    unsafe { from_handle(handle) }
+        .map(|s| s.core.caps.enabled_features as jint)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeSurfaceLimits(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jlongArray {
+    let Some(s) = (unsafe { from_handle(handle) }) else {
+        return std::ptr::null_mut();
+    };
+    let flat = s.core.caps.limits_flat();
+    let Ok(arr) = env.new_long_array(4) else {
+        return std::ptr::null_mut();
+    };
+    let vals = [
+        flat[0] as jlong,
+        flat[1] as jlong,
+        flat[2] as jlong,
+        flat[3] as jlong,
+    ];
+    if env.set_long_array_region(&arr, 0, &vals).is_err() {
+        return std::ptr::null_mut();
+    }
+    arr.into_raw()
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeBackendId(
     env: JNIEnv,
     _class: JClass,
@@ -528,6 +575,53 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeOffscreen
     env.new_string(id)
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDeviceAvailableFeatures(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jint {
+    unsafe { from_offscreen(handle) }
+        .map(|s| s.caps.available_features as jint)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDeviceEnabledFeatures(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jint {
+    unsafe { from_offscreen(handle) }
+        .map(|s| s.caps.enabled_features as jint)
+        .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDeviceLimits(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jlongArray {
+    let Some(s) = (unsafe { from_offscreen(handle) }) else {
+        return std::ptr::null_mut();
+    };
+    let flat = s.caps.limits_flat();
+    let Ok(arr) = env.new_long_array(4) else {
+        return std::ptr::null_mut();
+    };
+    let vals = [
+        flat[0] as jlong,
+        flat[1] as jlong,
+        flat[2] as jlong,
+        flat[3] as jlong,
+    ];
+    if env.set_long_array_region(&arr, 0, &vals).is_err() {
+        return std::ptr::null_mut();
+    }
+    arr.into_raw()
 }
 
 #[no_mangle]

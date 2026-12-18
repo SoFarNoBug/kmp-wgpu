@@ -3,6 +3,7 @@
 package com.jlj.kmp.wgpu
 
 import kmp.wgpu.native.cinterop.kmp_wgpu_abi_version
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_available_features
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_bind_group
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_create_bind_group_layout
@@ -25,6 +26,8 @@ import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_sampler
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_shader_module
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_texture
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_destroy_texture_view
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_enabled_features
+import kmp.wgpu.native.cinterop.kmp_wgpu_device_limits
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_map_read
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_submit_ops
 import kmp.wgpu.native.cinterop.kmp_wgpu_device_write_buffer
@@ -46,13 +49,16 @@ import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_material
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_meshes
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_set_playing
 import kmp.wgpu.native.cinterop.kmp_wgpu_model_tick
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_available_features
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_backend_id
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_create_current_view
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_create_ohos
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_destroy
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_enabled_features
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_get_current_texture
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_last_error_code
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_last_error_message
+import kmp.wgpu.native.cinterop.kmp_wgpu_session_limits
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_preferred_format
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_present
 import kmp.wgpu.native.cinterop.kmp_wgpu_session_reset_drive_mode
@@ -65,6 +71,7 @@ import kotlin.concurrent.Volatile
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.UByteVar
@@ -442,6 +449,58 @@ object OhosWgpuPlatform : WgpuPlatform {
         return runCatching {
             kmp_wgpu_session_reset_drive_mode(surfaceHandle.toULong()) == 1u
         }.getOrDefault(false)
+    }
+
+    override fun deviceAvailableFeatures(deviceHandle: WgpuHandle): Int {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching {
+            kmp_wgpu_device_available_features(deviceHandle.toULong()).toInt()
+        }.getOrDefault(0)
+    }
+
+    override fun deviceEnabledFeatures(deviceHandle: WgpuHandle): Int {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching {
+            kmp_wgpu_device_enabled_features(deviceHandle.toULong()).toInt()
+        }.getOrDefault(0)
+    }
+
+    override fun deviceLimits(deviceHandle: WgpuHandle): LongArray? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        return memScoped {
+            val out = allocArray<ULongVar>(4)
+            val ok = runCatching {
+                kmp_wgpu_device_limits(deviceHandle.toULong(), out) == 1u
+            }.getOrDefault(false)
+            if (!ok) return@memScoped null
+            longArrayOf(out[0].toLong(), out[1].toLong(), out[2].toLong(), out[3].toLong())
+        }
+    }
+
+    override fun surfaceAvailableFeatures(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching {
+            kmp_wgpu_session_available_features(surfaceHandle.toULong()).toInt()
+        }.getOrDefault(0)
+    }
+
+    override fun surfaceEnabledFeatures(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching {
+            kmp_wgpu_session_enabled_features(surfaceHandle.toULong()).toInt()
+        }.getOrDefault(0)
+    }
+
+    override fun surfaceLimits(surfaceHandle: WgpuHandle): LongArray? {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return null
+        return memScoped {
+            val out = allocArray<ULongVar>(4)
+            val ok = runCatching {
+                kmp_wgpu_session_limits(surfaceHandle.toULong(), out) == 1u
+            }.getOrDefault(false)
+            if (!ok) return@memScoped null
+            longArrayOf(out[0].toLong(), out[1].toLong(), out[2].toLong(), out[3].toLong())
+        }
     }
 
     override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int {

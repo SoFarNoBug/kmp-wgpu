@@ -326,6 +326,44 @@ pub extern "C" fn kmp_wgpu_session_reset_drive_mode(handle: u64) -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn kmp_wgpu_session_available_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_handle(handle) }
+            .map(|s| s.core.caps.available_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_enabled_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_handle(handle) }
+            .map(|s| s.core.caps.enabled_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_limits(handle: u64, out_limits: *mut u64) -> u32 {
+    if out_limits.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        let flat = s.core.caps.limits_flat();
+        unsafe {
+            ptr::copy_nonoverlapping(flat.as_ptr(), out_limits, 4);
+        }
+        1u32
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
 pub extern "C" fn kmp_wgpu_session_backend_id(
     handle: u64,
     out_buf: *mut c_char,
@@ -810,6 +848,44 @@ pub extern "C" fn kmp_wgpu_device_backend_id(
         Ok(v) => v,
         Err(_) => 0,
     }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_available_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_headless(handle) }
+            .map(|s| s.caps.available_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_enabled_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_headless(handle) }
+            .map(|s| s.caps.enabled_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_limits(handle: u64, out_limits: *mut u64) -> u32 {
+    if out_limits.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_headless(handle) }) else {
+            return 0u32;
+        };
+        let flat = s.caps.limits_flat();
+        unsafe {
+            ptr::copy_nonoverlapping(flat.as_ptr(), out_limits, 4);
+        }
+        1u32
+    }))
+    .unwrap_or(0)
 }
 
 #[no_mangle]

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 0.6 P5 能力矩阵查询（ADR 0007）
+
+- [ADD] `Feature` 精选枚举；`SupportedLimits`；`Device` / `SurfaceDevice`：`availableFeatures` / `hasFeature` / `features`（本波空）/ `limits`
+- [ADD] native：创建时缓存 adapter features + device limits；查询 ABI；`createBuffer` / `createTexture` 超限预检（文案含 `limits exceeded`）
+- [ADD] `DeviceCapsSample`：查询冒烟 + 故意超 `maxTextureDimension2D` / `maxBufferSize`
+- [NOTE] 不开 `requiredFeatures` / 真 Adapter / 全量 limits / 错误码枚举
+- [NOTE] iOS / 鸿蒙须他机重编 native；本提交含 Android `.so` + wasm（编完后入库）
+
 ### 0.5 P4 最小细 Present（ADR 0006）
 
 - [ADD] `GpuSurface.getCurrentTexture` / `present` / `preferredFormat` / `resetDriveMode`；`SurfaceTexture`；`SurfaceDevice.createCommandEncoder` + `PresentQueue`

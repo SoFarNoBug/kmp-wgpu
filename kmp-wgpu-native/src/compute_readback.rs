@@ -7,6 +7,7 @@ use std::borrow::Cow;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc;
 
+use crate::device_caps::DeviceCaps;
 use crate::fullscreen_pass::backend_label;
 
 /// 默认示例：`out[i] = in[i] * 2`（`@workgroup_size(64)`）。
@@ -29,6 +30,8 @@ pub struct HeadlessCompute {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pub backend_id: &'static str,
+    /// P5：adapter features 快照 + Device 夹紧后 limits（ADR 0007）。
+    pub caps: DeviceCaps,
 }
 
 impl HeadlessCompute {
@@ -107,10 +110,13 @@ impl HeadlessCompute {
             .await
             .map_err(|e| format!("request_device (headless): {e}"))?;
 
+        let caps = DeviceCaps::from_adapter_and_device(&adapter, &device);
+
         Ok(Self {
             device,
             queue,
             backend_id,
+            caps,
         })
     }
 
@@ -259,6 +265,7 @@ impl HeadlessCompute {
         if size_bytes == 0 {
             return Err("create_buffer: size_bytes must be >= 1".into());
         }
+        self.caps.check_buffer_size(size_bytes)?;
         let usage = map_buffer_usage(usage_bits);
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("kmp-wgpu-device-buffer"),
@@ -670,6 +677,7 @@ impl HeadlessCompute {
         if mip_level_count == 0 {
             return Err("create_texture: mip_level_count must be >= 1".into());
         }
+        self.caps.check_texture_2d(width, height)?;
         let fmt = map_texture_format(format)?;
         let usage = map_texture_usage(usage_bits);
         if usage.is_empty() {

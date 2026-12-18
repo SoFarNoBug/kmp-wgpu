@@ -65,6 +65,19 @@ TextureSampleSample.runAsync { result -> result.onSuccess { /* ok */ } }
 
 规则：B→T / `writeTexture` 行距均 256 对齐；嵌套 BGL + `visibility` 必填；无 Present；ops **v4**。
 
+## Device caps（0.6 P5）
+
+```kotlin
+import com.jlj.kmp.wgpu.DeviceCapsSample
+
+DeviceCapsSample.runSync().onSuccess { println(it) } // availableFeatures / limits
+DeviceCapsSample.runFailureOverBufferSize() // 文案含 limits exceeded + maxBufferSize
+DeviceCapsSample.runFailureOverTextureSize() // 文案含 limits exceeded + maxTextureDimension2D
+
+// H5：
+DeviceCapsSample.runAsync { result -> result.onSuccess { /* ok */ } }
+```
+
 ## ComputeReadback 糖
 
 ```kotlin
