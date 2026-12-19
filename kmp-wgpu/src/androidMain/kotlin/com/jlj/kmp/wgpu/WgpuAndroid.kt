@@ -11,6 +11,10 @@ import android.view.Surface
 
 actual typealias WgpuHandle = Long
 
+actual fun currentThreadId(): Long = Thread.currentThread().id
+
+actual fun wgpuHandleBits(handle: WgpuHandle): Long = handle
+
 object AndroidWgpuPlatform : WgpuPlatform {
     @Volatile
     private var _libraryLoaded: Boolean? = null
@@ -36,18 +40,28 @@ object AndroidWgpuPlatform : WgpuPlatform {
         }
     }
 
-    override fun destroyDevice(handle: WgpuHandle) {
+    override fun destroySurfaceDevice(handle: WgpuHandle) {
         if (handle == 0L || !isLibraryLoaded()) return
         runCatching { nativeDestroy(handle) }
     }
 
-    fun createDeviceFromSurface(surface: Surface, width: Int, height: Int): Device? {
+    fun createSurfaceDeviceFromSurface(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        requiredFeaturesMask: Int = 0,
+    ): SurfaceDevice? {
         if (!isLibraryLoaded()) return null
         val handle = runCatching {
-            nativeCreate(surface, width.coerceAtLeast(1), height.coerceAtLeast(1))
+            nativeCreate(
+                surface,
+                width.coerceAtLeast(1),
+                height.coerceAtLeast(1),
+                requiredFeaturesMask,
+            )
         }.getOrDefault(0L)
         if (handle == 0L) return null
-        return Device(handle, this)
+        return SurfaceDevice(handle, this)
     }
 
     fun abiVersion(): Int {
@@ -107,15 +121,312 @@ object AndroidWgpuPlatform : WgpuPlatform {
         return out
     }
 
-    /** Headless（v1.1）· 与 Surface Session 分表。 */
-    fun createHeadless(): Long {
+    /** 无窗口 Device / ComputeReadback 共用句柄 · 与 Surface Session 分表。 */
+    override fun createOffscreenDevice(requiredFeaturesMask: Int): WgpuHandle {
         if (!isLibraryLoaded()) return 0L
-        return runCatching { nativeCreateHeadless() }.getOrDefault(0L)
+        return runCatching { nativeCreateOffscreenDevice(requiredFeaturesMask) }.getOrDefault(0L)
     }
 
-    fun destroyHeadless(handle: Long) {
+    override fun destroyOffscreenDevice(handle: WgpuHandle) {
         if (handle == 0L || !isLibraryLoaded()) return
-        runCatching { nativeDestroyHeadless(handle) }
+        runCatching { nativeDestroyOffscreenDevice(handle) }
+    }
+
+    override fun createBuffer(deviceHandle: WgpuHandle, sizeBytes: Long, usage: Int): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateBuffer(deviceHandle, sizeBytes, usage)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun writeBuffer(
+        deviceHandle: WgpuHandle,
+        bufferHandle: WgpuHandle,
+        offset: Long,
+        data: ByteArray,
+    ): Boolean {
+        if (deviceHandle == 0L || bufferHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            nativeWriteBuffer(deviceHandle, bufferHandle, offset, data)
+        }.getOrDefault(false)
+    }
+
+    override fun destroyBuffer(deviceHandle: WgpuHandle, bufferHandle: WgpuHandle) {
+        if (deviceHandle == 0L || bufferHandle == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyBuffer(deviceHandle, bufferHandle) }
+    }
+
+    override fun lastGpuError(): String = lastCreateError()
+
+    override fun createShaderModule(deviceHandle: WgpuHandle, wgsl: String): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateShaderModule(deviceHandle, wgsl) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyShaderModule(deviceHandle: WgpuHandle, module: WgpuHandle) {
+        if (module == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyShaderModule(deviceHandle, module) }
+    }
+
+    override fun createBindGroupLayout(deviceHandle: WgpuHandle, entries: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateBindGroupLayout(deviceHandle, entries) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyBindGroupLayout(deviceHandle: WgpuHandle, layout: WgpuHandle) {
+        if (layout == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyBindGroupLayout(deviceHandle, layout) }
+    }
+
+    override fun createPipelineLayout(deviceHandle: WgpuHandle, layouts: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreatePipelineLayout(deviceHandle, layouts) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyPipelineLayout(deviceHandle: WgpuHandle, layout: WgpuHandle) {
+        if (layout == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyPipelineLayout(deviceHandle, layout) }
+    }
+
+    override fun createComputePipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle,
+        module: WgpuHandle,
+        entryPoint: String,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateComputePipeline(deviceHandle, pipelineLayout, module, entryPoint)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyComputePipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        if (pipeline == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyComputePipeline(deviceHandle, pipeline) }
+    }
+
+    override fun createBindGroup(deviceHandle: WgpuHandle, layout: WgpuHandle, entries: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateBindGroup(deviceHandle, layout, entries) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyBindGroup(deviceHandle: WgpuHandle, group: WgpuHandle) {
+        if (group == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyBindGroup(deviceHandle, group) }
+    }
+
+    override fun createTexture(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+        mipLevelCount: Int,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateTexture(deviceHandle, width, height, format, usage, mipLevelCount)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle) {
+        if (texture == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyTexture(deviceHandle, texture) }
+    }
+
+    override fun createTextureView(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateTextureView(deviceHandle, texture, baseMipLevel, mipLevelCount)
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
+        if (view == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyTextureView(deviceHandle, view) }
+    }
+
+    override fun writeTexture(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            nativeWriteTexture(
+                deviceHandle,
+                texture,
+                mipLevel,
+                originX,
+                originY,
+                width,
+                height,
+                depth,
+                data,
+                dataOffset,
+                bytesPerRow,
+                rowsPerImage,
+            )
+        }.getOrDefault(false)
+    }
+
+    override fun createSampler(deviceHandle: WgpuHandle, descriptor: ByteArray): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateSampler(deviceHandle, descriptor) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroySampler(deviceHandle: WgpuHandle, sampler: WgpuHandle) {
+        if (sampler == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroySampler(deviceHandle, sampler) }
+    }
+
+    override fun createRenderPipeline(
+        deviceHandle: WgpuHandle,
+        pipelineLayout: WgpuHandle?,
+        vsModule: WgpuHandle,
+        vsEntry: String,
+        fsModule: WgpuHandle,
+        fsEntry: String,
+        colorFormat: Int,
+        vertexLayouts: ByteArray,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateRenderPipeline(
+                deviceHandle,
+                pipelineLayout ?: 0L,
+                vsModule,
+                vsEntry,
+                fsModule,
+                fsEntry,
+                colorFormat,
+                vertexLayouts,
+            )
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyRenderPipeline(deviceHandle: WgpuHandle, pipeline: WgpuHandle) {
+        if (pipeline == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyRenderPipeline(deviceHandle, pipeline) }
+    }
+
+    override fun submitOps(deviceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeSubmitOps(deviceHandle, ops) }.getOrDefault(false)
+    }
+
+    override fun surfaceGetCurrentTexture(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeGetCurrentTexture(surfaceHandle) }.getOrDefault(false)
+    }
+
+    override fun surfaceCreateCurrentView(surfaceHandle: WgpuHandle): WgpuHandle? {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateCurrentView(surfaceHandle) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun surfacePresent(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativePresent(surfaceHandle) }.getOrDefault(false)
+    }
+
+    override fun surfacePreferredFormat(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativePreferredFormat(surfaceHandle) }.getOrDefault(0)
+    }
+
+    override fun surfaceSubmitOps(surfaceHandle: WgpuHandle, ops: ByteArray): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeSubmitOpsSurface(surfaceHandle, ops) }.getOrDefault(false)
+    }
+
+    override fun surfaceLastErrorMessage(surfaceHandle: WgpuHandle): String {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return ""
+        return runCatching { nativeLastErrorMessage(surfaceHandle) }.getOrDefault("")
+    }
+
+    override fun surfaceResetDriveMode(surfaceHandle: WgpuHandle): Boolean {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return false
+        return runCatching { nativeResetDriveMode(surfaceHandle) }.getOrDefault(false)
+    }
+
+    override fun deviceAvailableFeatures(deviceHandle: WgpuHandle): Int {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeDeviceAvailableFeatures(deviceHandle) }.getOrDefault(0)
+    }
+
+    override fun deviceEnabledFeatures(deviceHandle: WgpuHandle): Int {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeDeviceEnabledFeatures(deviceHandle) }.getOrDefault(0)
+    }
+
+    override fun deviceLimits(deviceHandle: WgpuHandle): LongArray? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        return runCatching { nativeDeviceLimits(deviceHandle) }.getOrNull()
+    }
+
+    override fun surfaceAvailableFeatures(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeSurfaceAvailableFeatures(surfaceHandle) }.getOrDefault(0)
+    }
+
+    override fun surfaceEnabledFeatures(surfaceHandle: WgpuHandle): Int {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return 0
+        return runCatching { nativeSurfaceEnabledFeatures(surfaceHandle) }.getOrDefault(0)
+    }
+
+    override fun surfaceLimits(surfaceHandle: WgpuHandle): LongArray? {
+        if (surfaceHandle == 0L || !isLibraryLoaded()) return null
+        return runCatching { nativeSurfaceLimits(surfaceHandle) }.getOrNull()
+    }
+
+    override fun mapRead(deviceHandle: WgpuHandle, buffer: WgpuHandle, out: ByteArray): Int {
+        if (deviceHandle == 0L || buffer == 0L || out.isEmpty() || !isLibraryLoaded()) return -1
+        return runCatching { nativeMapRead(deviceHandle, buffer, out) }.getOrDefault(-1)
+    }
+
+    override fun mapReadAsync(
+        deviceHandle: WgpuHandle,
+        buffer: WgpuHandle,
+        sizeBytes: Long,
+        onDone: (Result<ByteArray>) -> Unit,
+    ) {
+        try {
+            val out = ByteArray(sizeBytes.toInt())
+            val n = mapRead(deviceHandle, buffer, out)
+            if (n < 0) {
+                onDone(Result.failure(IllegalStateException(lastGpuError().ifBlank { "mapRead failed" })))
+            } else {
+                onDone(Result.success(if (n == out.size) out else out.copyOf(n)))
+            }
+        } catch (t: Throwable) {
+            onDone(Result.failure(t))
+        }
     }
 
     fun computeReadback(
@@ -130,9 +441,9 @@ object AndroidWgpuPlatform : WgpuPlatform {
         }.getOrNull()
     }
 
-    fun headlessBackendId(handle: Long): String {
+    fun offscreenBackendId(handle: Long): String {
         if (handle == 0L || !isLibraryLoaded()) return "wgpu-blocked"
-        return runCatching { nativeHeadlessBackendId(handle) }.getOrDefault("wgpu-m0")
+        return runCatching { nativeOffscreenBackendId(handle) }.getOrDefault("wgpu-m0")
     }
 
     /** ModelPass · 与 Fullscreen Session 分表。 */
@@ -240,26 +551,111 @@ object AndroidWgpuPlatform : WgpuPlatform {
 
     private external fun nativeAbiVersion(): Int
     private external fun nativeHasWgpu(): Int
-    private external fun nativeCreate(surface: Surface, width: Int, height: Int): Long
+    private external fun nativeCreate(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        requiredFeaturesMask: Int,
+    ): Long
     private external fun nativeLastCreateError(): String
     private external fun nativeDestroy(handle: Long)
     private external fun nativeResize(handle: Long, width: Int, height: Int)
     private external fun nativeSetFragmentShader(handle: Long, fs: String): Boolean
     private external fun nativeSetPlaying(handle: Long, playing: Boolean)
     private external fun nativeTick(handle: Long, dtSecs: Float): Boolean
+    private external fun nativeGetCurrentTexture(handle: Long): Boolean
+    private external fun nativeCreateCurrentView(handle: Long): Long
+    private external fun nativePresent(handle: Long): Boolean
+    private external fun nativePreferredFormat(handle: Long): Int
+    private external fun nativeSubmitOpsSurface(handle: Long, ops: ByteArray): Boolean
+    private external fun nativeResetDriveMode(handle: Long): Boolean
+    private external fun nativeSurfaceAvailableFeatures(handle: Long): Int
+    private external fun nativeSurfaceEnabledFeatures(handle: Long): Int
+    private external fun nativeSurfaceLimits(handle: Long): LongArray?
     private external fun nativeBackendId(handle: Long): String
     private external fun nativeLastErrorCode(handle: Long): String
     private external fun nativeLastErrorMessage(handle: Long): String
     private external fun nativeDrainErrors(handle: Long): Array<String>
-    private external fun nativeCreateHeadless(): Long
-    private external fun nativeDestroyHeadless(handle: Long)
-    private external fun nativeHeadlessBackendId(handle: Long): String
+    private external fun nativeCreateOffscreenDevice(requiredFeaturesMask: Int): Long
+    private external fun nativeDestroyOffscreenDevice(handle: Long)
+    private external fun nativeOffscreenBackendId(handle: Long): String
+    private external fun nativeDeviceAvailableFeatures(handle: Long): Int
+    private external fun nativeDeviceEnabledFeatures(handle: Long): Int
+    private external fun nativeDeviceLimits(handle: Long): LongArray?
     private external fun nativeComputeReadback(
         handle: Long,
         wgsl: String,
         input: FloatArray,
         workgroupCountX: Int,
     ): FloatArray?
+    private external fun nativeCreateBuffer(deviceHandle: Long, sizeBytes: Long, usage: Int): Long
+    private external fun nativeWriteBuffer(
+        deviceHandle: Long,
+        bufferHandle: Long,
+        offset: Long,
+        data: ByteArray,
+    ): Boolean
+    private external fun nativeDestroyBuffer(deviceHandle: Long, bufferHandle: Long)
+    private external fun nativeCreateShaderModule(deviceHandle: Long, wgsl: String): Long
+    private external fun nativeDestroyShaderModule(deviceHandle: Long, module: Long)
+    private external fun nativeCreateBindGroupLayout(deviceHandle: Long, blob: ByteArray): Long
+    private external fun nativeDestroyBindGroupLayout(deviceHandle: Long, layout: Long)
+    private external fun nativeCreatePipelineLayout(deviceHandle: Long, blob: ByteArray): Long
+    private external fun nativeDestroyPipelineLayout(deviceHandle: Long, layout: Long)
+    private external fun nativeCreateComputePipeline(
+        deviceHandle: Long,
+        layout: Long,
+        module: Long,
+        entryPoint: String,
+    ): Long
+    private external fun nativeDestroyComputePipeline(deviceHandle: Long, pipeline: Long)
+    private external fun nativeCreateBindGroup(deviceHandle: Long, layout: Long, blob: ByteArray): Long
+    private external fun nativeDestroyBindGroup(deviceHandle: Long, group: Long)
+    private external fun nativeSubmitOps(deviceHandle: Long, ops: ByteArray): Boolean
+    private external fun nativeMapRead(deviceHandle: Long, buffer: Long, out: ByteArray): Int
+    private external fun nativeCreateTexture(
+        deviceHandle: Long,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+        mipLevelCount: Int,
+    ): Long
+    private external fun nativeDestroyTexture(deviceHandle: Long, texture: Long)
+    private external fun nativeCreateTextureView(
+        deviceHandle: Long,
+        texture: Long,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+    ): Long
+    private external fun nativeDestroyTextureView(deviceHandle: Long, view: Long)
+    private external fun nativeWriteTexture(
+        deviceHandle: Long,
+        texture: Long,
+        mipLevel: Int,
+        originX: Int,
+        originY: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+        data: ByteArray,
+        dataOffset: Long,
+        bytesPerRow: Int,
+        rowsPerImage: Int,
+    ): Boolean
+    private external fun nativeCreateSampler(deviceHandle: Long, descriptor: ByteArray): Long
+    private external fun nativeDestroySampler(deviceHandle: Long, sampler: Long)
+    private external fun nativeCreateRenderPipeline(
+        deviceHandle: Long,
+        layout: Long,
+        vs: Long,
+        vsEntry: String,
+        fs: Long,
+        fsEntry: String,
+        colorFormat: Int,
+        vertexBlob: ByteArray,
+    ): Long
+    private external fun nativeDestroyRenderPipeline(deviceHandle: Long, pipeline: Long)
     private external fun nativeCreateModel(surface: Surface, width: Int, height: Int): Long
     private external fun nativeDestroyModel(handle: Long)
     private external fun nativeResizeModel(handle: Long, width: Int, height: Int)

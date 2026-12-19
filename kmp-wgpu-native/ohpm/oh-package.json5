@@ -1,7 +1,7 @@
 {
   "name": "@jlj/kmp-wgpu-native",
-  "version": "0.1.1",
-  "description": "HarmonyOS 原生 wgpu 运行库（.so）：跨端 GPU 全屏渲染与 headless Compute 的底层 native",
+  "version": "0.6.1",
+  "description": "HarmonyOS 原生 wgpu 运行库（.so · ABI 2）：kmp-wgpu 0.6.1 细 API Device + Present / ComputeReadback / Fullscreen / ModelPass",
   "main": "index.ets",
   "author": {
     "name": "jlj",

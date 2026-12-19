@@ -87,7 +87,7 @@ mavenPublishing {
     }
     pom {
         name.set("kmp-wgpu")
-        description.set("Cross-platform wgpu primitives (Kotlin face); headless Compute")
+        description.set("Cross-platform wgpu primitives (Kotlin face); Device/Buffer + ComputeReadback")
         url.set("https://github.com/SoFarNoBug/kmp-wgpu")
         licenses {
             license {

@@ -1,94 +1,93 @@
 # kmp-wgpu · 接入指南
 
-给**已决定接入**的工程同学。产品定位与最小示例见根 [README.md](../README.md)。构建 / 发版 → [开发者文档](../CONTRIBUTING.md)。
+给**已决定接入**的工程同学。产品定位与最小示例见根 [README.md](../README.md)。构建 / 发版 → [CONTRIBUTING](../CONTRIBUTING.md)。术语 → [CONTEXT.md](../CONTEXT.md)。切片 → [Roadmap](roadmap-wgpu-primitives.md)。
 
 ## 前置
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. 粗粒度能力块：Headless Compute、**FullscreenPass**、**ModelPass**（见下）；`Buffer` / `Texture` / `Pipeline` 等类型多为壳，不要按完整 WebGPU 细 API 来用。
+3. **公开发 0.6.1 能力水位：**
+   - 粗块：`ComputeReadback` · `FullscreenPass` · `ModelPass`
+   - 细 API：**P0–P5 + 0.6.1**（caps 查询与按表开启 `requiredFeatures`；Native **ABI 2**）
+4. **相对 0.1.0 硬破**；Kotlin / native 须同波。本地未发改动用 `includeBuild`（见 CONTRIBUTING）。Holm 等消费方**另单**抬依赖。
 
 ## 各端依赖清单
 
 | 端 | Maven | Native | 接完标准 |
 |---|---|---|---|
-| **Android** | `kmp-wgpu`（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（当前臂：arm64） | Headless；`FullscreenPass` / `ModelPass.create`；`backendId()` 可读 |
-| **iOS** | 同上（进 KN / KMP framework） | CocoaPods `KmpWgpuNative` **0.1.0**（trunk 已收；CDN 可能滞后） | `IosSurfaces` + Metal；`ModelPass`；开 **xcworkspace** |
-| **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.1.1`（**已发**） | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass`；外泵 OnFrame |
-| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.1.0`（**已发**；Model 须较新 wasm） | `JsSurfaces` / `ModelPass.create`；Headless **仅 Async**；Model **仅 WebGPU** |
+| **Android** | `kmp-wgpu` **0.6.1**（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（arm64 · ABI 2） | 细 API / 糖 / Present；`backendId()` 可读 |
+| **iOS** | 同上（KN / KMP framework） | Pod `KmpWgpuNative` **`:git` + `:tag => '0.6.1'`** | `IosSurfaces` + Metal；开 **xcworkspace** |
+| **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.6.1` | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass` |
+| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.6.1` | `JsSurfaces` / `ModelPass`；细 API / 糖 **仅 Async**；Model **仅 WebGPU** |
 
 ```kotlin
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.sofarnobug:kmp-wgpu:0.1.0")
-    // Present 时再加：
-    implementation("io.github.sofarnobug:kmp-wgpu-surface:0.1.0")
+    implementation("io.github.sofarnobug:kmp-wgpu:0.6.1")
+    implementation("io.github.sofarnobug:kmp-wgpu-surface:0.6.1") // Present 时
 }
 ```
 
 ### iOS
 
+CocoaPods Trunk 对**新版本只读**；正确接法（与 kmp-draco 同形）：
+
 ```ruby
-pod 'KmpWgpuNative', '0.1.0'
+pod 'KmpWgpuNative', :git => 'https://github.com/SoFarNoBug/kmp-wgpu.git', :tag => '0.6.1'
 ```
 
-必须用 `*.xcworkspace`。Kotlin framework 需能链到 vendored xcframework。
+必须用 `*.xcworkspace`。这条 Pod 会带上仓内 `kmp-wgpu-native/dist/ios/KmpWgpuNative.xcframework`。
 
 ### 鸿蒙
 
 ```bash
-ohpm install @jlj/kmp-wgpu-native@0.1.1
+ohpm install @jlj/kmp-wgpu-native@0.6.1
 ```
 
-渲染目标经 **XComponent** 取 `OHNativeWindow`。当前稳妥路径是 **GLES + EGL**（Mate 60 Pro 实测 GLES3）；Vulkan 需专门适配，见根 README 后端表与本仓 `ohos_c_api.rs` 注释。
+渲染目标经 **XComponent** 取 `OHNativeWindow`。当前稳妥路径 **GLES + EGL**（Mate 60 Pro 实测 GLES3）。
 
 ### H5
 
 ```bash
-npm i @sofarnobug/kmp-wgpu-native@0.1.0
+npm i @sofarnobug/kmp-wgpu-native@0.6.1
 ```
 
-将 `kmp_wgpu_native.js` + `kmp_wgpu_native_bg.wasm` 放到可加载路径，并挂好 `window.__kmpWgpu` 胶水（对照 Demo / H5 壳）。
+将 `kmp_wgpu_native.js` + `kmp_wgpu_native_bg.wasm` 放到可加载路径，并挂好 `window.__kmpWgpu` 胶水（含 `createDevice(mask)` / `createSession(canvas, mask)`）。
 
 ### 包体积（native 大头）
 
-体积主要来自 **`kmp-wgpu-native`**，不是 Kotlin 薄脸。本仓现有产物实测（2026-11-18；未压缩单文件）：
+体积主要来自 **`kmp-wgpu-native`**。本仓 0.6.1 约测（约 2026-12；未压缩）：
 
 | 端 / 产物 | 约 |
 |---|---|
-| Android / 鸿蒙 arm64 `libkmp_wgpu_native.so` | **~4.0～4.05 MB** |
-| H5 `kmp_wgpu_native_bg.wasm` | **~2.4～2.5 MB**（含 ModelPass 后略增） |
-| iOS xcframework | 以实秤为准，同属数 MB 级 |
+| Android / 鸿蒙 arm64 `.so` | **~4.1～4.2 MB** |
+| H5 `kmp_wgpu_native_bg.wasm` | **~2.4～2.5 MB** |
+| iOS xcframework | 设备+sim，约百 MB 级目录 |
 
-只加 Maven、不打 native → 包体几乎不增，但运行时不可用。多 ABI 近似按份数叠加。
+只加 Maven、不打 native → 包体几乎不增，但运行时不可用。
 
-## 概念：三条路径（分表）
+## 概念：分表路径（ADR 0001）
 
 ```text
-Headless（无窗口）—— 包 kmp-wgpu
-  createHeadlessDevice[Async]
-  → computeReadback[Async](WGSL, FloatArray)
-  → Result<FloatArray> → destroy()
+细 API Device（无窗口）—— kmp-wgpu
+  createDevice[Async]
+  → Buffer / Compute / Render / Texture / Sampler / copy* / mapRead
+  →（0.6）availableFeatures / limits
 
-Present · FullscreenPass —— 再加 kmp-wgpu-surface
-  *Surfaces.create(...) → GpuSurface
-    → FullscreenPass
-    → setFragmentShader(WGSL)
-    → 每帧 tick(dt)   ← 宿主外泵
+ComputeReadback 糖 —— kmp-wgpu
+  createComputeReadback[Async] → computeReadback[Async] → destroy()
+
+Present · FullscreenPass / 细 Present（0.5）—— kmp-wgpu-surface
+  *Surfaces → GpuSurface（SurfaceDevice）
+  → 糖 tick  或  getCurrentTexture → encode → present
+  → 切换前 resetDriveMode()
 
 Present · ModelPass —— 与 Fullscreen **分表**
-  ModelPass.create(窗口…)
-    → setMeshes(verts pos3+nrm3+uv2, indices)
-    → setBaseColorRgba / setFrame / setMaterial / setLights…
-    → 每帧 tick(dt)   ← 宿主外泵
+  ModelPass.create → setMeshes / setBaseColorRgba / tick
 ```
 
-**粗粒度约定：** 一次 `tick` / 一次 `computeReadback` = 一次完整 GPU 回合（encode + submit；Present 再加 present）。不要期望在 Kotlin 里拼半条 render pass。
-
-**分表：** Headless、FullscreenPass、ModelPass **三类句柄**。勿对 headless 调用 `tick` / `setFragmentShader`；勿对 Fullscreen 调 `setMeshes`；ModelPass **不**解析 glTF/PNG。
-
-包名：
+**约定：** 一次 `tick` / `computeReadback` = 一轮完整 GPU 工作。`Device` · `ComputeReadback` · `SurfaceDevice` **三词勿混**。细 API `Device` **单线程亲和**（创建线程唯一可调）。
 
 | 模块 | 包 |
 |---|---|
@@ -111,147 +110,245 @@ expect object WgpuRuntime {
 | 方法 | 含义 |
 |---|---|
 | `isLibraryLoaded()` | native / wasm 胶水是否已加载 |
-| `isAvailable()` | 库已加载且底层认为可用（否则勿硬 create） |
-| `blockedMessage()` | 不可用时的人话原因（缺 `.so`、`has_wgpu=0` 等） |
-| `createInstance()` | 拿到 `Instance`（v1 多与库就绪绑定；Present 工厂内部也会调） |
+| `isAvailable()` | 库已加载且底层认为可用 |
+| `blockedMessage()` | 不可用时的人话原因 |
+| `createInstance()` | 拿到 `Instance`（Present 工厂内部也会调） |
 
 失败应**可见**，不要静默换成别的图形栈。
 
 ---
 
-## API · Headless Compute（`kmp-wgpu`）
+## API · 细 API `Device` / `Buffer`（P0）
 
-### `HeadlessDevice`
-
-| 成员 | 含义 |
-|---|---|
-| `handle` | 平台句柄（与 Present Session **分表**） |
-| `isAlive` | 是否尚未 `destroy` |
-| `destroy()` | **幂等**：二次及以后 no-op |
-
-### 创建
-
-| API | 同步/异步 | 说明 |
-|---|---|---|
-| `createHeadlessDevice(): HeadlessDevice?` | 同步 | Android：短样本可用；**H5 无同步路径** → 请用 Async |
-| `createHeadlessDeviceAsync(onDone: (Result<HeadlessDevice>) -> Unit)` | 异步 | Android：后台线程后回调；H5：Promise。**`onDone` 可能不在 UI 线程** |
-
-### 粗块回读
+> **Breaking（P3）：** `writeBuffer` / `writeTexture` 挂在 **`Queue`**（近 WebGPU）。
 
 ```kotlin
-fun HeadlessDevice.computeReadback(
-    shaderWgsl: String,
-    input: FloatArray,
-    workgroupCountX: Int,
-): Result<FloatArray>
+createDevice(requiredFeatures): Device?   // 可 emptySet()；H5 → createDeviceAsync
+createDeviceAsync(requiredFeatures) { result -> … }
 
-fun HeadlessDevice.computeReadbackAsync(
-    shaderWgsl: String,
-    input: FloatArray,
-    workgroupCountX: Int,
-    onDone: (Result<FloatArray>) -> Unit,
-)
+device.createBuffer(sizeBytes, usage)
+device.queue.writeBuffer(buffer, offset, bytes)
+buffer.destroy()
+device.destroy()
 ```
 
-| 参数 | 含义 |
+| 规则 | 说明 |
 |---|---|
-| `shaderWgsl` | WGSL **compute** 着色器全文 |
-| `input` | 输入 `f32` 数组（进 storage buffer） |
-| `workgroupCountX` | X 维 workgroup 数量（须覆盖 `input.size`；见样本助手） |
-| 返回 / `onDone` | `Result<FloatArray>`：成功为输出数组；失败看 `exception`。**成败只信返回值**，勿用 sticky lastError 否决成功 |
-
-| 端 | 同步 `computeReadback` | 异步 |
-|---|---|---|
-| Android | 有（**仅短样本**；大负载易卡主线程） | 线程池 `kmp-wgpu-headless` |
-| H5 | **无** | 必须 `*Async` |
-| iOS / 鸿蒙 | 随绑定提供 | 可用 |
-
-### 示例与常量
-
-| 符号 | 含义 |
-|---|---|
-| `COMPUTE_SAMPLE_DOUBLE_WGSL` | 默认可复现：`out[i] = in[i] * 2`（`@workgroup_size(64)`）。与 Rust `SAMPLE_DOUBLE_WGSL` **双份**，改一处须同步 |
-| `ComputeReadbackSample.defaultInput()` | 默认输入数组 |
-| `ComputeReadbackSample.workgroupsFor(inputSize)` | 按 64 对齐算 `workgroupCountX` |
-| `ComputeReadbackSample.run(input, onDone)` | 一键：Async 创建 → 跑样本 → `destroy` → 回调（Demo 须自行回 UI 线程） |
-
-```kotlin
-import com.jlj.kmp.wgpu.COMPUTE_SAMPLE_DOUBLE_WGSL
-import com.jlj.kmp.wgpu.ComputeReadbackSample
-import com.jlj.kmp.wgpu.createHeadlessDeviceAsync
-import com.jlj.kmp.wgpu.computeReadbackAsync
-
-ComputeReadbackSample.run { result ->
-    result.onSuccess { out -> /* 使用 out */ }
-        .onFailure { err -> /* 处理失败 */ }
-}
-
-createHeadlessDeviceAsync { created ->
-    val device = created.getOrElse { return@createHeadlessDeviceAsync }
-    device.computeReadbackAsync(
-        shaderWgsl = COMPUTE_SAMPLE_DOUBLE_WGSL,
-        input = floatArrayOf(1f, 2f, 3f, 4f),
-        workgroupCountX = 1,
-    ) { result ->
-        device.destroy()
-        // onDone 可能不在 UI 线程
-    }
-}
-```
+| 命名 | `Device` **仅**细 API；Present 用 `SurfaceDevice` |
+| requiredFeatures | 必传；缺支持 → create 失败（文案含 `required feature not supported`）；成功 → `features.containsAll(required)` |
+| 线程 | 创建线程亲和；跨线程 → `IllegalStateException` |
+| 冒烟 | `DeviceBufferSample` · `DeviceFeaturesSample` |
+| H5 | 宿主挂 `__kmpWgpu.createDevice(mask)` → `OffscreenDeviceSession.create(mask)` |
 
 ---
 
-## API · Present：工厂与表面（`kmp-wgpu-surface`）
+## API · 细 API Compute（P1）
 
-### 各端工厂
+业务不用 `computeReadback*`，按 WebGPU 心智自拼（ADR 0002）：
+
+```kotlin
+val module = device.createShaderModule(COMPUTE_SAMPLE_DOUBLE_WGSL)
+val bgl = device.createBindGroupLayout(
+    listOf(
+        BindGroupLayoutEntry(0, ShaderStage.COMPUTE, BindGroupLayoutResource.Buffer(BufferBindingType.STORAGE_READ_ONLY)),
+        BindGroupLayoutEntry(1, ShaderStage.COMPUTE, BindGroupLayoutResource.Buffer(BufferBindingType.STORAGE_READ_WRITE)),
+    ),
+)
+val pl = device.createPipelineLayout(listOf(bgl))
+val pipeline = device.createComputePipeline(pl, module, "main")
+val bg = device.createBindGroup(bgl, listOf(BindGroupEntry.buffer(0, inBuf), BindGroupEntry.buffer(1, outBuf)))
+val encoder = device.createCommandEncoder()
+val pass = encoder.beginComputePass()
+pass.setPipeline(pipeline)
+pass.setBindGroup(0, bg)
+pass.dispatchWorkgroups(workgroups)
+pass.end()
+encoder.copyBufferToBuffer(outBuf, staging, bytes)
+device.queue.submit(encoder.finish())
+val bytesOut = staging.mapRead()          // H5：mapReadAsync
+```
+
+| 规则 | 说明 |
+|---|---|
+| Layout | 显式嵌套 BGL + **必填 `visibility`** |
+| 读回 | MAP_READ staging + `copyBufferToBuffer` + `mapRead` / `mapReadAsync` |
+| Encoder | Kotlin 记清单，`queue.submit` 一次进 native |
+| 冒烟 | `ComputePipelineSample` |
+| 糖 | `ComputeReadback` 对外不变，内部走同一细 API |
+| 同步 | `runSync` / `mapRead` **仅短样本**；大负载与 H5 用 Async |
+
+---
+
+## API · 细 API Render 离屏（P2）
+
+自拼 `Texture` / `RenderPipeline` / `beginRenderPass` → `draw`/`drawIndexed` → `copyTextureToBuffer` → `mapRead`（ADR 0003；**不接 Present**）：
+
+```kotlin
+val tex = device.createTexture(
+    TextureDescriptor(w, h, TextureFormat.RGBA8_UNORM, TextureUsage.RENDER_ATTACHMENT or TextureUsage.COPY_SRC),
+)
+val view = tex.createView()
+val pipeline = device.createRenderPipeline(
+    layout = device.createPipelineLayout(),
+    vertexModule = vs,
+    fragmentModule = fs,
+    colorFormat = TextureFormat.RGBA8_UNORM,
+    vertexBuffers = listOf(/* VertexBufferLayout；仅 Vertex step */),
+)
+val bpr = textureCopyBytesPerRow(w) // ≥ w*4 且 256 对齐
+val staging = device.createBuffer(bpr.toLong() * h, BufferUsage.MAP_READ or BufferUsage.COPY_DST)
+val enc = device.createCommandEncoder()
+val pass = enc.beginRenderPass(view, LoadOp.CLEAR)
+pass.setPipeline(pipeline)
+pass.setVertexBuffer(0, vb)
+pass.setIndexBuffer(ib, IndexFormat.UINT16)
+pass.drawIndexed(3)
+pass.end()
+enc.copyTextureToBuffer(TexelCopyTextureInfo(tex), TexelCopyBufferInfo(staging, bytesPerRow = bpr), Extent3D(w, h))
+device.queue.submit(enc.finish())
+staging.mapRead() // H5：mapReadAsync
+```
+
+| 规则 | 说明 |
+|---|---|
+| Color | `RGBA8Unorm` / `RGBA8UnormSrgb`；`loadOp` Clear/Load；无 depth |
+| Vertex | **仅 Vertex** step（Instance 未接） |
+| copy | `TexelCopy*`；`bytesPerRow` 须 **256 倍数** |
+| 冒烟 | `RenderPipelineSample` |
+
+---
+
+## API · 细 API 纹理采样（P3）与 B→T（0.4）
+
+离屏采样（ADR 0004）。**Encoder ops 当前 version=4 唯一**（含 `copyBufferToTexture`；ADR 0005）。无库内 generateMipmap。
+
+```kotlin
+// 主路径（0.4）：writeBuffer → copyBufferToTexture
+val staging = device.createBuffer(pixels.size.toLong(), BufferUsage.COPY_SRC or BufferUsage.COPY_DST)
+device.queue.writeBuffer(staging, 0, pixels)
+val src = device.createTexture(
+    TextureDescriptor(w, h, TextureFormat.RGBA8_UNORM, TextureUsage.TEXTURE_BINDING or TextureUsage.COPY_DST),
+)
+val enc = device.createCommandEncoder()
+enc.copyBufferToTexture(
+    TexelCopyBufferInfo(staging, bytesPerRow = textureCopyBytesPerRow(w)),
+    TexelCopyTextureInfo(src),
+    Extent3D(w, h),
+)
+// → Sampler + BindGroup → beginRenderPass 采样 → copyTextureToBuffer → mapRead
+
+// 次路径：queue.writeTexture(...)
+```
+
+| 规则 | 说明 |
+|---|---|
+| API | **`CommandEncoder.copyBufferToTexture`**；**无** `Queue.copyBufferToTexture` |
+| ops | **version=4 唯一**（拒收 v3 及更早） |
+| Bind | 分槽 TextureView + Sampler；BGL 嵌套 + visibility 必填 |
+| 冒烟 | `TextureSampleSample`（主路径 B→T + `runWriteTexturePath` + 故意失败） |
+| 非目标（本切片） | Present 上采样、T→T、storage texture、compute 采样 |
+
+---
+
+## API · ComputeReadback（糖）
+
+| API | 说明 |
+|---|---|
+| `createComputeReadback` / `Async` | 无窗口粗块句柄（与 Present / 细 API **分表**） |
+| `computeReadback` / `Async` | 一次：WGSL + `FloatArray` → `FloatArray` |
+| `destroy()` | **幂等** |
+| `COMPUTE_SAMPLE_DOUBLE_WGSL` | 默认可复现 `out[i]=in[i]*2`（与 Rust 双份，改一处须同步） |
+| `ComputeReadbackSample` | 一键冒烟 |
+
+| 端 | 同步 | 异步 |
+|---|---|---|
+| Android | 仅短样本 | 推荐大负载 |
+| H5 | **无** | 必须 |
+| iOS / 鸿蒙 | 有 | 可用 |
+
+成败只信返回值 / `onDone`，勿用 sticky lastError 否决成功。**`onDone` 可能不在 UI 线程。**
+
+---
+
+## API · 细 Present（P4 / 0.5 · ADR 0006）
+
+公开面主落 `kmp-wgpu-surface`。冒烟：`FinePresentSample.run(gpuSurface)`。
+
+```kotlin
+val frame = gpuSurface.getCurrentTexture()
+val view = frame.createView()
+val enc = surfaceDevice.createCommandEncoder()
+val pass = enc.beginRenderPass(view, ...)
+// draw ...
+pass.end()
+surfaceDevice.queue.submit(enc.finish())
+gpuSurface.present(frame)
+// 切回 Fullscreen 糖前：
+gpuSurface.resetDriveMode()
+```
+
+| 规则 | 说明 |
+|---|---|
+| 挂载 | `SurfaceDevice` / `GpuSurface`；与离屏 `Device` **分表** |
+| 帧循环 | 宿主外泵 |
+| 互斥 | 与同 Session `FullscreenPass.tick` **不可同帧双开**；切换先 `resetDriveMode()`。`ModelPass` **分表** Session，不共享 `drive_mode` |
+| configure | **仍仅宽高** |
+| 非目标 | 完整 configure 字典、depth/MSAA swap、改糖签名、并表 |
+
+---
+
+## API · 能力查询与开启（P5 / 0.6–0.6.1 · ADR 0007/0008）
+
+```kotlin
+val device = createDevice(emptySet()) ?: return
+val lim = device.limits
+println(lim.maxTextureDimension2D)
+println(device.hasFeature(Feature.TextureCompressionAstc)) // 机器是否支持（未必已启用）
+println(device.features) // emptySet() 创建 ≈ 空
+// 开启：createDevice(setOf(Feature.TextureCompressionAstc))
+// 超限：createBuffer / createTexture → 消息含 "limits exceeded"
+```
+
+| 规则 | 说明 |
+|---|---|
+| `availableFeatures` | 创建时 adapter 快照（精选 `Feature`） |
+| `features` | 已启用；`emptySet()` 创建空/近空；有 required 则 `containsAll` |
+| `requiredFeatures` | 创建必传；缺支持 → create 失败 |
+| `limits` | Device **夹紧后**精选字段 |
+| 挂载 | `Device` 与 `SurfaceDevice` 同一套；分表不混句柄 |
+| Sample | `DeviceCapsSample` · `DeviceFeaturesSample` |
+| 非目标 | `optionalFeatures`、真 Adapter、全量 limits、错误码枚举 |
+
+---
+
+## API · Present 工厂与表面
 
 | 端 | 对象 | 创建 | 错误 |
 |---|---|---|---|
-| Android | `AndroidSurfaces` | `create` / **`createFullscreenPass`** / **`createModelPass`**（或 `ModelPass.create`） | `lastCreateError(): String` |
-| iOS | `IosSurfaces` | `create(metalLayer, w, h)`；**`ModelPass.create(metalLayer, w, h)`** | `lastCreateError()` |
-| 鸿蒙 | `OhosSurfaces` | `create(nativeWindow, w, h)`；**`ModelPass.create(...)`** | `lastCreateError()` |
-| H5 | `JsSurfaces` | **`create(canvas, …)`**（异步）；**`ModelPass.create(canvas, …, onSuccess, onError)`**（仅 WebGPU） | 失败走 `onError(message)` |
+| Android | `AndroidSurfaces` | `create(…, requiredFeatures)` / `createFullscreenPass`（糖，内部 empty） / `createModelPass` | `lastCreateError()` |
+| iOS | `IosSurfaces` | `create(metalLayer, w, h, requiredFeatures)`；`ModelPass.create(...)` | `lastCreateError()` |
+| 鸿蒙 | `OhosSurfaces` | `create(nativeWindow, w, h, requiredFeatures)`；`ModelPass.create(...)` | `lastCreateError()` |
+| H5 | `JsSurfaces` | `create(canvas, …, requiredFeatures, …)`（异步）；`ModelPass.create(...)`（仅 WebGPU） | `onError(message)` |
 
-宽高内部会 `coerceAtLeast(1)`。create 返回 `null` / 走 `onError` 时先读 `lastCreateError()` 或错误回调，再查 `WgpuRuntime.blockedMessage()`。
-
-iOS / 鸿蒙没有 `createFullscreenPass` 快捷方法时，用：
-
-```kotlin
-val gpu = IosSurfaces.create(metalLayer, w, h)
-    ?: error(IosSurfaces.lastCreateError())
-val pass = FullscreenPass(gpu)
-```
-
-### `SurfaceConfiguration`
-
-```kotlin
-data class SurfaceConfiguration(
-    val width: Int,
-    val height: Int,
-)
-```
-
-v1 仅宽高（近 wgpu SurfaceConfiguration 子集）。
+宽高内部 `coerceAtLeast(1)`。`SurfaceConfiguration` **仅宽高**。
 
 ### `GpuSurface`
 
 | 成员 | 含义 |
 |---|---|
-| `device` | 绑定的 `Device`（与表面同生同灭） |
-| `configuration` | 当前宽高配置 |
-| `configure(config)` | 更新宽高并 `resize` 到底层；宽高至少为 1 |
+| `surfaceDevice` | 绑定的 `SurfaceDevice` |
+| `configuration` / `configure` | 当前宽高 / 更新并 resize |
+| `getCurrentTexture` / `present` / `preferredFormat` / `resetDriveMode` | 细 Present（0.5） |
 
-v1：Device 在 create 时已绑窗口 / canvas；销毁走 `FullscreenPass.destroy()` / `device.destroy()`。
+销毁走 `FullscreenPass.destroy()` / `surfaceDevice.destroy()`。
 
 ---
 
 ## API · `FullscreenPass`
 
-业务 Present 的主入口（包 `com.jlj.kmp.wgpu.surface`）。
-
 ```kotlin
 class FullscreenPass(val gpuSurface: GpuSurface) {
-    val device: Device
+    val surfaceDevice: SurfaceDevice
     fun resize(width: Int, height: Int)
     fun setFragmentShader(wgslFs: String): Boolean
     fun setPlaying(playing: Boolean)
@@ -264,99 +361,44 @@ class FullscreenPass(val gpuSurface: GpuSurface) {
 }
 ```
 
-| 方法 | 含义 |
-|---|---|
-| `resize(w, h)` | 改绘制缓冲尺寸（委托 `gpuSurface.configure`） |
-| `setFragmentShader(wgslFs)` | 热换 **WGSL 片元**。成功 `true`；失败 `false`，再读 `lastError*` / `drainErrors` |
-| `setPlaying(playing)` | 暂停 / 恢复底层播放语义（宿主仍可停自己的外泵） |
-| `tick(dtSecs)` | **一轮**完整 Present（encode + submit + present）。`dtSecs` 为帧间隔秒。成功 `true` |
-| `backendId()` | 运行时真实后端字符串（如 Vulkan / GL / Metal / BrowserWebGpu 一类）；**以返回值为准**，勿写死端=某 API |
-| `lastErrorCode()` / `lastErrorMessage()` | 最近一次错误码 / 文案 |
-| `drainErrors()` | 取出并清空积压错误列表 `(code, message)` |
-| `destroy()` | 销毁底层 Device（释放 Session） |
-
-约定：
-
-- **尚未** `setFragmentShader` 时，`tick` **只清屏**（合法空状态）。
-- 帧泵由**宿主**驱动：Choreographer / CADisplayLink / XComponent OnFrame / `requestAnimationFrame`。
-- 改 Rust 后须重跑 `kmp-wgpu-native/build-*.sh`；Gradle **不**自动编 Rust。
-
-```kotlin
-import com.jlj.kmp.wgpu.surface.AndroidSurfaces
-
-val pass = AndroidSurfaces.createFullscreenPass(surface, w, h)
-    ?: error(AndroidSurfaces.lastCreateError())
-
-if (!pass.setFragmentShader(wgslFs)) {
-    // pass.lastErrorCode() / lastErrorMessage() / drainErrors()
-}
-pass.tick(dtSecs)
-println(pass.backendId())
-pass.destroy()
-```
-
-片元最小形态示例：
-
-```wgsl
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4f {
-    return vec4f(0.2, 0.55, 0.9, 1.0)
-}
-```
-
-（顶点侧由库固定全屏 VS；具体入参名以当前 native 管线约定为准，对照 Demo / 样本。）
+- 尚未 `setFragmentShader` 时，`tick` **只清屏**。
+- 帧泵由**宿主**驱动（Choreographer / CADisplayLink / OnFrame / rAF）。
+- 改 Rust 后须重跑 `kmp-wgpu-native/build-*.sh`。
 
 ---
 
 ## API · `ModelPass`（网格 Present）
 
-与 `FullscreenPass` **分表**的网格 Present（包 `com.jlj.kmp.wgpu.surface`）。上层（如 Holm）负责 glTF→网格/贴图像素；本 API **只吃已展开数据**。
+与 `FullscreenPass` **分表**。上层负责 glTF→网格/贴图像素；本 API **只吃已展开数据**。
 
 | 方法（概念） | 含义 |
 |---|---|
-| `create(...)` | 绑窗口 / canvas；H5 仅 WebGPU，否则 `onError` |
-| `setMeshes(verts, indices)` | 交错 `pos3+nrm3+uv2`（stride 8 float）+ `u32` 索引；空数组清网格 |
-| `setBaseColorRgba(rgba, w, h)` / `clearBaseColor()` | 上传 / 清除 baseColor（`Rgba8Unorm`；对齐 GLES `GL_RGBA`） |
-| `setFrame` / `setMaterial` / `setEye` / `setLights` | MVP、色、金属/粗糙、眼位、最多 8 灯 |
-| `setPlaying` / `tick` / `resize` / `backendId` / `lastError*` / `drainErrors` / `destroy` | 与 Fullscreen 同构的泵帧与错误面 |
+| `create(...)` | 绑窗口 / canvas；H5 仅 WebGPU |
+| `setMeshes(verts, indices)` | 交错 `pos3+nrm3+uv2`（stride 8 float）+ `u32` 索引 |
+| `setBaseColorRgba` / `clearBaseColor` | baseColor（`Rgba8Unorm`） |
+| `setFrame` / `setMaterial` / `setEye` / `setLights` | MVP、MR、眼位、最多 8 灯 |
+| `tick` / `resize` / `backendId` / `lastError*` / `destroy` | 与 Fullscreen 同构 |
 
-色域约定（与 Fullscreen 一致、对齐 GLES 观感）：
-
-- Surface format：**优先非 sRGB**
-- baseColor / 白占位纹理：`Rgba8Unorm`（**不要**再优先 sRGB + `UnormSrgb` 冒充对齐 GLES）
-- 真线性 glTF 色管另单
-
-```kotlin
-val pass = ModelPass.create(surface, width, height) ?: error("ModelPass create failed")
-pass.setMeshes(verts, indices)          // verts: FloatArray len % 8 == 0
-pass.setBaseColorRgba(rgba, texW, texH)
-pass.setMaterial(metallic = 0.1f, roughness = 0.6f)
-pass.setPlaying(true)
-pass.tick(dtSecs)
-```
-
-H5：无 WebGPU → create 失败（诚实 `BLOCKED` 语义由上层映射）；须使用含 Model 绑定的较新 `kmp_wgpu_native` wasm。
+色域：surface **优先非 sRGB**；baseColor `Rgba8Unorm`（对齐 GLES 观感）。
 
 ---
 
-## API · 类型壳（0.1.0 多数不可当细 FFI 用）
+## API · 类型水位（0.6.1）
 
-包 `com.jlj.kmp.wgpu` 里还有近 wgpu 的概念壳，**热路径仍是 Headless / FullscreenPass / ModelPass 粗块**：
-
-| 类型 | 0.1.0 状态 |
+| 类型 | 状态 |
 |---|---|
-| `Instance` / `Adapter` / `Device` / `Queue` | Device 有 `handle`、`queue`、`destroy()`；Present 经 surface 工厂创建 |
-| `ShaderModule` / `RenderPipeline` / `Buffer` / `Texture` / `BindGroup` | **占位壳**（多仅 `label`） |
-| `CommandEncoder` | 仅内部式 `recordFullscreenTick` / `takePendingTickDt`；**无**逐条 draw FFI |
-| `WgpuHandle` | expect：Android `Long`；H5 为 dynamic session 等 |
-
-需要细粒度 CommandEncoder / 多物体渲染时：视为**规划中**，不要在 0.1.0 上硬拧。
+| `Device` / `Queue` / `Buffer` | **有**（P0） |
+| `ShaderModule` / BGL / `ComputePipeline` / `BindGroup` / `CommandEncoder` | **有**（P1） |
+| `Texture` / `TextureView` / `RenderPipeline` | **有**（P2 离屏） |
+| `Sampler` / `TexelCopy*` / `copyBufferToTexture` | **有**（P3 / 0.4） |
+| `GpuSurface` 细 Present | **有**（0.5） |
+| `Feature` / `SupportedLimits` | **有**（0.6 查询） |
+| `Instance` / `Adapter` | 壳；Present 经工厂创建 |
+| `WgpuHandle` | expect：Android `Long`；H5 为 session 等 |
 
 ---
 
 ## 后端怎么查
-
-永远信任运行时：
 
 ```kotlin
 pass.backendId()
@@ -364,7 +406,7 @@ WgpuRuntime.isAvailable()
 WgpuRuntime.blockedMessage()
 ```
 
-不要假设 Android=Vulkan、鸿蒙=Vulkan。说明见根 README「各端 · 实际渲染后端」。
+不要假设 Android=Vulkan、鸿蒙=Vulkan。
 
 ---
 
@@ -372,28 +414,31 @@ WgpuRuntime.blockedMessage()
 
 | 坑 | 现象 | 怎么避 |
 |---|---|---|
-| 只加 Maven、忘 native | create 失败 / UnsatisfiedLinkError | 按上表补 `.so` / Pod / ohpm / wasm |
-| H5 用同步 Headless | 不可用 | 一律 `*Async` |
-| Android 主线程大 compute | 卡顿 / ANR 风险 | 短样本同步；大负载 Async |
+| 只加 Maven、忘 native | create 失败 / UnsatisfiedLinkError | 补 `.so` / Pod / ohpm / wasm |
+| 0.6.1 Kotlin 配 0.1 native / 旧 Pod | 缺符号 / ABI 错乱 | 四端同波 0.6.1；iOS 用 `:git`+`:tag` |
+| H5 用同步 API | 不可用 | 一律 `*Async` |
+| Android 主线程大 compute | 卡顿 / ANR | 短样本同步；大负载 Async |
 | 回调里直接改 UI | 线程错误 | `onDone` 可能不在调用线程 |
-| headless 去 `tick` | 未定义 | 分表，各用各的 API |
-| Fullscreen 上调 `setMeshes` | 未定义 | ModelPass 另表创建 |
-| ModelPass 塞 glb/PNG 字节 | 无此 API | 上层解码后再 `setMeshes` / `setBaseColorRgba` |
-| Model 比 GLES 明显偏暗 | 曾优先 sRGB + `UnormSrgb` | 非 sRGB surface + `Rgba8Unorm`；重编 native |
+| 跨线程调细 API `Device` | `IllegalStateException` | 创建线程唯一可调 |
+| 对 ComputeReadback 调 `tick` | 未定义 | 分表 |
+| Fullscreen 上调 `setMeshes` | 未定义 | ModelPass 另表 |
+| ModelPass 塞 glb/PNG 字节 | 无此 API | 上层解码后再喂 |
+| Model 比 GLES 偏暗 | 色域错 | 非 sRGB surface + `Rgba8Unorm`；重编 native |
 | H5 Model 无 WebGPU | create 失败 | 诚实失败；勿用 WebGL 冒充 |
-| 期望细粒度 Buffer/draw FFI | 类型多为壳 | 热路径只承诺粗块 |
+| Encoder 仍发包 v3 | 拒收 | ops **v4** |
 | iOS 开裸 `xcodeproj` | 链不上 | 开 **xcworkspace** |
-| 改了 Rust 只编 Kotlin | 旧 `.so` 行为 | 重跑 `build-*.sh`（含 wasm） |
-| 鸿蒙当 Vulkan 必成 | 建 surface 失败 | 当前主路径 GLES；查 `backendId()` |
+| 改了 Rust 只编 Kotlin | 旧 `.so` 行为 | 重跑 `build-*.sh` |
 | 只要 Kuikly 页内岛 | 接错层 | 用 [Holm](https://github.com/SoFarNoBug/KuiklyHolm)（其 wgpu 轨再依赖本库） |
 
 ## 仓库指路
 
 | 路径 | 角色 |
 |---|---|
-| [`sample/`](../sample/) | 独立冒烟说明 |
-| [`kmp-wgpu/`](../kmp-wgpu/) | Kotlin 原语（含 Headless） |
-| [`kmp-wgpu-surface/`](../kmp-wgpu-surface/) | Surface + FullscreenPass + ModelPass |
-| [`kmp-wgpu-native/`](../kmp-wgpu-native/) | Rust · 各端产物（Fullscreen / Model 分表） |
-| 根 [README.md](../README.md) | 路人 |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | 维护 / 发版 |
+| [`sample/`](../sample/) | 冒烟说明 |
+| [`kmp-wgpu/`](../kmp-wgpu/) | 细 API + ComputeReadback |
+| [`kmp-wgpu-surface/`](../kmp-wgpu-surface/) | Present |
+| [`kmp-wgpu-native/`](../kmp-wgpu-native/) | Rust · 各端产物 |
+| [roadmap](roadmap-wgpu-primitives.md) | 切片 SoT |
+| [adr/](adr/) | ADR 索引 |
+| 根 [README](../README.md) | 路人 |
+| [CONTRIBUTING](../CONTRIBUTING.md) | 维护 / 发版 |

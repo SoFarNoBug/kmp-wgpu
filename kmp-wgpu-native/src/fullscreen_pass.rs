@@ -3,6 +3,7 @@
 //! 持有 wgpu Device/Queue/Surface；`set_fragment_shader` / playing / tick。
 //! 无片元时 tick 只清屏（不画 ClearTri）。liquid / scene / ClearTri 已废。
 
+use crate::device_caps::{self, DeviceCaps};
 use crate::error_bridge::{
     install_uncaptured_handler, validate_wgsl_module, ErrorSink, CODE_SHADER_CUSTOM, CODE_SURFACE,
 };
@@ -33,6 +34,14 @@ pub fn backend_label(backend: wgpu::Backend) -> &'static str {
     }
 }
 
+/// Present Session 驱动互斥（ADR 0006）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriveMode {
+    Idle,
+    FullscreenSugar,
+    FinePresent,
+}
+
 pub struct FullscreenSessionCore {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
@@ -46,15 +55,21 @@ pub struct FullscreenSessionCore {
     pub time: f32,
     pub backend_id: &'static str,
     pub error_sink: ErrorSink,
+    pub drive_mode: DriveMode,
+    pending_frame: Option<wgpu::SurfaceTexture>,
+    /// P5：adapter features 快照 + Device 夹紧后 limits（ADR 0007）。
+    pub caps: DeviceCaps,
 }
 
 impl FullscreenSessionCore {
+    /// `required_mask`: ADR 0008 精选 Feature 位旗（可 0）；糖路径传 0。
     pub async fn create_with_surface(
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
         width: u32,
         height: u32,
         downlevel_limits: bool,
+        required_mask: u32,
     ) -> Result<Self, String> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
@@ -79,10 +94,13 @@ impl FullscreenSessionCore {
                 .or_worse_values_from(&adapter_limits)
         };
 
+        let required_features =
+            device_caps::validate_required_against_adapter(&adapter, required_mask)?;
+
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("kmp-wgpu-native-session"),
-                required_features: wgpu::Features::empty(),
+                required_features,
                 required_limits,
                 memory_hints: Default::default(),
                 trace: Default::default(),
@@ -90,6 +108,8 @@ impl FullscreenSessionCore {
             })
             .await
             .map_err(|e| format!("request_device: {e}"))?;
+
+        let device_caps = DeviceCaps::from_adapter_and_device(&adapter, &device);
 
         let error_sink = ErrorSink::new();
         install_uncaptured_handler(&device, error_sink.clone());
@@ -190,7 +210,99 @@ impl FullscreenSessionCore {
             time: 0.0,
             backend_id,
             error_sink,
+            drive_mode: DriveMode::Idle,
+            pending_frame: None,
+            caps: device_caps,
         })
+    }
+
+    fn enter_sugar(&mut self) -> Result<(), String> {
+        if self.drive_mode == DriveMode::FinePresent {
+            return Err(
+                "drive_mode: FinePresent active; call reset_drive_mode before Fullscreen tick".into(),
+            );
+        }
+        self.drive_mode = DriveMode::FullscreenSugar;
+        Ok(())
+    }
+
+    fn enter_fine(&mut self) -> Result<(), String> {
+        if self.drive_mode == DriveMode::FullscreenSugar {
+            return Err(
+                "drive_mode: FullscreenSugar active; call reset_drive_mode before fine present"
+                    .into(),
+            );
+        }
+        self.drive_mode = DriveMode::FinePresent;
+        Ok(())
+    }
+
+    /// 停旧泵：回 Idle，便于 Fine ↔ Fullscreen 切换（ADR 0006）。须先 present 完 pending。
+    pub fn reset_drive_mode(&mut self) -> Result<(), String> {
+        if self.pending_frame.is_some() {
+            return Err("reset_drive_mode: pending fine frame; present first".into());
+        }
+        self.drive_mode = DriveMode::Idle;
+        Ok(())
+    }
+
+    /// 近 WebGPU getCurrentTexture；成功后须 present_frame。返回 1=ok。
+    pub fn get_current_texture_fine(&mut self) -> Result<(), String> {
+        self.enter_fine()?;
+        if self.pending_frame.is_some() {
+            return Err("get_current_texture: previous frame not presented".into());
+        }
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
+                t
+            }
+            other => {
+                let msg = format!("get_current_texture: {other:?}");
+                self.error_sink.emit(CODE_SURFACE, &msg);
+                return Err(msg);
+            }
+        };
+        self.pending_frame = Some(frame);
+        Ok(())
+    }
+
+    /// 对当前 pending 帧建 TextureView；返回 boxed 句柄。
+    pub fn create_current_view(&mut self) -> Result<*mut wgpu::TextureView, String> {
+        self.enter_fine()?;
+        let Some(frame) = self.pending_frame.as_ref() else {
+            return Err("create_current_view: no pending frame".into());
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        Ok(Box::into_raw(Box::new(view)))
+    }
+
+    pub fn present_frame(&mut self) -> Result<(), String> {
+        self.enter_fine()?;
+        let Some(frame) = self.pending_frame.take() else {
+            return Err("present: no pending frame".into());
+        };
+        self.queue.present(frame);
+        Ok(())
+    }
+
+    /// Kotlin TextureFormat：0=RGBA8Unorm 1=RGBA8UnormSrgb；其它表面格式回 0 并靠业务读 backend。
+    pub fn preferred_format_code(&self) -> u32 {
+        match self.config.format {
+            wgpu::TextureFormat::Rgba8Unorm => 0,
+            wgpu::TextureFormat::Rgba8UnormSrgb => 1,
+            wgpu::TextureFormat::Bgra8Unorm => 0,
+            wgpu::TextureFormat::Bgra8UnormSrgb => 1,
+            _ => 0,
+        }
+    }
+
+    /// # Safety
+    /// ops 句柄须为本 Session device 上 create_* 的活指针（本波清屏 Sample 仅用 surface view）。
+    pub unsafe fn submit_ops_fine(&mut self, ops: &[u8]) -> Result<(), String> {
+        self.enter_fine()?;
+        crate::compute_readback::submit_ops_on(&self.device, &self.queue, ops)
     }
 
     pub fn build_pipe(
@@ -346,6 +458,10 @@ impl FullscreenSessionCore {
     }
 
     pub fn tick(&mut self, dt_secs: f32) -> Result<(), String> {
+        self.enter_sugar()?;
+        if self.pending_frame.is_some() {
+            return Err("tick: pending fine frame not presented".into());
+        }
         if !self.playing {
             return Ok(());
         }

@@ -648,6 +648,8 @@ impl ModelSessionCore {
         self.error_sink.drain()
     }
 
+    /// Model 与 Fullscreen/Fine Present **分表 Session**（ADR 0001/0006）：
+    /// 细 Present `drive_mode` 只挂 Fullscreen Session；本 tick 不与 Fine 共享互斥态。
     pub fn tick(&mut self, _dt_secs: f32) -> Result<(), String> {
         if !self.playing {
             return Ok(());

@@ -1,7 +1,9 @@
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Device
+import com.jlj.kmp.wgpu.Feature
+import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.WgpuRuntime
+import com.jlj.kmp.wgpu.featureBits
 import com.jlj.kmp.wgpu.jsPlatform
 import org.w3c.dom.HTMLCanvasElement
 
@@ -16,6 +18,7 @@ object JsSurfaces {
         canvas: HTMLCanvasElement,
         width: Int,
         height: Int,
+        requiredFeatures: Set<Feature>,
         onSuccess: (GpuSurface) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -25,11 +28,12 @@ object JsSurfaces {
         }
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
+        val mask = featureBits(requiredFeatures)
         val ok = { session: dynamic, _: String ->
-            val device = Device.wrap(session as Any, jsPlatform())
+            val device = SurfaceDevice.wrap(session as Any, jsPlatform())
             onSuccess(
                 GpuSurface(
-                    device = device,
+                    surfaceDevice = device,
                     initialConfig = SurfaceConfiguration(w, h),
                 ),
             )
@@ -37,7 +41,7 @@ object JsSurfaces {
         val err = { message: String -> onError(message) }
         js(
             """
-            (function(canvas, w, h, ok, err) {
+            (function(canvas, w, h, mask, ok, err) {
               var rt = window.__kmpWgpu;
               if (!rt || typeof rt.createSession !== 'function') {
                 err('kmp-wgpu-native createSession missing');
@@ -45,7 +49,7 @@ object JsSurfaces {
               }
               canvas.width = Math.max(1, w | 0);
               canvas.height = Math.max(1, h | 0);
-              Promise.resolve(rt.createSession(canvas)).then(
+              Promise.resolve(rt.createSession(canvas, mask)).then(
                 function(session) {
                   var backend = 'wgpu-m0';
                   try {
@@ -67,15 +71,16 @@ object JsSurfaces {
                 HTMLCanvasElement,
                 Int,
                 Int,
+                Int,
                 (dynamic, String) -> Unit,
                 (String) -> Unit,
             ) -> Unit,
-            >()(canvas, w, h, ok, err)
+            >()(canvas, w, h, mask, ok, err)
     }
 }
 
-internal actual fun resizePlatform(device: Device, width: Int, height: Int) {
+internal actual fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int) {
     js(
         "(function(s,w,h){ if (s && typeof s.resize === 'function') s.resize(w,h); })",
-    ).unsafeCast<(Any?, Int, Int) -> Unit>()(device.handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
+    ).unsafeCast<(Any?, Int, Int) -> Unit>()(surfaceDevice.handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
 }

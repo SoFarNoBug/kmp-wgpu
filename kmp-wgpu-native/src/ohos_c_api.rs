@@ -17,13 +17,13 @@ use std::sync::Mutex;
 
 static LAST_CREATE_ERROR: Mutex<String> = Mutex::new(String::new());
 
-fn set_last_create_error(msg: impl Into<String>) {
+pub(crate) fn set_last_create_error(msg: impl Into<String>) {
     if let Ok(mut g) = LAST_CREATE_ERROR.lock() {
         *g = msg.into();
     }
 }
 
-fn clear_last_create_error() {
+pub(crate) fn clear_last_create_error() {
     if let Ok(mut g) = LAST_CREATE_ERROR.lock() {
         g.clear();
     }
@@ -89,6 +89,7 @@ pub extern "C" fn kmp_wgpu_session_create_ohos(
     native_window: *mut c_void,
     width: u32,
     height: u32,
+    required_features_mask: u32,
 ) -> u64 {
     if native_window.is_null() {
         set_last_create_error("native_window is null");
@@ -114,7 +115,12 @@ pub extern "C" fn kmp_wgpu_session_create_ohos(
         let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
             .map_err(|e| format!("create_surface: {e}"))?;
         let core = pollster::block_on(FullscreenSessionCore::create_with_surface(
-            instance, surface, w, h, false,
+            instance,
+            surface,
+            w,
+            h,
+            false,
+            required_features_mask,
         ))?;
         Ok::<FullscreenSessionCore, String>(core)
     }));
@@ -206,6 +212,161 @@ pub extern "C" fn kmp_wgpu_session_tick(handle: u64, dt_secs: f32) -> u32 {
         Ok(v) => v,
         Err(_) => 0,
     }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_get_current_texture(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        match s.core.get_current_texture_fine() {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_create_current_view(handle: u64) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u64;
+        };
+        match s.core.create_current_view() {
+            Ok(p) => p as u64,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u64
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_present(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        match s.core.present_frame() {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_preferred_format(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_handle(handle) }
+            .map(|s| s.core.preferred_format_code())
+            .unwrap_or(0)
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_submit_ops(handle: u64, ops: *const u8, len: u32) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        if ops.is_null() || len == 0 {
+            return 0u32;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(ops, len as usize) };
+        match unsafe { s.core.submit_ops_fine(bytes) } {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_reset_drive_mode(handle: u64) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        match s.core.reset_drive_mode() {
+            Ok(()) => 1u32,
+            Err(e) => {
+                s.core.error_sink.emit(crate::error_bridge::CODE_SURFACE, &e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(_) => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_available_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_handle(handle) }
+            .map(|s| s.core.caps.available_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_enabled_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_handle(handle) }
+            .map(|s| s.core.caps.enabled_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_session_limits(handle: u64, out_limits: *mut u64) -> u32 {
+    if out_limits.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_handle(handle) }) else {
+            return 0u32;
+        };
+        let flat = s.core.caps.limits_flat();
+        unsafe {
+            ptr::copy_nonoverlapping(flat.as_ptr(), out_limits, 4);
+        }
+        1u32
+    }))
+    .unwrap_or(0)
 }
 
 #[no_mangle]
@@ -631,12 +792,14 @@ pub extern "C" fn kmp_wgpu_model_last_error_message(
     }
 }
 
-// --- Headless Compute（v1.1）· 与 NativeSession 分表 ---
+// --- Offscreen Device · 与 NativeSession 分表 ---
 
 fn box_headless(session: HeadlessCompute) -> u64 {
     Box::into_raw(Box::new(session)) as u64
 }
 
+/// # Safety
+/// `handle` must be 0, or a live `Box::into_raw` pointer to `HeadlessCompute` not yet destroyed.
 unsafe fn from_headless<'a>(handle: u64) -> Option<&'a mut HeadlessCompute> {
     if handle == 0 {
         return None;
@@ -645,9 +808,9 @@ unsafe fn from_headless<'a>(handle: u64) -> Option<&'a mut HeadlessCompute> {
 }
 
 #[no_mangle]
-pub extern "C" fn kmp_wgpu_headless_create() -> u64 {
+pub extern "C" fn kmp_wgpu_device_create(required_features_mask: u32) -> u64 {
     let created = catch_unwind(AssertUnwindSafe(|| {
-        pollster::block_on(HeadlessCompute::create(false))
+        pollster::block_on(HeadlessCompute::create(false, required_features_mask))
     }));
     match created {
         Ok(Ok(session)) => {
@@ -659,14 +822,14 @@ pub extern "C" fn kmp_wgpu_headless_create() -> u64 {
             0
         }
         Err(panic) => {
-            set_last_create_error(format!("headless_create panic: {panic:?}"));
+            set_last_create_error(format!("device_create panic: {panic:?}"));
             0
         }
     }
 }
 
 #[no_mangle]
-pub extern "C" fn kmp_wgpu_headless_destroy(handle: u64) {
+pub extern "C" fn kmp_wgpu_device_destroy(handle: u64) {
     if handle == 0 {
         return;
     }
@@ -676,7 +839,7 @@ pub extern "C" fn kmp_wgpu_headless_destroy(handle: u64) {
 }
 
 #[no_mangle]
-pub extern "C" fn kmp_wgpu_headless_backend_id(
+pub extern "C" fn kmp_wgpu_device_backend_id(
     handle: u64,
     out_buf: *mut c_char,
     out_len: u32,
@@ -694,7 +857,117 @@ pub extern "C" fn kmp_wgpu_headless_backend_id(
 }
 
 #[no_mangle]
-pub extern "C" fn kmp_wgpu_headless_compute_readback(
+pub extern "C" fn kmp_wgpu_device_available_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_headless(handle) }
+            .map(|s| s.caps.available_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_enabled_features(handle: u64) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        unsafe { from_headless(handle) }
+            .map(|s| s.caps.enabled_features)
+            .unwrap_or(0)
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_limits(handle: u64, out_limits: *mut u64) -> u32 {
+    if out_limits.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { from_headless(handle) }) else {
+            return 0u32;
+        };
+        let flat = s.caps.limits_flat();
+        unsafe {
+            ptr::copy_nonoverlapping(flat.as_ptr(), out_limits, 4);
+        }
+        1u32
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_buffer(device: u64, size_bytes: u64, usage: u32) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(session) = (unsafe { from_headless(device) }) else {
+            set_last_create_error("device_create_buffer: bad device");
+            return 0u64;
+        };
+        match session.create_buffer(size_bytes, usage) {
+            Ok(ptr) => {
+                clear_last_create_error();
+                ptr as u64
+            }
+            Err(e) => {
+                set_last_create_error(e);
+                0u64
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(panic) => {
+            set_last_create_error(format!("device_create_buffer panic: {panic:?}"));
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_write_buffer(
+    device: u64,
+    buffer: u64,
+    offset: u64,
+    data: *const u8,
+    data_len: u32,
+) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(session) = (unsafe { from_headless(device) }) else {
+            set_last_create_error("device_write_buffer: bad device");
+            return 0u32;
+        };
+        if buffer == 0 || data.is_null() || data_len == 0 {
+            set_last_create_error("device_write_buffer: bad args");
+            return 0u32;
+        }
+        let slice = unsafe { std::slice::from_raw_parts(data, data_len as usize) };
+        match unsafe { session.write_buffer(buffer as *mut wgpu::Buffer, offset, slice) } {
+            Ok(()) => {
+                clear_last_create_error();
+                1u32
+            }
+            Err(e) => {
+                set_last_create_error(e);
+                0u32
+            }
+        }
+    }));
+    match result {
+        Ok(v) => v,
+        Err(panic) => {
+            set_last_create_error(format!("device_write_buffer panic: {panic:?}"));
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_buffer(_device: u64, buffer: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        HeadlessCompute::destroy_buffer(buffer as *mut wgpu::Buffer);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_compute_readback_run(
     handle: u64,
     wgsl: *const c_char,
     input: *const f32,
@@ -705,20 +978,20 @@ pub extern "C" fn kmp_wgpu_headless_compute_readback(
 ) -> u32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         let Some(session) = (unsafe { from_headless(handle) }) else {
-            set_last_create_error("headless_compute_readback: bad handle");
+            set_last_create_error("compute_readback_run: bad handle");
             return 0u32;
         };
         if wgsl.is_null() || input.is_null() || out_floats.is_null() || input_len == 0 || out_cap == 0
         {
-            set_last_create_error("headless_compute_readback: null/empty args");
+            set_last_create_error("compute_readback_run: null/empty args");
             return 0u32;
         }
         if out_cap < input_len {
-            set_last_create_error("headless_compute_readback: out_cap < input_len");
+            set_last_create_error("compute_readback_run: out_cap < input_len");
             return 0u32;
         }
         let Ok(src) = unsafe { CStr::from_ptr(wgsl) }.to_str() else {
-            set_last_create_error("headless_compute_readback: bad wgsl utf8");
+            set_last_create_error("compute_readback_run: bad wgsl utf8");
             return 0u32;
         };
         let input_slice =
@@ -742,7 +1015,7 @@ pub extern "C" fn kmp_wgpu_headless_compute_readback(
     match result {
         Ok(v) => v,
         Err(panic) => {
-            set_last_create_error(format!("headless_compute_readback panic: {panic:?}"));
+            set_last_create_error(format!("compute_readback_run panic: {panic:?}"));
             0
         }
     }

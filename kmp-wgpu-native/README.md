@@ -1,84 +1,65 @@
-# kmp-wgpu-native · kmp_wgpu_native
+# kmp-wgpu-native · `kmp_wgpu_native`
 
-> **长期身份**：`kmp_wgpu_native`（Kotlin 脸：`:kmp-wgpu` / `:kmp-wgpu-surface`）。 
-> **产物文件名**为 `libkmp_wgpu_native.so` / `kmp_wgpu_native*.wasm` / xcframework。 
-> **内部**：`primitives` + `fullscreen_pass`（无 liquid/scene/ClearTri）；JNI 进 `AndroidWgpuPlatform`。 
-> **状态**：H5 wasm + Android JNI + iOS xcframework + 鸿蒙 `.so` 已通。  
-> 尖刺默认：**Rust + wgpu 30.0.2**；禁止静默换非 wgpu 栈。
+Rust + [wgpu](https://wgpu.rs/) **30** 实现层。Kotlin 脸：`:kmp-wgpu` / `:kmp-wgpu-surface`。
 
-## 范围
+| | |
+|---|---|
+| 产物 | `libkmp_wgpu_native.so` · `KmpWgpuNative.xcframework` · `kmp_wgpu_native*.wasm` + js |
+| ABI | Android JNI · iOS/Ohos C · H5 wasm-bindgen |
+| 范围 | 细 API Device 路径 · ComputeReadback · FullscreenPass · ModelPass（分表）· caps 查询 |
+| 禁止 | 静默换非 wgpu 栈；库内液态玻璃 / 场景图 / ClearTri |
 
-- H5：`KmpWgpuSession` + `onReady.backend=wgpu-m0`（或 `wgpu-m0-gl`）
-- Android：JNI → `AndroidWgpuPlatform` + `SurfaceView` 出画
-- iOS：`kmp_wgpu_session_*` C ABI + `CAMetalLayer`；宿主外泵 tick
-- 鸿蒙：`kmp_wgpu_session_create_ohos` + `libkmp_wgpu_native.so`；宿主 XComponent OnFrame 外泵
-- Present：`FullscreenPass.setFragmentShader` 热换片元；无片元时只清屏（无 liquid/scene）
-- **不做（本波）**：逐字 GLSL≡WGSL、真 Backdrop、改 O0、Rust 内泵、Android 多 ABI、把 Android JNI 收拢到 C Session
+改 Rust 后 **必须**重跑对应 `build-*.sh`（Gradle / Xcode / Hvigor **不**编 Rust）。总表见 [CONTRIBUTING](../CONTRIBUTING.md)。
 
-## H5 解锁
-
-```powershell
-cd kmp-wgpu-native
-.\build-wasm.ps1
-# → h5App/src/jsMain/resources/kmp-wgpu-native/
-# 再编 h5App + holmDemo pack，起 8080/8083，进 Runtime 旁路页切三席
-```
-
-`wasm-bindgen-cli` 须与 crate 锁定的 `wasm-bindgen` **精确一致**（当前 0.2.130）。
-
-## Android 解锁
-
-```powershell
-# 需要：ANDROID_NDK_HOME、rustup target aarch64-linux-android、cargo-ndk
-cd kmp-wgpu-native
-.\build-android.ps1
-# → androidApp/src/main/jniLibs/arm64-v8a/libkmp_wgpu_native.so
-```
+## 构建
 
 ```bash
-# macOS / Linux 等价
-./build-android.sh
-```
-
-- release：`opt-level=s` + lto + strip + codegen-units=1（见 Cargo.toml）；arm64 `.so` ≈ 4.0 MiB 
-- JNI 类：**`com.jlj.kmp.wgpu.AndroidWgpuPlatform`**（kmp-wgpu v1；勿再链 `HolmWgpuNative` native） 
-- 改 Runtime Rust 后须先跑脚本；Gradle **不**自动编 Rust。缺 `.so` → Demo `onError(BLOCKED)`，不静默 GLES。
-
-## iOS 解锁
-
-```bash
-# 需要：rustup（aarch64-apple-ios + aarch64-apple-ios-sim）、Xcode
 cd kmp-wgpu-native
-./build-ios.sh
-# → dist/ios/KmpWgpuNative.xcframework + Headers/kmp_wgpu_native.h
-# iosApp 直链该 xcframework；改 Rust 后须重跑本脚本（Xcode 不自动编 Rust）
+./build-android.sh   # → ../androidApp/src/main/jniLibs/arm64-v8a/
+./build-ios.sh       # → dist/ios/KmpWgpuNative.xcframework
+./build-ohos.sh      # → ohpm/src/main + ../ohosApp/entry/libs/arm64-v8a/
+./build-wasm.sh      # → ../npm/kmp-wgpu-native/（可选 HOLM_H5_RES=…）
 ```
 
-缺 xcframework → 工程链接失败；create/tick 失败 → Demo `onError(BLOCKED)`，禁止 GLES 冒充。
+Windows H5：`.\build-wasm.ps1`。
 
-## 鸿蒙解锁
+### 工具链
 
-```bash
-# 需要：rustup target aarch64-unknown-linux-ohos、OpenHarmony native SDK
-# 可选环境变量：OHOS_SDK_NATIVE / OHOS_NDK_HOME / DEVECO_SDK_HOME
-cd kmp-wgpu-native
-./build-ohos.sh
-# → ohpm/src/main/ + ohosApp/entry/libs/arm64-v8a/libkmp_wgpu_native.so
-# 改 Rust 后须重跑本脚本（Hvigor 不编 Rust）
-```
+| 端 | 需要 |
+|---|---|
+| Android | `ANDROID_NDK_HOME`（或 macOS SDK 默认路径）、`cargo-ndk`、`aarch64-linux-android` |
+| iOS | Xcode、`aarch64-apple-ios` + sim |
+| 鸿蒙 | OpenHarmony native SDK（`OHOS_SDK_NATIVE` 等）、`aarch64-unknown-linux-ohos` |
+| H5 | `wasm32-unknown-unknown`；`wasm-bindgen-cli` 与 crate 锁定的 `wasm-bindgen` **精确一致** |
 
-缺 `.so` / create 失败 → 宿主应诚实报错，禁止用 GLES 冒充 wgpu。
+### 体积（tip 约测）
 
-## 验收
+| 产物 | 约 |
+|---|---|
+| Android / Ohos arm64 `.so` | ~4.1–4.2 MB |
+| H5 `.wasm` | ~2.4–2.5 MB |
+| iOS xcframework | 设备+sim 目录合计约百 MB 级 |
 
-- [x] 工具链 + wasm-bindgen
-- [x] H5 Session 泵帧
-- [x] H5 `setFragmentShader` + 空片元只清屏
-- [x] Android arm64 `.so` + JNI Session API
-- [x] Android 真机 FullscreenPass 自定义片元（经 Holm 独立仓真机表勾过）
-- [x] iOS device+sim xcframework（已入库 + CocoaPods trunk `0.1.0`）
-- [x] 鸿蒙 aarch64 `libkmp_wgpu_native.so`（ohpm `0.1.1` **已发**）
+JNI 类：**`com.jlj.kmp.wgpu.AndroidWgpuPlatform`**。缺 native → create / tick 失败可见，禁止 GLES 冒充成功。
+
+## 各端要点
+
+| 端 | 入口要点 | Present |
+|---|---|---|
+| H5 | Session + `window.__kmpWgpu`；`backend` 常见 `wgpu-m0` / `wgpu-m0-gl` | Canvas；Model **仅 WebGPU** |
+| Android | JNI → `AndroidWgpuPlatform` | `Surface` |
+| iOS | `kmp_wgpu_session_*` C ABI | `CAMetalLayer`；宿主外泵 |
+| 鸿蒙 | `kmp_wgpu_session_create_ohos` | `OHNativeWindow`；XComponent OnFrame 外泵 |
+
+Fullscreen：`setFragmentShader` 热换片元；未设片元时 `tick` 只清屏。ModelPass 与 Fullscreen **分表**。
+
+## 验收水位（0.6.1 / ABI 2）
+
+- [x] 四端 native 可编通（android / ios / ohos / wasm 脚本）
+- [x] H5 Session + 片元热换 + 空片元清屏 + create mask
+- [x] Android arm64 `.so` + JNI
+- [x] iOS device+sim xcframework（git tag `0.6.1`；Trunk 只读）
+- [x] 鸿蒙 aarch64 `.so`（ohpm **0.6.1**）
 - [ ] resize / destroy 专项压测
-- [x] H5 wasm 包体 ≈ 4.02 MiB（wgpu 30）；npm `@sofarnobug/kmp-wgpu-native@0.1.0` **已发**
 
-分发渠道总表 → 根 [CHANGELOG.md](../CHANGELOG.md) / [CONTRIBUTING.md](../CONTRIBUTING.md)。
+分发渠道 → 根 [CHANGELOG](../CHANGELOG.md)。

@@ -2,31 +2,88 @@
 
 ## Unreleased
 
-- [MODIFY] README / CONTRIBUTING / `docs/guide.md`：补 ModelPass 第三条 Present、色域约定、避坑与工厂表
-- [FIX] ModelPass 色域对齐 GLES 双轨：surface **优先非 sRGB**；baseColor/白贴图 `Rgba8Unorm`（勿再优先 sRGB + `UnormSrgb`）；wasm / iOS xcframework 已重编（Holm ADR 0021 四端验收）。
-- [ADD] ModelPass UV + baseColor RGBA + metallic/roughness + 多灯（供 Holm ADR 0021）。
-- [ADD] Ohos `ModelPass`：`kmp_wgpu_model_create_ohos` + 共用 `kmp_wgpu_model_*`；`ModelPass` / `WgpuOhos` ohosArm64（ADR 0019）。
-- [ADD] iOS `ModelPass`：`kmp_wgpu_model_*` Metal C ABI + `ModelPass` iosMain；重建 `KmpWgpuNative.xcframework`（与 Fullscreen 分表）。
-- [ADD] Android `ModelPass`：独立网格 Present（`model_pass.rs` + JNI `nativeCreateModel` / `setMeshes` / `setFrame` / `tickModel`）；Kotlin `com.jlj.kmp.wgpu.surface.ModelPass`；与 FullscreenPass 分表。
+## 0.6.1 — 2026-12-19
+
+细 API 线首发渠道包：累计 tip **0.2–0.6.1**（P0–P5 + 按表开启）+ ModelPass；Native **ABI 2**。相对公开发 **0.1.0** 为硬破（命名分表、ops v4、`requiredFeatures` 必传等）。**Holm 本波不抬依赖**，未迁宿主勿换 Central / native 0.6.1。
+
+### 相对 0.1.0 的能力摘要
+
+- [ADD] 细 API：`Device` / `Buffer` / Compute / 离屏 Render / 纹理采样 / `copyBufferToTexture`（ops **v4**）/ 细 Present / caps 查询
+- [ADD] `requiredFeatures` 按表开启（ADR 0008）；缺支持 → create 失败；糖内部 `emptySet()` 不透传
+- [ADD] 粗块糖：`ComputeReadback` · `FullscreenPass` · **ModelPass**（UV + baseColor + MR + 多灯；与 Fullscreen 分表）
+- [BREAK] Present 壳 `Device` → `SurfaceDevice`；`HeadlessDevice` → `ComputeReadback`；无参 `createDevice` 删除
+- [BREAK] Native ABI：`kmp_wgpu_abi_version` → **2**；device/session create 带 feature mask
+- [ADD] Sample：`DeviceBuffer` / `ComputePipeline` / `RenderPipeline` / `TextureSample` / `FinePresent` / `DeviceCaps` / `DeviceFeatures`
+- 细节 → [ADR 0001–0008](docs/adr/) · [Roadmap](docs/roadmap-wgpu-primitives.md) · [guide](docs/guide.md)
+
+### 分发渠道（0.6.1）
+
+| 渠道 | 坐标 / 包 | 状态 |
+|---|---|---|
+| Maven Central | `io.github.sofarnobug:kmp-wgpu:0.6.1` · `kmp-wgpu-surface:0.6.1` | **已发**（2026-12-19） |
+| git tag | `0.6.1`（含入库 xcframework） | **已推** |
+| CocoaPods | `KmpWgpuNative` `0.6.1` | **Trunk 只读** → `:git` + `:tag => '0.6.1'` |
+| ohpm | `@jlj/kmp-wgpu-native@0.6.1` | **已提交审核** |
+| npm | `@sofarnobug/kmp-wgpu-native@0.6.1` | **已发** |
+| GitHub Release | [0.6.1](https://github.com/SoFarNoBug/kmp-wgpu/releases/tag/0.6.1) | **已建** |
+
+### 切片记事（原 tip Unreleased）
+
+#### 0.6.1 · P5 扩展：按表开启（ADR 0008）
+
+- [BREAK] 删除无参 `createDevice` / `createDeviceAsync`；改为必传 `requiredFeatures: Set<Feature>`（可 `emptySet()`）；Present 低层 `*Surfaces.create(..., requiredFeatures)` 对称
+- [BREAK] Native ABI：`kmp_wgpu_device_create(mask)` / `session_create_*(…, mask)` / JNI·wasm 同形；`kmp_wgpu_abi_version` → **2**
+- [ADD] 创建时把 `requiredFeatures` 写入 wgpu `required_features`；成功后 `features.containsAll(required)`；缺则 create 失败（文案含 `required feature not supported` + 名）
+- [ADD] `DeviceFeaturesSample`（可移植开启成功 + 缺失项失败；六项全有则 SKIP）
+- [NOTE] 糖不透传（内部 `emptySet()`）；不扩 Feature 枚举；无「用上」新 TextureFormat；无 optionalFeatures / Adapter
+- [NOTE] H5 宿主须挂 `__kmpWgpu.createDevice(mask)` / `createSession(canvas, mask)`
+
+#### 0.6 · P5 能力矩阵查询（ADR 0007）
+
+- [ADD] `Feature` 精选枚举；`SupportedLimits`；`Device` / `SurfaceDevice`：`availableFeatures` / `hasFeature` / `features` / `limits`
+- [ADD] native：创建时缓存 adapter features + device limits；查询 ABI；`createBuffer` / `createTexture` 超限预检（文案含 `limits exceeded`）
+- [ADD] `DeviceCapsSample`
+
+#### 0.5 · P4 最小细 Present（ADR 0006）
+
+- [ADD] `GpuSurface.getCurrentTexture` / `present` / `preferredFormat` / `resetDriveMode`；`SurfaceTexture`；`SurfaceDevice.createCommandEncoder` + `PresentQueue`
+- [ADD] `FinePresentSample`；与 Fullscreen 互斥可切换；`ModelPass` 分表 Session
+
+#### 0.4 · P3 收齐（ADR 0005）
+
+- [BREAK] Encoder 命令包 **ops version=4 唯一**
+- [ADD] `CommandEncoder.copyBufferToTexture`；`TextureSampleSample` 主路径 B→T
+
+#### 0.3 · P3 / P2（ADR 0004 / 0003）
+
+- [ADD] Sampler / `writeTexture` / 嵌套 BGL；离屏 Render + `copyTextureToBuffer`
+
+#### 0.2 · P1 / P0（ADR 0002 / 0001）
+
+- [ADD] Compute 细 API；`createDevice` + `Buffer`；命名分表 `SurfaceDevice` / `ComputeReadback`
+
+#### ModelPass
+
+- [ADD] 四端 ModelPass：UV + baseColor RGBA + metallic/roughness + 多灯；surface 优先非 sRGB
+
+---
 
 ## 0.1.0 — 2026-11-17 / 11-18
 
-首发：Headless Compute 回读 + FullscreenPass Present（四端）；故意 ABI break（无 liquid / scene / ClearTri）。
+首发：ComputeReadback 回读 + FullscreenPass Present（四端）；故意 ABI break（无 liquid / scene / ClearTri）。
 
-### 分发渠道
+### 分发渠道（历史 · 粗块首发）
 
 | 渠道 | 坐标 / 包 | 状态 |
 |---|---|---|
 | Maven Central | `io.github.sofarnobug:kmp-wgpu:0.1.0` · `kmp-wgpu-surface:0.1.0` | **已发** |
-| git tag | `0.1.0`（含入库 `kmp-wgpu-native/dist/ios/KmpWgpuNative.xcframework`） | **已推** |
-| CocoaPods | `KmpWgpuNative` `0.1.0`（仓根 `KmpWgpuNative.podspec`） | **trunk 已收**（CDN / `pod search` 可能滞后数小时） |
-| ohpm | `@jlj/kmp-wgpu-native@0.1.1` | **已过审公开**（2026-11-18） |
-| npm | `@sofarnobug/kmp-wgpu-native@0.1.0` | **已发**（scope=`sofarnobug`；与 ohpm `@jlj` 不同） |
-| GitHub Release | [0.1.0](https://github.com/SoFarNoBug/kmp-wgpu/releases/tag/0.1.0) | **已建**（2026-11-18） |
+| git tag | `0.1.0`（含入库 xcframework） | **已推** |
+| CocoaPods | `KmpWgpuNative` `0.1.0` | **trunk 已收** |
+| ohpm | `@jlj/kmp-wgpu-native@0.1.1` | **已过审公开** |
+| npm | `@sofarnobug/kmp-wgpu-native@0.1.0` | **已发** |
+| GitHub Release | [0.1.0](https://github.com/SoFarNoBug/kmp-wgpu/releases/tag/0.1.0) | **已建** |
 
 ### 其它
 
-- iOS Pod：最低部署目标 **15.0**；xcframework 仅 **arm64**（含 sim），podspec 排除模拟器 `x86_64`
-- 鸿蒙 ohpm `0.1.1`：相对 `0.1.0` 补 `dependencies: {}`（审核必填）；**已过审**，`ohpm install` 可走公开源
-
-- [ADD] H5/Wasm `ModelPass`：`ModelPass.js.kt` + `build-wasm.sh`（与 Fullscreen 分表；供 Holm ADR 0020）。
+- iOS Pod：最低部署 **15.0**；xcframework 仅 **arm64**（含 sim）
+- 鸿蒙 ohpm `0.1.1`：相对 `0.1.0` 补 `dependencies: {}`；可走公开源
