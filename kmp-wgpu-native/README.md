@@ -53,13 +53,13 @@ JNI 类：**`com.jlj.kmp.wgpu.AndroidWgpuPlatform`**。缺 native → create / t
 
 Fullscreen：`setFragmentShader` 热换片元；未设片元时 `tick` 只清屏。ModelPass 与 Fullscreen **分表**。
 
-## 验收水位（tip）
+## 验收水位（0.6.1 / ABI 2）
 
 - [x] 四端 native 可编通（android / ios / ohos / wasm 脚本）
-- [x] H5 Session + 片元热换 + 空片元清屏
+- [x] H5 Session + 片元热换 + 空片元清屏 + create mask
 - [x] Android arm64 `.so` + JNI
-- [x] iOS device+sim xcframework（0.1.0 曾入库 / trunk）
-- [x] 鸿蒙 aarch64 `.so`（ohpm 0.1.1 已发）
+- [x] iOS device+sim xcframework（git tag `0.6.1`；Trunk 只读）
+- [x] 鸿蒙 aarch64 `.so`（ohpm **0.6.1**）
 - [ ] resize / destroy 专项压测
 
 分发渠道 → 根 [CHANGELOG](../CHANGELOG.md)。

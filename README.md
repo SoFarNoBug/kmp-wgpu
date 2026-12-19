@@ -6,16 +6,16 @@
 
 你可以用它：
 
-- **细 API（主路径）**：按 WebGPU 心智自拼 Device / Buffer / Compute / 离屏 Render / 纹理 / 细 Present / caps 查询（**tip 已到 0.6**）
+- **细 API（主路径）**：按 WebGPU 心智自拼 Device / Buffer / Compute / 离屏 Render / 纹理 / 细 Present / caps / `requiredFeatures`（**0.6.1**）
 - **粗块糖**：无窗口 `ComputeReadback`；全屏片元 `FullscreenPass`；网格 `ModelPass`（与 Fullscreen **分表**）
 
 任意 KMP 工程或原生壳都能接；特效内容、业务算法由你自己写。库不内置特效目录；**不**在本库解析 glTF / PNG。
 
 | | |
 |---|---|
-| Maven（**已发**） | `io.github.sofarnobug:kmp-wgpu:0.1.0` · `kmp-wgpu-surface:0.1.0` |
-| tip / Unreleased | 细 API **0.2–0.6**（P0–P5）+ ModelPass；走本仓 `includeBuild` / 本地狗粮，**尚未**再发 Central |
-| Native（随 0.1 渠道） | Android `.so` · CocoaPods `KmpWgpuNative` `0.1.0` · ohpm `@jlj/kmp-wgpu-native@0.1.1` · npm `@sofarnobug/kmp-wgpu-native@0.1.0` |
+| Maven（**已发**） | `io.github.sofarnobug:kmp-wgpu:0.6.1` · `kmp-wgpu-surface:0.6.1` |
+| Native（同波） | Android AAR jniLibs · Pod `KmpWgpuNative` **`:git`+`:tag => '0.6.1'`** · ohpm `@jlj/kmp-wgpu-native@0.6.1` · npm `@sofarnobug/kmp-wgpu-native@0.6.1` |
+| 相对 0.1.0 | 硬破（命名分表 · ops v4 · ABI 2 · `requiredFeatures` 必传）；未迁宿主勿混用 |
 | 语言 | Kotlin Multiplatform 脸 + Rust/`wgpu` 实现 |
 | License | MIT |
 
@@ -44,7 +44,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 
 ---
 
-## 本库交到哪一步？（tip = Unreleased / 0.6）
+## 本库交到哪一步？（公开发 0.6.1）
 
 | 场景 | 状态 | 说明 |
 |---|---|---|
@@ -53,7 +53,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 | `availableFeatures` / `limits`（超限诚实失败） | **已有** | 0.6 · ADR 0007 |
 | 按表开启 `requiredFeatures` | **已有** | 0.6.1 · ADR 0008；糖不透传 |
 | 全屏片元 / 网格 Present / 无窗口回读糖 | **已有** | FullscreenPass · ModelPass · ComputeReadback |
-| 按表开启 optional feature / 真 Adapter | **规划中** | 0.6+ |
+| `optionalFeatures` / 真 Adapter / 用上新 TextureFormat | **规划中** | 另波 |
 | 系统毛玻璃 / 内置特效目录 / 库内 glTF·PNG | **非目标** | 业务自写 WGSL；解析留给上层 |
 | 完整游戏 / CAD 引擎 | **非目标** | 本库是原语层，不是引擎 |
 
@@ -81,31 +81,31 @@ kmp_wgpu_native（Rust + wgpu 30）
 还要画到屏上            →  再加 kmp-wgpu-surface
 ```
 
-| 模块 | 坐标（已发） | tip 上你得到什么 |
+| 模块 | 坐标（0.6.1） | 你得到什么 |
 |---|---|---|
-| **kmp-wgpu** | `…:kmp-wgpu:0.1.0` | 细 API Device…caps；ComputeReadback 糖 |
-| **kmp-wgpu-surface** | `…:kmp-wgpu-surface:0.1.0` | `*Surfaces`、FullscreenPass、ModelPass、细 Present |
-| **kmp-wgpu-native** | 按端 `.so` / Pod / ohpm / npm | Rust 运行时（Fullscreen / Model **分表**） |
+| **kmp-wgpu** | `…:kmp-wgpu:0.6.1` | 细 API Device…caps / `requiredFeatures`；ComputeReadback 糖 |
+| **kmp-wgpu-surface** | `…:kmp-wgpu-surface:0.6.1` | `*Surfaces`、FullscreenPass、ModelPass、细 Present |
+| **kmp-wgpu-native** | 按端 `.so` / Pod / ohpm / npm | Rust 运行时 ABI 2（Fullscreen / Model **分表**） |
 
 ```kotlin
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.sofarnobug:kmp-wgpu:0.1.0")
-    implementation("io.github.sofarnobug:kmp-wgpu-surface:0.1.0") // Present 时
+    implementation("io.github.sofarnobug:kmp-wgpu:0.6.1")
+    implementation("io.github.sofarnobug:kmp-wgpu-surface:0.6.1") // Present 时
 }
 ```
 
-> **tip（0.2–0.6）**：Central 仍是 0.1.0。联调本仓设 `kmp.wgpu.local=true` + `includeBuild`（Ohos 用 `ohosInclude/`），见 [CONTRIBUTING](CONTRIBUTING.md)。
+> 本地联调未发改动：设 `kmp.wgpu.local=true` + `includeBuild`（Ohos 用 `ohosInclude/`），见 [CONTRIBUTING](CONTRIBUTING.md)。
 
 ### Native 一眼表
 
 | 端 | 怎么加 | 备注 |
 |---|---|---|
 | Android | `jniLibs/**/libkmp_wgpu_native.so`（主推 arm64） | 随 App / AAR |
-| iOS | `pod 'KmpWgpuNative', '0.1.0'`（**xcworkspace**） | CDN 滞后可用 git tag |
-| 鸿蒙 | `ohpm install @jlj/kmp-wgpu-native@0.1.1` | 已发 |
-| H5 | `npm i @sofarnobug/kmp-wgpu-native@0.1.0` | Model 须含 Model 绑定的较新 wasm（tip 重编） |
+| iOS | `pod 'KmpWgpuNative', :git => '…/kmp-wgpu.git', :tag => '0.6.1'`（**xcworkspace**） | Trunk 只读；勿用旧 `pod '…','0.1.0'` 配 0.6.1 Kotlin |
+| 鸿蒙 | `ohpm install @jlj/kmp-wgpu-native@0.6.1` | ABI 2 |
+| H5 | `npm i @sofarnobug/kmp-wgpu-native@0.6.1` | 须含 Model / mask 绑定的 wasm |
 
 ---
 
@@ -114,7 +114,7 @@ dependencies {
 ```text
 ┌─ 细 API Device（无窗口）──────────────────────────┐
 │  createDevice → Buffer / Compute / Render / Texture│
-│  / Sampler / copy* / mapRead / limits（0.6）       │
+│  / Sampler / copy* / mapRead / caps / requiredFeat │
 └────────────────────────────────────────────────────┘
 
 ┌─ ComputeReadback 糖 ───────────────────────────────┐
@@ -187,11 +187,11 @@ println(pass.backendId())
 
 ---
 
-## 能力矩阵（tip）
+## 能力矩阵（0.6.1）
 
 | | Android | iOS | 鸿蒙 | H5 |
 |---|---|---|---|---|
-| 细 API Device…0.6 caps | ✅ | ✅ | ✅ | ✅（仅 Async） |
+| 细 API Device…0.6.1 | ✅ | ✅ | ✅ | ✅（仅 Async） |
 | ComputeReadback | ✅ | ✅ | ✅ | ✅（仅 Async） |
 | FullscreenPass | ✅ | ✅ | ✅ | ✅ |
 | 细 Present（0.5） | ✅ | ✅ | ✅ | ✅ |
@@ -205,8 +205,8 @@ println(pass.backendId())
 **Q. 和直接写 Vulkan / Metal / WebGL 有什么差别？**  
 A. 业务写统一的 **wgpu / WGSL**；后端由 wgpu 选择，算法可跨端复用。
 
-**Q. Maven 0.1.0 和 tip 0.6 什么关系？**  
-A. **Central / Pod / npm / ohpm 公开发的是 0.1.0**（粗块首发）。细 API 0.2–0.6 在 tip / Unreleased，本地 `includeBuild` 联调；再发版前看 CHANGELOG。
+**Q. 0.1.0 和 0.6.1 什么关系？**  
+A. **0.6.1** 是细 API 线首发渠道包（含 ModelPass · ABI 2）。**0.1.0** 仍是粗块首发历史坐标；不要把 0.6.1 Kotlin 配 0.1 native。Holm 等消费方另单抬依赖。
 
 **Q. ModelPass 和 FullscreenPass 能共用 Session 吗？**  
 A. **不能。** 分表创建。色域：优先非 sRGB surface；baseColor `Rgba8Unorm`。

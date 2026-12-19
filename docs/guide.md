@@ -6,41 +6,43 @@
 
 1. **Kotlin Multiplatform**（或单端 Kotlin）宿主。
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
-3. **tip（Unreleased）能力水位：**
+3. **公开发 0.6.1 能力水位：**
    - 粗块：`ComputeReadback` · `FullscreenPass` · `ModelPass`
-   - 细 API：**P0–P5 + 0.6.1**（至 caps 查询与按表开启 `requiredFeatures`）
-4. **公开发 Maven 仍为 0.1.0**；tip 联调用本仓 `includeBuild`（见 CONTRIBUTING）。
+   - 细 API：**P0–P5 + 0.6.1**（caps 查询与按表开启 `requiredFeatures`；Native **ABI 2**）
+4. **相对 0.1.0 硬破**；Kotlin / native 须同波。本地未发改动用 `includeBuild`（见 CONTRIBUTING）。Holm 等消费方**另单**抬依赖。
 
 ## 各端依赖清单
 
 | 端 | Maven | Native | 接完标准 |
 |---|---|---|---|
-| **Android** | `kmp-wgpu`（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（arm64） | 细 API / 糖 / Present；`backendId()` 可读 |
-| **iOS** | 同上（KN / KMP framework） | CocoaPods `KmpWgpuNative` **0.1.0** | `IosSurfaces` + Metal；开 **xcworkspace** |
-| **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.1.1` | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass` |
-| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.1.0`（tip 须重编较新 wasm） | `JsSurfaces` / `ModelPass`；细 API / 糖 **仅 Async**；Model **仅 WebGPU** |
+| **Android** | `kmp-wgpu` **0.6.1**（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（arm64 · ABI 2） | 细 API / 糖 / Present；`backendId()` 可读 |
+| **iOS** | 同上（KN / KMP framework） | Pod `KmpWgpuNative` **`:git` + `:tag => '0.6.1'`** | `IosSurfaces` + Metal；开 **xcworkspace** |
+| **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.6.1` | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass` |
+| **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.6.1` | `JsSurfaces` / `ModelPass`；细 API / 糖 **仅 Async**；Model **仅 WebGPU** |
 
 ```kotlin
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("io.github.sofarnobug:kmp-wgpu:0.1.0")
-    implementation("io.github.sofarnobug:kmp-wgpu-surface:0.1.0") // Present 时
+    implementation("io.github.sofarnobug:kmp-wgpu:0.6.1")
+    implementation("io.github.sofarnobug:kmp-wgpu-surface:0.6.1") // Present 时
 }
 ```
 
 ### iOS
 
+CocoaPods Trunk 对**新版本只读**；正确接法（与 kmp-draco 同形）：
+
 ```ruby
-pod 'KmpWgpuNative', '0.1.0'
+pod 'KmpWgpuNative', :git => 'https://github.com/SoFarNoBug/kmp-wgpu.git', :tag => '0.6.1'
 ```
 
-必须用 `*.xcworkspace`。
+必须用 `*.xcworkspace`。这条 Pod 会带上仓内 `kmp-wgpu-native/dist/ios/KmpWgpuNative.xcframework`。
 
 ### 鸿蒙
 
 ```bash
-ohpm install @jlj/kmp-wgpu-native@0.1.1
+ohpm install @jlj/kmp-wgpu-native@0.6.1
 ```
 
 渲染目标经 **XComponent** 取 `OHNativeWindow`。当前稳妥路径 **GLES + EGL**（Mate 60 Pro 实测 GLES3）。
@@ -48,14 +50,14 @@ ohpm install @jlj/kmp-wgpu-native@0.1.1
 ### H5
 
 ```bash
-npm i @sofarnobug/kmp-wgpu-native@0.1.0
+npm i @sofarnobug/kmp-wgpu-native@0.6.1
 ```
 
-将 `kmp_wgpu_native.js` + `kmp_wgpu_native_bg.wasm` 放到可加载路径，并挂好 `window.__kmpWgpu` 胶水。
+将 `kmp_wgpu_native.js` + `kmp_wgpu_native_bg.wasm` 放到可加载路径，并挂好 `window.__kmpWgpu` 胶水（含 `createDevice(mask)` / `createSession(canvas, mask)`）。
 
 ### 包体积（native 大头）
 
-体积主要来自 **`kmp-wgpu-native`**。本仓 tip 实测（约 2026-12；未压缩）：
+体积主要来自 **`kmp-wgpu-native`**。本仓 0.6.1 约测（约 2026-12；未压缩）：
 
 | 端 / 产物 | 约 |
 |---|---|
@@ -381,7 +383,7 @@ class FullscreenPass(val gpuSurface: GpuSurface) {
 
 ---
 
-## API · 类型水位（tip）
+## API · 类型水位（0.6.1）
 
 | 类型 | 状态 |
 |---|---|
@@ -413,7 +415,7 @@ WgpuRuntime.blockedMessage()
 | 坑 | 现象 | 怎么避 |
 |---|---|---|
 | 只加 Maven、忘 native | create 失败 / UnsatisfiedLinkError | 补 `.so` / Pod / ohpm / wasm |
-| 期望 tip 细 API 却只拉 Central 0.1.0 | 缺符号 / 行为旧 | `includeBuild` 或等再发版 |
+| 0.6.1 Kotlin 配 0.1 native / 旧 Pod | 缺符号 / ABI 错乱 | 四端同波 0.6.1；iOS 用 `:git`+`:tag` |
 | H5 用同步 API | 不可用 | 一律 `*Async` |
 | Android 主线程大 compute | 卡顿 / ANR | 短样本同步；大负载 Async |
 | 回调里直接改 UI | 线程错误 | `onDone` 可能不在调用线程 |

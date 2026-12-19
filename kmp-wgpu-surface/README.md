@@ -9,7 +9,7 @@
 | 鸿蒙 | `OhosSurfaces.create`；`ModelPass.create(nativeWindow, …)` |
 | H5 | `JsSurfaces.create`（异步）；`ModelPass.create(canvas, …)`（仅 WebGPU） |
 
-## 能力（tip）
+## 能力（0.6.1）
 
 | 类型 | 说明 |
 |---|---|

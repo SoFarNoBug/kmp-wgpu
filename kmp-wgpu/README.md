@@ -8,7 +8,7 @@
 - **命名（ADR 0001）**：`Device` 仅细 API；Present 用 `SurfaceDevice`；粗块糖用 `ComputeReadback`
 - **Present**：可选，见 [`../kmp-wgpu-surface`](../kmp-wgpu-surface)
 
-## 当前能力（tip · Unreleased）
+## 当前能力（0.6.1）
 
 | API | 状态 |
 |---|---|

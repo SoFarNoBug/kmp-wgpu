@@ -2,7 +2,7 @@
 
 - Status: Active
 - Date: 2026-12-19
-- Tip / 实现分支: `feat/wgpu-primitives-0.6-p5-ext`（**0.6.1** ADR 0008）
+- Tip / 发行: **0.6.1**（ADR 0008；渠道见 CHANGELOG）· 实现分支曾用 `feat/wgpu-primitives-0.6-p5-ext`
 - Relates: Holm [ADR 0013](https://github.com/SoFarNoBug/kuikly-holm/blob/master/docs/adr/0013-kmp-wgpu-primitives-under-holm.md)；本仓 [CHANGELOG](../CHANGELOG.md) · [guide](guide.md) · [adr/](adr/)
 
 ## 1. 目标
@@ -52,15 +52,15 @@
 
 | 版本 | 切片 | 业务能做什么 | 渠道 |
 |---|---|---|---|
-| **0.1.x** | 粗块首发 | ComputeReadback · FullscreenPass | **已发** Central / Pod / ohpm / npm |
-| **0.2** | **P0 + P1** | Buffer；自拼 Compute 并回读 | tip / Unreleased |
-| **0.3** | **P2 + P3 子集** | 离屏 Render；基础纹理绑定 | tip |
-| **0.4** | **P3 收齐** | `copyBufferToTexture` + ops v4 | tip |
-| **0.5** | **P4 最小** | 细 Present；与糖互斥可切换 | tip |
-| **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | tip 已合入 |
-| **0.6.1** | **P5 扩展** | 按表开启 `requiredFeatures`；缺则 create 失败 | tip（ADR 0008） |
+| **0.1.x** | 粗块首发 | ComputeReadback · FullscreenPass | **已发**（历史） |
+| **0.2** | **P0 + P1** | Buffer；自拼 Compute 并回读 | 随 **0.6.1** 渠道包 |
+| **0.3** | **P2 + P3 子集** | 离屏 Render；基础纹理绑定 | 随 **0.6.1** |
+| **0.4** | **P3 收齐** | `copyBufferToTexture` + ops v4 | 随 **0.6.1** |
+| **0.5** | **P4 最小** | 细 Present；与糖互斥可切换 | 随 **0.6.1** |
+| **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | 随 **0.6.1** |
+| **0.6.1** | **P5 扩展** | 按表开启 `requiredFeatures`；缺则 create 失败 | **渠道包**（ADR 0008） |
 
-ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，再发版时写入发行说明。
+ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道。
 
 ## 4. 切片定义（摘要）
 
@@ -100,14 +100,14 @@ ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，
 ## 7. 进度板
 
 - [x] 0.1.x 粗块首发（渠道见 CHANGELOG）
-- [x] ModelPass（tip；随再发版写入发行说明）
+- [x] ModelPass（随 0.6.1 发行说明）
 - [x] 0.2 · P0 + P1
 - [x] 0.3 · P2 + P3 子集
 - [x] 0.4 · P3 收齐
 - [x] 0.5 · P4 最小细 Present
 - [x] 0.6 · P5 查询波
 - [x] 0.6.1 · P5 扩展（按表开启 `requiredFeatures` · ADR 0008）
-- [ ] 细 API 线再发 Maven / Native 渠道（版本号待定）
+- [x] 细 API 线渠道包 **0.6.1**（Maven / Pod git+tag / ohpm / npm）
 
 ---
 

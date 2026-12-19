@@ -46,7 +46,7 @@ ModelPass：**surface 优先非 sRGB**；baseColor **`Rgba8Unorm`**。
 
 ## 发布
 
-**公开发渠道状态**见根 [CHANGELOG.md](CHANGELOG.md)（当前 **0.1.0** / ohpm **0.1.1**）。tip 上的 0.2–0.6 **尚未**再发 Central。发版前先打 **同版本 git tag**（CocoaPods `s.source` 按 tag 拉仓）。
+**公开发渠道状态**见根 [CHANGELOG.md](CHANGELOG.md)（当前 **0.6.1** / ABI 2）。发版前先打 **同版本 git tag**（CocoaPods 用 `:git` + `:tag` 拉仓内 xcframework；Trunk 只读不推新版）。
 
 ### Maven Central
 
@@ -71,9 +71,10 @@ cd kmp-wgpu-native/ohpm
 - podspec：仓根 `KmpWgpuNative.podspec`
 - xcframework：`build-ios.sh` → `kmp-wgpu-native/dist/ios/`（须进 git，供 tag 检出）
 - iOS 部署下限 **15.0**；模拟器仅 arm64
+- **Trunk 只读**（与 kmp-draco 同）：**不要** `pod trunk push`；消费方：
 
-```bash
-pod trunk push KmpWgpuNative.podspec --allow-warnings
+```ruby
+pod 'KmpWgpuNative', :git => 'https://github.com/SoFarNoBug/kmp-wgpu.git', :tag => '0.6.1'
 ```
 
 ### H5 npm
@@ -101,7 +102,7 @@ kmp.wgpu.local=true
 - 主 settings（Android / iOS / H5）→ `includeBuild` **本仓根**
 - Ohos settings → `includeBuild` **`ohosInclude/`**
 
-关闭 local 后走 Maven：`io.github.sofarnobug:kmp-wgpu*:0.1.0`（公开发；不含 tip 细 API）。
+关闭 local 后走 Maven：`io.github.sofarnobug:kmp-wgpu*:0.6.1`（须配 ABI 2 native）。
 
 ## 文档约定
 

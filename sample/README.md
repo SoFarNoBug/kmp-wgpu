@@ -2,7 +2,7 @@
 
 独立仓冒烟入口（不依赖上层业务壳）。完整接入 → [docs/guide.md](../docs/guide.md)。
 
-当前 tip 水位：**细 API P0–P5（至 0.6）** + ComputeReadback / Fullscreen / Model / 细 Present。
+当前公开发水位：**细 API P0–P5（0.6.1）** + ComputeReadback / Fullscreen / Model / 细 Present。
 
 ## 细 API Device / Buffer（P0）
 
