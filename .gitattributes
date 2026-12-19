@@ -1,0 +1,2 @@
+# wasm-bindgen glue is generated; keep in git for npm, hide from Linguist language bar.
+kmp-wgpu-native/npm/kmp_wgpu_native.js linguist-generated=true

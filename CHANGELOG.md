@@ -3,6 +3,7 @@
 ## Unreleased
 
 - [MODIFY] H5 wasm glue 入库 SoT 仅 `kmp-wgpu-native/npm/`；删除 `kmp-wgpu/src/jsMain/resources/kmp-wgpu-native/` 重复副本；`build-wasm.sh/.ps1` 默认只写 npm（可选 `HOLM_H5_RES`）
+- [MODIFY] `.gitattributes`：`kmp_wgpu_native.js` 标 `linguist-generated`（语言条不计生成胶水）
 
 ## 0.6.1 — 2026-12-19
 
