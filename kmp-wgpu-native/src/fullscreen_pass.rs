@@ -3,7 +3,7 @@
 //! 持有 wgpu Device/Queue/Surface；`set_fragment_shader` / playing / tick。
 //! 无片元时 tick 只清屏（不画 ClearTri）。liquid / scene / ClearTri 已废。
 
-use crate::device_caps::DeviceCaps;
+use crate::device_caps::{self, DeviceCaps};
 use crate::error_bridge::{
     install_uncaptured_handler, validate_wgsl_module, ErrorSink, CODE_SHADER_CUSTOM, CODE_SURFACE,
 };
@@ -62,12 +62,14 @@ pub struct FullscreenSessionCore {
 }
 
 impl FullscreenSessionCore {
+    /// `required_mask`: ADR 0008 精选 Feature 位旗（可 0）；糖路径传 0。
     pub async fn create_with_surface(
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
         width: u32,
         height: u32,
         downlevel_limits: bool,
+        required_mask: u32,
     ) -> Result<Self, String> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
@@ -92,10 +94,13 @@ impl FullscreenSessionCore {
                 .or_worse_values_from(&adapter_limits)
         };
 
+        let required_features =
+            device_caps::validate_required_against_adapter(&adapter, required_mask)?;
+
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("kmp-wgpu-native-session"),
-                required_features: wgpu::Features::empty(),
+                required_features,
                 required_limits,
                 memory_hints: Default::default(),
                 trace: Default::default(),

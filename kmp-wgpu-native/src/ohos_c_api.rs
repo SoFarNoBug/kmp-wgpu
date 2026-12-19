@@ -89,6 +89,7 @@ pub extern "C" fn kmp_wgpu_session_create_ohos(
     native_window: *mut c_void,
     width: u32,
     height: u32,
+    required_features_mask: u32,
 ) -> u64 {
     if native_window.is_null() {
         set_last_create_error("native_window is null");
@@ -114,7 +115,12 @@ pub extern "C" fn kmp_wgpu_session_create_ohos(
         let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
             .map_err(|e| format!("create_surface: {e}"))?;
         let core = pollster::block_on(FullscreenSessionCore::create_with_surface(
-            instance, surface, w, h, false,
+            instance,
+            surface,
+            w,
+            h,
+            false,
+            required_features_mask,
         ))?;
         Ok::<FullscreenSessionCore, String>(core)
     }));
@@ -802,9 +808,9 @@ unsafe fn from_headless<'a>(handle: u64) -> Option<&'a mut HeadlessCompute> {
 }
 
 #[no_mangle]
-pub extern "C" fn kmp_wgpu_device_create() -> u64 {
+pub extern "C" fn kmp_wgpu_device_create(required_features_mask: u32) -> u64 {
     let created = catch_unwind(AssertUnwindSafe(|| {
-        pollster::block_on(HeadlessCompute::create(false))
+        pollster::block_on(HeadlessCompute::create(false, required_features_mask))
     }));
     match created {
         Ok(Ok(session)) => {

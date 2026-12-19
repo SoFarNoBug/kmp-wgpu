@@ -1,4 +1,4 @@
-//! P5 / ADR 0007：精选 features / limits 快照与超限文案。
+//! P5 / ADR 0007–0008：精选 features / limits 快照、mask 映射与超限文案。
 
 /// Kotlin `Feature` 枚举序位 → ABI 位旗（须与 `com.jlj.kmp.wgpu.Feature` 对齐）。
 pub const FEAT_TEXTURE_COMPRESSION_BC: u32 = 1 << 0;
@@ -8,11 +8,112 @@ pub const FEAT_FLOAT32_FILTERABLE: u32 = 1 << 3;
 pub const FEAT_DEPTH32FLOAT_STENCIL8: u32 = 1 << 4;
 pub const FEAT_RG11B10UFLOAT_RENDERABLE: u32 = 1 << 5;
 
+const KNOWN_FEAT_MASK: u32 = FEAT_TEXTURE_COMPRESSION_BC
+    | FEAT_TEXTURE_COMPRESSION_ETC2
+    | FEAT_TEXTURE_COMPRESSION_ASTC
+    | FEAT_FLOAT32_FILTERABLE
+    | FEAT_DEPTH32FLOAT_STENCIL8
+    | FEAT_RG11B10UFLOAT_RENDERABLE;
+
+fn feat_name(bit: u32) -> &'static str {
+    match bit {
+        FEAT_TEXTURE_COMPRESSION_BC => "TextureCompressionBc",
+        FEAT_TEXTURE_COMPRESSION_ETC2 => "TextureCompressionEtc2",
+        FEAT_TEXTURE_COMPRESSION_ASTC => "TextureCompressionAstc",
+        FEAT_FLOAT32_FILTERABLE => "Float32Filterable",
+        FEAT_DEPTH32FLOAT_STENCIL8 => "Depth32FloatStencil8",
+        FEAT_RG11B10UFLOAT_RENDERABLE => "Rg11B10UfloatRenderable",
+        _ => "Unknown",
+    }
+}
+
+/// ABI 短表位旗 → wgpu Features；未知 bit 拒绝。
+pub fn mask_to_wgpu_features(mask: u32) -> Result<wgpu::Features, String> {
+    let unknown = mask & !KNOWN_FEAT_MASK;
+    if unknown != 0 {
+        return Err(format!(
+            "required feature not supported: unknown mask bits=0x{unknown:x}"
+        ));
+    }
+    let mut f = wgpu::Features::empty();
+    if mask & FEAT_TEXTURE_COMPRESSION_BC != 0 {
+        f |= wgpu::Features::TEXTURE_COMPRESSION_BC;
+    }
+    if mask & FEAT_TEXTURE_COMPRESSION_ETC2 != 0 {
+        f |= wgpu::Features::TEXTURE_COMPRESSION_ETC2;
+    }
+    if mask & FEAT_TEXTURE_COMPRESSION_ASTC != 0 {
+        f |= wgpu::Features::TEXTURE_COMPRESSION_ASTC;
+    }
+    if mask & FEAT_FLOAT32_FILTERABLE != 0 {
+        f |= wgpu::Features::FLOAT32_FILTERABLE;
+    }
+    if mask & FEAT_DEPTH32FLOAT_STENCIL8 != 0 {
+        f |= wgpu::Features::DEPTH32FLOAT_STENCIL8;
+    }
+    if mask & FEAT_RG11B10UFLOAT_RENDERABLE != 0 {
+        f |= wgpu::Features::RG11B10UFLOAT_RENDERABLE;
+    }
+    Ok(f)
+}
+
+/// 校验 required mask 均在 adapter 支持集内；缺则文案含 `required feature not supported` + 名。
+pub fn validate_required_against_adapter(
+    adapter: &wgpu::Adapter,
+    required_mask: u32,
+) -> Result<wgpu::Features, String> {
+    let required = mask_to_wgpu_features(required_mask)?;
+    let af = adapter.features();
+    for bit in [
+        FEAT_TEXTURE_COMPRESSION_BC,
+        FEAT_TEXTURE_COMPRESSION_ETC2,
+        FEAT_TEXTURE_COMPRESSION_ASTC,
+        FEAT_FLOAT32_FILTERABLE,
+        FEAT_DEPTH32FLOAT_STENCIL8,
+        FEAT_RG11B10UFLOAT_RENDERABLE,
+    ] {
+        if required_mask & bit == 0 {
+            continue;
+        }
+        let wf = mask_to_wgpu_features(bit).expect("single known bit");
+        if !af.contains(wf) {
+            return Err(format!(
+                "required feature not supported: {}",
+                feat_name(bit)
+            ));
+        }
+    }
+    Ok(required)
+}
+
+fn short_table_mask_from_wgpu(af: wgpu::Features) -> u32 {
+    let mut available = 0u32;
+    if af.contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
+        available |= FEAT_TEXTURE_COMPRESSION_BC;
+    }
+    if af.contains(wgpu::Features::TEXTURE_COMPRESSION_ETC2) {
+        available |= FEAT_TEXTURE_COMPRESSION_ETC2;
+    }
+    if af.contains(wgpu::Features::TEXTURE_COMPRESSION_ASTC) {
+        available |= FEAT_TEXTURE_COMPRESSION_ASTC;
+    }
+    if af.contains(wgpu::Features::FLOAT32_FILTERABLE) {
+        available |= FEAT_FLOAT32_FILTERABLE;
+    }
+    if af.contains(wgpu::Features::DEPTH32FLOAT_STENCIL8) {
+        available |= FEAT_DEPTH32FLOAT_STENCIL8;
+    }
+    if af.contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE) {
+        available |= FEAT_RG11B10UFLOAT_RENDERABLE;
+    }
+    available
+}
+
 #[derive(Clone, Debug)]
 pub struct DeviceCaps {
     /// adapter 快照：机器支持的精选 feature 位集。
     pub available_features: u32,
-    /// 已启用（本波恒 0）。
+    /// 已启用（短表 ∩ device.features）。
     pub enabled_features: u32,
     pub max_texture_dimension_2d: u32,
     pub max_buffer_size: u64,
@@ -22,30 +123,12 @@ pub struct DeviceCaps {
 
 impl DeviceCaps {
     pub fn from_adapter_and_device(adapter: &wgpu::Adapter, device: &wgpu::Device) -> Self {
-        let af = adapter.features();
-        let mut available = 0u32;
-        if af.contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
-            available |= FEAT_TEXTURE_COMPRESSION_BC;
-        }
-        if af.contains(wgpu::Features::TEXTURE_COMPRESSION_ETC2) {
-            available |= FEAT_TEXTURE_COMPRESSION_ETC2;
-        }
-        if af.contains(wgpu::Features::TEXTURE_COMPRESSION_ASTC) {
-            available |= FEAT_TEXTURE_COMPRESSION_ASTC;
-        }
-        if af.contains(wgpu::Features::FLOAT32_FILTERABLE) {
-            available |= FEAT_FLOAT32_FILTERABLE;
-        }
-        if af.contains(wgpu::Features::DEPTH32FLOAT_STENCIL8) {
-            available |= FEAT_DEPTH32FLOAT_STENCIL8;
-        }
-        if af.contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE) {
-            available |= FEAT_RG11B10UFLOAT_RENDERABLE;
-        }
+        let available = short_table_mask_from_wgpu(adapter.features());
+        let enabled = short_table_mask_from_wgpu(device.features());
         let lim = device.limits();
         Self {
             available_features: available,
-            enabled_features: 0,
+            enabled_features: enabled,
             max_texture_dimension_2d: lim.max_texture_dimension_2d,
             max_buffer_size: lim.max_buffer_size,
             max_bind_groups: lim.max_bind_groups,

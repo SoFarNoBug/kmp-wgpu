@@ -6,7 +6,7 @@ package com.jlj.kmp.wgpu
  */
 object ComputePipelineSample {
     fun runSync(input: FloatArray = floatArrayOf(1f, 2f, 3f, 4f)): Result<FloatArray> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(
                 IllegalStateException("createDevice failed (sync unavailable on H5; use runAsync)"),
             )
@@ -29,7 +29,7 @@ object ComputePipelineSample {
         input: FloatArray = floatArrayOf(1f, 2f, 3f, 4f),
         onDone: (Result<FloatArray>) -> Unit,
     ) {
-        createDeviceAsync { created ->
+        createDeviceAsync(emptySet()) { created ->
             val device = created.getOrElse {
                 onDone(Result.failure(it))
                 return@createDeviceAsync

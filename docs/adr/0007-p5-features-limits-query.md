@@ -34,3 +34,5 @@
 - **文档**：roadmap 0.6 = P5 查询波；CONTEXT / guide / CHANGELOG；0006 文末指针本 ADR。
 - **非目标（硬）**：`requestDevice` / 开启 feature、真 Adapter 生命周期、全量 limits、错误码枚举、新 GPU ops、Present configure 字典、并表 Device∪SurfaceDevice、渠道宣称已发 0.6（实现合入前）。
 - Native / 四端须同步查询 ABI + 超限预检；四端 `build-*.sh` 均须可编通后再入库 / 联调。
+
+**Forward:** 按表开启 `requiredFeatures` 见 [ADR 0008](0008-p5-required-features-enable.md)（0.6.1）。

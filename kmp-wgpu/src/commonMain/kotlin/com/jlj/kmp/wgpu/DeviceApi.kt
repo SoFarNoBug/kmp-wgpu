@@ -7,15 +7,18 @@
  */
 
 /**
- * 创建细 API 无窗口 [Device]。
+ * 创建细 API 无窗口 [Device]（ADR 0008：必传 [requiredFeatures]，可 [emptySet]）。
  * Android/iOS/Ohos：同步短路径；H5：无同步 → 用 [createDeviceAsync]。
  */
-expect fun createDevice(): Device?
+expect fun createDevice(requiredFeatures: Set<Feature>): Device?
 
 /**
  * 异步创建细 API [Device]。[onDone] 可能不在调用线程。
  */
-expect fun createDeviceAsync(onDone: (Result<Device>) -> Unit)
+expect fun createDeviceAsync(
+    requiredFeatures: Set<Feature>,
+    onDone: (Result<Device>) -> Unit,
+)
 
 /**
  * 在 [Device] 上创建 Buffer。

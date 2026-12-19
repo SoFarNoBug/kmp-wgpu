@@ -53,7 +53,8 @@ mod ohos_c_api;
 pub const BACKEND_ID: &str = "wgpu-m0";
 
 pub(crate) fn abi_version_inner() -> u32 {
-    1
+    // 2: ADR 0008 create 带 required_features mask
+    2
 }
 
 pub(crate) fn has_wgpu_inner() -> u32 {
@@ -113,7 +114,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_one() {
-        assert_eq!(abi_version_inner(), 1);
+    fn abi_version_is_two() {
+        assert_eq!(abi_version_inner(), 2);
     }
 }

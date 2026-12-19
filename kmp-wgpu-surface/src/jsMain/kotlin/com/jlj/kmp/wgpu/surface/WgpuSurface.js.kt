@@ -1,7 +1,9 @@
 package com.jlj.kmp.wgpu.surface
 
+import com.jlj.kmp.wgpu.Feature
 import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.WgpuRuntime
+import com.jlj.kmp.wgpu.featureBits
 import com.jlj.kmp.wgpu.jsPlatform
 import org.w3c.dom.HTMLCanvasElement
 
@@ -16,6 +18,7 @@ object JsSurfaces {
         canvas: HTMLCanvasElement,
         width: Int,
         height: Int,
+        requiredFeatures: Set<Feature>,
         onSuccess: (GpuSurface) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -25,6 +28,7 @@ object JsSurfaces {
         }
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
+        val mask = featureBits(requiredFeatures)
         val ok = { session: dynamic, _: String ->
             val device = SurfaceDevice.wrap(session as Any, jsPlatform())
             onSuccess(
@@ -37,7 +41,7 @@ object JsSurfaces {
         val err = { message: String -> onError(message) }
         js(
             """
-            (function(canvas, w, h, ok, err) {
+            (function(canvas, w, h, mask, ok, err) {
               var rt = window.__kmpWgpu;
               if (!rt || typeof rt.createSession !== 'function') {
                 err('kmp-wgpu-native createSession missing');
@@ -45,7 +49,7 @@ object JsSurfaces {
               }
               canvas.width = Math.max(1, w | 0);
               canvas.height = Math.max(1, h | 0);
-              Promise.resolve(rt.createSession(canvas)).then(
+              Promise.resolve(rt.createSession(canvas, mask)).then(
                 function(session) {
                   var backend = 'wgpu-m0';
                   try {
@@ -67,10 +71,11 @@ object JsSurfaces {
                 HTMLCanvasElement,
                 Int,
                 Int,
+                Int,
                 (dynamic, String) -> Unit,
                 (String) -> Unit,
             ) -> Unit,
-            >()(canvas, w, h, ok, err)
+            >()(canvas, w, h, mask, ok, err)
     }
 }
 

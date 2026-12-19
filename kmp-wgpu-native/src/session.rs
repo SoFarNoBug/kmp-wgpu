@@ -16,7 +16,11 @@ pub struct KmpWgpuSession {
 #[wasm_bindgen]
 impl KmpWgpuSession {
     /// 异步创建 Session；`target` 为 `HtmlCanvasElement` 或 `OffscreenCanvas`。
-    pub async fn create(target: JsValue) -> Result<KmpWgpuSession, JsValue> {
+    /// `required_features`：ADR 0008 精选 Feature 位旗（可 0）。
+    pub async fn create(
+        target: JsValue,
+        required_features: u32,
+    ) -> Result<KmpWgpuSession, JsValue> {
         console_error_panic_hook::set_once();
         if let Ok(canvas) = target.clone().dyn_into::<HtmlCanvasElement>() {
             let width = canvas.width().max(1);
@@ -25,6 +29,7 @@ impl KmpWgpuSession {
                 wgpu::SurfaceTarget::Canvas(canvas),
                 width,
                 height,
+                required_features,
             )
             .await;
         }
@@ -35,6 +40,7 @@ impl KmpWgpuSession {
                 wgpu::SurfaceTarget::OffscreenCanvas(canvas),
                 width,
                 height,
+                required_features,
             )
             .await;
         }
@@ -47,6 +53,7 @@ impl KmpWgpuSession {
         target: wgpu::SurfaceTarget<'static>,
         width: u32,
         height: u32,
+        required_features: u32,
     ) -> Result<KmpWgpuSession, JsValue> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL;
@@ -54,9 +61,16 @@ impl KmpWgpuSession {
         let surface = instance
             .create_surface(target)
             .map_err(|e| JsValue::from_str(&format!("create_surface: {e}")))?;
-        let inner = FullscreenSessionCore::create_with_surface(instance, surface, width, height, true)
-            .await
-            .map_err(|e| JsValue::from_str(&e))?;
+        let inner = FullscreenSessionCore::create_with_surface(
+            instance,
+            surface,
+            width,
+            height,
+            true,
+            required_features,
+        )
+        .await
+        .map_err(|e| JsValue::from_str(&e))?;
         Ok(Self { inner })
     }
 
@@ -197,9 +211,10 @@ pub struct OffscreenDeviceSession {
 #[wasm_bindgen(js_class = OffscreenDeviceSession)]
 impl OffscreenDeviceSession {
     /// 无 canvas 建 Device/Queue（WebGPU / WebGL 回退由实例 backends 决定）。
-    pub async fn create() -> Result<OffscreenDeviceSession, JsValue> {
+    /// `required_features`：ADR 0008 精选 Feature 位旗（可 0）。
+    pub async fn create(required_features: u32) -> Result<OffscreenDeviceSession, JsValue> {
         console_error_panic_hook::set_once();
-        let inner = HeadlessCompute::create(true)
+        let inner = HeadlessCompute::create(true, required_features)
             .await
             .map_err(|e| JsValue::from_str(&e))?;
         Ok(Self { inner })

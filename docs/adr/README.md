@@ -10,6 +10,7 @@
 | [0004](0004-texture-sample-fine-api.md) | 纹理采样子集 | 0.3 P3 |
 | [0005](0005-p3-complete-copy-buffer-to-texture.md) | `copyBufferToTexture` · ops v4 | 0.4 |
 | [0006](0006-p4-minimal-fine-present.md) | 最小细 Present | 0.5 |
-| [0007](0007-p5-features-limits-query.md) | features / limits 查询 | 0.6（当前 tip） |
+| [0007](0007-p5-features-limits-query.md) | features / limits 查询 | 0.6 |
+| [0008](0008-p5-required-features-enable.md) | 按表开启 `requiredFeatures` | **0.6.1** |
 
 ADR 正文是历史定案，**不要**为叙事刷新而改写已接受结论；产品现状以 README / guide / CHANGELOG / Roadmap 为准。

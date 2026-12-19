@@ -91,7 +91,7 @@ import kotlinx.cinterop.usePinned
 
 actual typealias WgpuHandle = Long
 
-actual fun currentThreadId(): Long = platform.posix.pthread_self().toLong()
+actual fun currentThreadId(): Long = platform.posix.pthread_self()!!.rawValue.toLong()
 
 object IosWgpuPlatform : WgpuPlatform {
     @Volatile
@@ -124,9 +124,11 @@ object IosWgpuPlatform : WgpuPlatform {
         runCatching { kmp_wgpu_session_destroy(handle.toULong()) }
     }
 
-    override fun createOffscreenDevice(): WgpuHandle {
+    override fun createOffscreenDevice(requiredFeaturesMask: Int): WgpuHandle {
         if (!isLibraryLoaded()) return 0L
-        return runCatching { kmp_wgpu_device_create().toLong() }.getOrDefault(0L)
+        return runCatching {
+            kmp_wgpu_device_create(requiredFeaturesMask.toUInt()).toLong()
+        }.getOrDefault(0L)
     }
 
     override fun destroyOffscreenDevice(handle: WgpuHandle) {
@@ -156,7 +158,7 @@ object IosWgpuPlatform : WgpuPlatform {
                     deviceHandle.toULong(),
                     bufferHandle.toULong(),
                     offset.toULong(),
-                    pinned.addressOf(0),
+                    pinned.addressOf(0).reinterpret(),
                     data.size.toUInt(),
                 ) == 1u
             }.getOrDefault(false)
@@ -324,7 +326,7 @@ object IosWgpuPlatform : WgpuPlatform {
                     width.toUInt(),
                     height.toUInt(),
                     depth.toUInt(),
-                    pinned.addressOf(0),
+                    pinned.addressOf(0).reinterpret(),
                     data.size.toUInt(),
                     dataOffset.toUInt(),
                     bytesPerRow.toUInt(),
@@ -340,7 +342,7 @@ object IosWgpuPlatform : WgpuPlatform {
             descriptor.usePinned { pinned ->
                 kmp_wgpu_device_create_sampler(
                     deviceHandle.toULong(),
-                    pinned.addressOf(0),
+                    pinned.addressOf(0).reinterpret(),
                     descriptor.size.toUInt(),
                 ).toLong()
             }
@@ -552,13 +554,19 @@ object IosWgpuPlatform : WgpuPlatform {
         }
     }
 
-    fun createSurfaceDeviceFromMetalLayer(layer: COpaquePointer?, width: Int, height: Int): SurfaceDevice? {
+    fun createSurfaceDeviceFromMetalLayer(
+        layer: COpaquePointer?,
+        width: Int,
+        height: Int,
+        requiredFeaturesMask: Int = 0,
+    ): SurfaceDevice? {
         if (layer == null || !isLibraryLoaded()) return null
         val handle = runCatching {
             kmp_wgpu_session_create_metal(
                 layer,
                 width.coerceAtLeast(1).toUInt(),
                 height.coerceAtLeast(1).toUInt(),
+                requiredFeaturesMask.toUInt(),
             ).toLong()
         }.getOrDefault(0L)
         if (handle == 0L) return null

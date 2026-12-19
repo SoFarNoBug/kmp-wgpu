@@ -19,7 +19,7 @@ private val headlessQueue =
     dispatch_queue_create("com.jlj.kmp.wgpu.headless", null)
 
 actual fun createComputeReadback(): ComputeReadback? {
-    val device = createDevice() ?: return null
+    val device = createDevice(emptySet()) ?: return null
     return ComputeReadback(device)
 }
 

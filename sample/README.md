@@ -69,6 +69,18 @@ DeviceCapsSample.runFailureOverTextureSize()
 DeviceCapsSample.runAsync { result -> result.onSuccess { /* ok */ } }
 ```
 
+## Device features enable（0.6.1）
+
+```kotlin
+import com.jlj.kmp.wgpu.DeviceFeaturesSample
+
+DeviceFeaturesSample.runSync().onSuccess { println(it) } // 或 SKIP
+DeviceFeaturesSample.runFailureSync().onSuccess { println(it) } // 失败或 SKIP
+DeviceFeaturesSample.runAsync { result -> result.onSuccess { /* ok */ } }
+```
+
+H5 宿主须 `__kmpWgpu.createDevice(mask)` → `OffscreenDeviceSession.create(mask)`。
+
 ## ComputeReadback 糖
 
 ```kotlin
@@ -81,7 +93,7 @@ ComputeReadbackSample.run { result ->
 
 ## Present · FullscreenPass
 
-1. `AndroidSurfaces.create(surface, w, h)` / `JsSurfaces.create(...)` → `GpuSurface`
+1. `AndroidSurfaces.create(surface, w, h, emptySet())` / `JsSurfaces.create(..., emptySet(), ...)` → `GpuSurface`
 2. `FullscreenPass(gpu).setFragmentShader(solidFs)`
 3. 每帧 `tick(dt)`
 

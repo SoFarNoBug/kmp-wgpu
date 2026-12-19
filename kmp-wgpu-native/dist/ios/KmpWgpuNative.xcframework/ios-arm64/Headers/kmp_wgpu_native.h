@@ -18,18 +18,28 @@ uint32_t kmp_wgpu_has_wgpu(void);
  * @param metal_layer  CAMetalLayer* (not retained by Rust; must outlive the session)
  * @param width        pixel width (>=1)
  * @param height       pixel height (>=1)
+ * @param required_features_mask  ADR 0008 Feature 位旗（可 0）
  * @return opaque handle, or 0 on failure
  */
-uint64_t kmp_wgpu_session_create_metal(void *metal_layer, uint32_t width, uint32_t height);
+uint64_t kmp_wgpu_session_create_metal(
+    void *metal_layer,
+    uint32_t width,
+    uint32_t height,
+    uint32_t required_features_mask);
 
 /**
  * Create a Present Session bound to an OHNativeWindow (HarmonyOS / ADR 0010).
  * @param native_window  OHNativeWindow* from XComponent OnSurfaceCreated (must outlive session)
  * @param width          pixel width (>=1)
  * @param height         pixel height (>=1)
+ * @param required_features_mask  ADR 0008 Feature 位旗（可 0）
  * @return opaque handle, or 0 on failure
  */
-uint64_t kmp_wgpu_session_create_ohos(void *native_window, uint32_t width, uint32_t height);
+uint64_t kmp_wgpu_session_create_ohos(
+    void *native_window,
+    uint32_t width,
+    uint32_t height,
+    uint32_t required_features_mask);
 
 /**
  * Last create_metal / create_ohos / create_android failure reason (NUL-terminated UTF-8).
@@ -105,9 +115,10 @@ uint32_t kmp_wgpu_session_last_error_message(uint64_t handle, char *out_buf, uin
 
 /**
  * Offscreen Device（细 API Device / ComputeReadback 糖）：无 Surface；与 Present Session 分表。
+ * @param required_features_mask  ADR 0008 Feature 位旗（可 0）
  * @return opaque handle, or 0 on failure（文案见 kmp_wgpu_last_create_error）
  */
-uint64_t kmp_wgpu_device_create(void);
+uint64_t kmp_wgpu_device_create(uint32_t required_features_mask);
 
 void kmp_wgpu_device_destroy(uint64_t handle);
 

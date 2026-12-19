@@ -45,10 +45,20 @@ object AndroidWgpuPlatform : WgpuPlatform {
         runCatching { nativeDestroy(handle) }
     }
 
-    fun createSurfaceDeviceFromSurface(surface: Surface, width: Int, height: Int): SurfaceDevice? {
+    fun createSurfaceDeviceFromSurface(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        requiredFeaturesMask: Int = 0,
+    ): SurfaceDevice? {
         if (!isLibraryLoaded()) return null
         val handle = runCatching {
-            nativeCreate(surface, width.coerceAtLeast(1), height.coerceAtLeast(1))
+            nativeCreate(
+                surface,
+                width.coerceAtLeast(1),
+                height.coerceAtLeast(1),
+                requiredFeaturesMask,
+            )
         }.getOrDefault(0L)
         if (handle == 0L) return null
         return SurfaceDevice(handle, this)
@@ -112,9 +122,9 @@ object AndroidWgpuPlatform : WgpuPlatform {
     }
 
     /** 无窗口 Device / ComputeReadback 共用句柄 · 与 Surface Session 分表。 */
-    override fun createOffscreenDevice(): WgpuHandle {
+    override fun createOffscreenDevice(requiredFeaturesMask: Int): WgpuHandle {
         if (!isLibraryLoaded()) return 0L
-        return runCatching { nativeCreateOffscreenDevice() }.getOrDefault(0L)
+        return runCatching { nativeCreateOffscreenDevice(requiredFeaturesMask) }.getOrDefault(0L)
     }
 
     override fun destroyOffscreenDevice(handle: WgpuHandle) {
@@ -541,7 +551,12 @@ object AndroidWgpuPlatform : WgpuPlatform {
 
     private external fun nativeAbiVersion(): Int
     private external fun nativeHasWgpu(): Int
-    private external fun nativeCreate(surface: Surface, width: Int, height: Int): Long
+    private external fun nativeCreate(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        requiredFeaturesMask: Int,
+    ): Long
     private external fun nativeLastCreateError(): String
     private external fun nativeDestroy(handle: Long)
     private external fun nativeResize(handle: Long, width: Int, height: Int)
@@ -561,7 +576,7 @@ object AndroidWgpuPlatform : WgpuPlatform {
     private external fun nativeLastErrorCode(handle: Long): String
     private external fun nativeLastErrorMessage(handle: Long): String
     private external fun nativeDrainErrors(handle: Long): Array<String>
-    private external fun nativeCreateOffscreenDevice(): Long
+    private external fun nativeCreateOffscreenDevice(requiredFeaturesMask: Int): Long
     private external fun nativeDestroyOffscreenDevice(handle: Long)
     private external fun nativeOffscreenBackendId(handle: Long): String
     private external fun nativeDeviceAvailableFeatures(handle: Long): Int

@@ -6,17 +6,20 @@ private val deviceExecutor = Executors.newSingleThreadExecutor { r ->
     Thread(r, "kmp-wgpu-device").apply { isDaemon = true }
 }
 
-actual fun createDevice(): Device? {
+actual fun createDevice(requiredFeatures: Set<Feature>): Device? {
     if (!WgpuRuntime.isAvailable()) return null
-    val handle = AndroidWgpuPlatform.createOffscreenDevice()
+    val handle = AndroidWgpuPlatform.createOffscreenDevice(featureBits(requiredFeatures))
     if (handle == 0L) return null
     return wrapOffscreenDevice(handle, AndroidWgpuPlatform)
 }
 
-actual fun createDeviceAsync(onDone: (Result<Device>) -> Unit) {
+actual fun createDeviceAsync(
+    requiredFeatures: Set<Feature>,
+    onDone: (Result<Device>) -> Unit,
+) {
     deviceExecutor.execute {
         try {
-            val device = createDevice()
+            val device = createDevice(requiredFeatures)
             if (device == null) {
                 val err = AndroidWgpuPlatform.lastCreateError().ifBlank {
                     WgpuRuntime.blockedMessage()

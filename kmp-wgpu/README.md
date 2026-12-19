@@ -18,6 +18,8 @@
 | `Sampler` / `queue.writeTexture` / 嵌套 BGL / `TexelCopy*` | **有**（P3） |
 | `CommandEncoder.copyBufferToTexture` / ops **v4** | **有**（0.4） |
 | `availableFeatures` / `features` / `limits` | **有**（0.6；Device + SurfaceDevice） |
+| `createDevice(requiredFeatures)` 按表开启 | **有**（0.6.1；缺则失败；糖不透传） |
+| `DeviceFeaturesSample` | 0.6.1 冒烟（开启 + 缺失失败 / SKIP） |
 | `ComputeReadback` 糖 | **有**（内部走细 API） |
 | 细 Present | **有**（0.5；见 `kmp-wgpu-surface`） |
 

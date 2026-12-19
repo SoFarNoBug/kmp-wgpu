@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased（tip · 细 API 0.2–0.6）
+## Unreleased（tip · 细 API 0.2–0.6.1）
 
 > **公开发渠道仍为下方 0.1.0 / ohpm 0.1.1。** 下列条目在 tip 分支可用（本地 `includeBuild` / 重编 native）；再发版前同步版本号与渠道表。
+
+### 0.6.1 · P5 扩展：按表开启（ADR 0008）
+
+- [BREAK] 删除无参 `createDevice` / `createDeviceAsync`；改为必传 `requiredFeatures: Set<Feature>`（可 `emptySet()`）；Present 低层 `*Surfaces.create(..., requiredFeatures)` 对称
+- [BREAK] Native ABI：`kmp_wgpu_device_create(mask)` / `session_create_*(…, mask)` / JNI·wasm 同形；`kmp_wgpu_abi_version` → **2**
+- [ADD] 创建时把 `requiredFeatures` 写入 wgpu `required_features`；成功后 `features.containsAll(required)`；缺则 create 失败（文案含 `required feature not supported` + 名）
+- [ADD] `DeviceFeaturesSample`（可移植开启成功 + 缺失项失败；六项全有则 SKIP）
+- [NOTE] 糖不透传（内部 `emptySet()`）；不扩 Feature 枚举；无「用上」新 TextureFormat；无 optionalFeatures / Adapter
+- [NOTE] H5 宿主须挂 `__kmpWgpu.createDevice(mask)` / `createSession(canvas, mask)`
 
 ### 0.6 · P5 能力矩阵查询（ADR 0007）
 

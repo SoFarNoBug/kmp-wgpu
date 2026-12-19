@@ -10,7 +10,7 @@ object RenderPipelineSample {
     private const val H = 64
 
     fun runSync(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(
                 IllegalStateException("createDevice failed (sync unavailable on H5; use runAsync)"),
             )
@@ -25,7 +25,7 @@ object RenderPipelineSample {
     }
 
     fun runAsync(onDone: (Result<Unit>) -> Unit) {
-        createDeviceAsync { created ->
+        createDeviceAsync(emptySet()) { created ->
             val device = created.getOrElse {
                 onDone(Result.failure(it))
                 return@createDeviceAsync
@@ -50,7 +50,7 @@ object RenderPipelineSample {
 
     /** 故意失败：非法 texture format。 */
     fun runFailurePath(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             runCatching {

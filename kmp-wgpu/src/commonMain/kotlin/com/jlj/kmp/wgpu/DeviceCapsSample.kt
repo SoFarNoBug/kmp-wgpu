@@ -7,7 +7,7 @@ package com.jlj.kmp.wgpu
  */
 object DeviceCapsSample {
     fun runSync(): Result<String> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(
                 IllegalStateException("createDevice failed (sync unavailable on H5; use runAsync)"),
             )
@@ -19,7 +19,7 @@ object DeviceCapsSample {
     }
 
     fun runAsync(onDone: (Result<String>) -> Unit) {
-        createDeviceAsync { created ->
+        createDeviceAsync(emptySet()) { created ->
             val device = created.getOrElse {
                 onDone(Result.failure(it))
                 return@createDeviceAsync
@@ -33,7 +33,7 @@ object DeviceCapsSample {
     }
 
     fun runFailureOverBufferSize(): Result<String> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             device.ensureOwnerThread()
@@ -61,7 +61,7 @@ object DeviceCapsSample {
     }
 
     fun runFailureOverTextureSize(): Result<String> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             device.ensureOwnerThread()
@@ -104,9 +104,10 @@ object DeviceCapsSample {
         require(lim.maxComputeWorkgroupsPerDimension >= 1) {
             "maxComputeWorkgroupsPerDimension invalid"
         }
-        // 本波未 request optional → enabled 应为空
-        require(device.features.isEmpty()) { "enabled features should be empty in 0.6" }
-        // available 可读（可空，视机型）
+        // emptySet() 创建 → enabled 应为空/近空（0.6.1 开启见 DeviceFeaturesSample）
+        require(device.features.isEmpty()) {
+            "enabled features should be empty when requiredFeatures=emptySet"
+        }
         val avail = device.availableFeatures
         val buf = device.createBuffer(
             sizeBytes = 16L,

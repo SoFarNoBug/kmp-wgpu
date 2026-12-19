@@ -8,7 +8,7 @@
 2. 按端打入 **native**（`.so` / xcframework / wasm）。只加 Maven、不带 native → create 失败或 `UnsatisfiedLinkError`。
 3. **tip（Unreleased）能力水位：**
    - 粗块：`ComputeReadback` · `FullscreenPass` · `ModelPass`
-   - 细 API：**P0–P5**（Device/Buffer → Compute → 离屏 Render → 纹理/B→T → 细 Present → caps 查询）
+   - 细 API：**P0–P5 + 0.6.1**（至 caps 查询与按表开启 `requiredFeatures`）
 4. **公开发 Maven 仍为 0.1.0**；tip 联调用本仓 `includeBuild`（见 CONTRIBUTING）。
 
 ## 各端依赖清单
@@ -121,8 +121,8 @@ expect object WgpuRuntime {
 > **Breaking（P3）：** `writeBuffer` / `writeTexture` 挂在 **`Queue`**（近 WebGPU）。
 
 ```kotlin
-createDevice(): Device?                    // H5 → createDeviceAsync
-createDeviceAsync { result -> … }
+createDevice(requiredFeatures): Device?   // 可 emptySet()；H5 → createDeviceAsync
+createDeviceAsync(requiredFeatures) { result -> … }
 
 device.createBuffer(sizeBytes, usage)
 device.queue.writeBuffer(buffer, offset, bytes)
@@ -133,9 +133,10 @@ device.destroy()
 | 规则 | 说明 |
 |---|---|
 | 命名 | `Device` **仅**细 API；Present 用 `SurfaceDevice` |
+| requiredFeatures | 必传；缺支持 → create 失败（文案含 `required feature not supported`）；成功 → `features.containsAll(required)` |
 | 线程 | 创建线程亲和；跨线程 → `IllegalStateException` |
-| 冒烟 | `DeviceBufferSample` |
-| H5 | 宿主挂 `__kmpWgpu.createDevice` → `OffscreenDeviceSession.create()` |
+| 冒烟 | `DeviceBufferSample` · `DeviceFeaturesSample` |
+| H5 | 宿主挂 `__kmpWgpu.createDevice(mask)` → `OffscreenDeviceSession.create(mask)` |
 
 ---
 
@@ -294,25 +295,27 @@ gpuSurface.resetDriveMode()
 
 ---
 
-## API · 能力查询（P5 / 0.6 · ADR 0007）
+## API · 能力查询与开启（P5 / 0.6–0.6.1 · ADR 0007/0008）
 
 ```kotlin
-val device = createDevice() ?: return
+val device = createDevice(emptySet()) ?: return
 val lim = device.limits
 println(lim.maxTextureDimension2D)
 println(device.hasFeature(Feature.TextureCompressionAstc)) // 机器是否支持（未必已启用）
-println(device.features) // 本波已启用 ≈ 空
-// createBuffer / createTexture 超限 → 失败，消息含 "limits exceeded"
+println(device.features) // emptySet() 创建 ≈ 空
+// 开启：createDevice(setOf(Feature.TextureCompressionAstc))
+// 超限：createBuffer / createTexture → 消息含 "limits exceeded"
 ```
 
 | 规则 | 说明 |
 |---|---|
 | `availableFeatures` | 创建时 adapter 快照（精选 `Feature`） |
-| `features` | 已启用；0.6 占位，空/近空 |
+| `features` | 已启用；`emptySet()` 创建空/近空；有 required 则 `containsAll` |
+| `requiredFeatures` | 创建必传；缺支持 → create 失败 |
 | `limits` | Device **夹紧后**精选字段 |
 | 挂载 | `Device` 与 `SurfaceDevice` 同一套；分表不混句柄 |
-| Sample | `DeviceCapsSample` |
-| 非目标 | `requestDevice` / 开启 feature、真 Adapter、全量 limits、错误码枚举 |
+| Sample | `DeviceCapsSample` · `DeviceFeaturesSample` |
+| 非目标 | `optionalFeatures`、真 Adapter、全量 limits、错误码枚举 |
 
 ---
 
@@ -320,10 +323,10 @@ println(device.features) // 本波已启用 ≈ 空
 
 | 端 | 对象 | 创建 | 错误 |
 |---|---|---|---|
-| Android | `AndroidSurfaces` | `create` / `createFullscreenPass` / `createModelPass` | `lastCreateError()` |
-| iOS | `IosSurfaces` | `create(metalLayer, w, h)`；`ModelPass.create(...)` | `lastCreateError()` |
-| 鸿蒙 | `OhosSurfaces` | `create(nativeWindow, w, h)`；`ModelPass.create(...)` | `lastCreateError()` |
-| H5 | `JsSurfaces` | `create(canvas, …)`（异步）；`ModelPass.create(canvas, …)`（仅 WebGPU） | `onError(message)` |
+| Android | `AndroidSurfaces` | `create(…, requiredFeatures)` / `createFullscreenPass`（糖，内部 empty） / `createModelPass` | `lastCreateError()` |
+| iOS | `IosSurfaces` | `create(metalLayer, w, h, requiredFeatures)`；`ModelPass.create(...)` | `lastCreateError()` |
+| 鸿蒙 | `OhosSurfaces` | `create(nativeWindow, w, h, requiredFeatures)`；`ModelPass.create(...)` | `lastCreateError()` |
+| H5 | `JsSurfaces` | `create(canvas, …, requiredFeatures, …)`（异步）；`ModelPass.create(...)`（仅 WebGPU） | `onError(message)` |
 
 宽高内部 `coerceAtLeast(1)`。`SurfaceConfiguration` **仅宽高**。
 

@@ -6,7 +6,7 @@ package com.jlj.kmp.wgpu
  */
 object DeviceBufferSample {
     fun runSync(): Result<String> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(
                 IllegalStateException("createDevice failed (sync unavailable on H5; use runAsync)"),
             )
@@ -28,7 +28,7 @@ object DeviceBufferSample {
     }
 
     fun runAsync(onDone: (Result<String>) -> Unit) {
-        createDeviceAsync { created ->
+        createDeviceAsync(emptySet()) { created ->
             val device = created.getOrElse {
                 onDone(Result.failure(it))
                 return@createDeviceAsync

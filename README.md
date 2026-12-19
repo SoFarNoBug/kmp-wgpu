@@ -50,7 +50,8 @@ kmp_wgpu_native（Rust + wgpu 30）
 |---|---|---|
 | 自拼 Compute / 离屏 Render / 纹理采样 / B→T | **已有** | 细 API P0–P3 · 0.4；见 guide |
 | 细 Present（getCurrentTexture → encode → present） | **已有** | 0.5 · ADR 0006；与糖互斥可切换 |
-| `availableFeatures` / `limits`（超限诚实失败） | **已有** | 0.6 · ADR 0007；不开 `requiredFeatures` |
+| `availableFeatures` / `limits`（超限诚实失败） | **已有** | 0.6 · ADR 0007 |
+| 按表开启 `requiredFeatures` | **已有** | 0.6.1 · ADR 0008；糖不透传 |
 | 全屏片元 / 网格 Present / 无窗口回读糖 | **已有** | FullscreenPass · ModelPass · ComputeReadback |
 | 按表开启 optional feature / 真 Adapter | **规划中** | 0.6+ |
 | 系统毛玻璃 / 内置特效目录 / 库内 glTF·PNG | **非目标** | 业务自写 WGSL；解析留给上层 |
@@ -178,9 +179,9 @@ println(pass.backendId())
 | 端 | 工厂 |
 |---|---|
 | Android | `AndroidSurfaces.create` / `createFullscreenPass` |
-| iOS | `IosSurfaces.create(metalLayer, w, h)` |
-| 鸿蒙 | `OhosSurfaces.create(nativeWindow, w, h)` |
-| H5 | `JsSurfaces.create(canvas, w, h, onSuccess, onError)` |
+| iOS | `IosSurfaces.create(metalLayer, w, h, emptySet())` |
+| 鸿蒙 | `OhosSurfaces.create(nativeWindow, w, h, emptySet())` |
+| H5 | `JsSurfaces.create(canvas, w, h, emptySet(), onSuccess, onError)` |
 
 尚未设片元时，`tick` **只清屏**。改 Rust 后须重跑 `kmp-wgpu-native/build-*.sh`。
 

@@ -7,7 +7,7 @@
 actual fun createComputeReadback(): ComputeReadback? = null
 
 actual fun createComputeReadbackAsync(onDone: (Result<ComputeReadback>) -> Unit) {
-    createDeviceAsync { created ->
+    createDeviceAsync(emptySet()) { created ->
         onDone(created.map { ComputeReadback(it) })
     }
 }

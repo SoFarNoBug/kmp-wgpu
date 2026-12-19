@@ -2,7 +2,7 @@
 
 - Status: Active
 - Date: 2026-12-19
-- Tip branch: `feat/wgpu-primitives-0.6`（查询波已合入 tip）
+- Tip / 实现分支: `feat/wgpu-primitives-0.6-p5-ext`（**0.6.1** ADR 0008）
 - Relates: Holm [ADR 0013](https://github.com/SoFarNoBug/kuikly-holm/blob/master/docs/adr/0013-kmp-wgpu-primitives-under-holm.md)；本仓 [CHANGELOG](../CHANGELOG.md) · [guide](guide.md) · [adr/](adr/)
 
 ## 1. 目标
@@ -57,8 +57,8 @@
 | **0.3** | **P2 + P3 子集** | 离屏 Render；基础纹理绑定 | tip |
 | **0.4** | **P3 收齐** | `copyBufferToTexture` + ops v4 | tip |
 | **0.5** | **P4 最小** | 细 Present；与糖互斥可切换 | tip |
-| **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | tip（当前） |
-| **0.6+** | **P5 扩展** | 按表开启 optional feature | 未开 |
+| **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | tip 已合入 |
+| **0.6.1** | **P5 扩展** | 按表开启 `requiredFeatures`；缺则 create 失败 | tip（ADR 0008） |
 
 ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，再发版时写入发行说明。
 
@@ -73,6 +73,7 @@ ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，
 | 0.4 | `copyBufferToTexture`；ops **v4 唯一** | [0005](adr/0005-p3-complete-copy-buffer-to-texture.md) |
 | 0.5 | 细 Present；configure 仅宽高；与糖互斥 | [0006](adr/0006-p4-minimal-fine-present.md) |
 | 0.6 | caps 查询；limits 超限失败；不开 feature | [0007](adr/0007-p5-features-limits-query.md) |
+| 0.6.1 | 按表开启 `requiredFeatures`；糖不透传；删无参 create | [0008](adr/0008-p5-required-features-enable.md) |
 
 ## 5. 每期统一门禁（四端同一水位）
 
@@ -94,6 +95,7 @@ ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，
 | 线程 | 细 API **单线程亲和** |
 | 定位 | 粗块 = 糖；新能力优先落细 API |
 | ops | 当前 Encoder **ops version=4 唯一** |
+| 0.6.1 | 细 API / Present 低层必传 `requiredFeatures`；糖内部 `emptySet()`；成功 `features.containsAll(required)` |
 
 ## 7. 进度板
 
@@ -103,8 +105,8 @@ ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，
 - [x] 0.3 · P2 + P3 子集
 - [x] 0.4 · P3 收齐
 - [x] 0.5 · P4 最小细 Present
-- [x] 0.6 · P5 查询波（当前 tip）
-- [ ] 0.6+ · P5 扩展（按表开启 feature）
+- [x] 0.6 · P5 查询波
+- [x] 0.6.1 · P5 扩展（按表开启 `requiredFeatures` · ADR 0008）
 - [ ] 细 API 线再发 Maven / Native 渠道（版本号待定）
 
 ---
@@ -118,3 +120,4 @@ ModelPass（网格 + 贴图/MR）已在 tip；**公开发渠道仍随 0.1.x**，
 | 2026-12-15 | 0.5 定案 |
 | 2026-12-17 | 0.6 定案 |
 | 2026-12-19 | 清旧叙事：Headless→ComputeReadback；进度对齐 tip 0.6；渠道与 tip 分离写清 |
+| 2026-12-19 | 0.6.1 审讯定案（ADR 0008）：必传 `requiredFeatures`；糖不透传 |

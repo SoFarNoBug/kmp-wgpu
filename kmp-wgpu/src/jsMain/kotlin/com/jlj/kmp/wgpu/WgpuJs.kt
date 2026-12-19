@@ -43,7 +43,7 @@ object JsWgpuPlatform : WgpuPlatform {
         ).unsafeCast<(Any?) -> Unit>()(handle)
     }
 
-    override fun createOffscreenDevice(): WgpuHandle {
+    override fun createOffscreenDevice(requiredFeaturesMask: Int): WgpuHandle {
         // H5 仅异步路径；同步 create 返回占位 0 语义用空对象不可用
         error("H5 createOffscreenDevice is async; use createDeviceAsync")
     }

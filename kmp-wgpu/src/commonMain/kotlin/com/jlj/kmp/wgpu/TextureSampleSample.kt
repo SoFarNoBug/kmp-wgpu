@@ -8,7 +8,7 @@ package com.jlj.kmp.wgpu
  */
 object TextureSampleSample {
     fun runSync(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(
                 IllegalStateException("createDevice failed (sync unavailable on H5; use runAsync)"),
             )
@@ -23,7 +23,7 @@ object TextureSampleSample {
     }
 
     fun runAsync(onDone: (Result<Unit>) -> Unit) {
-        createDeviceAsync { created ->
+        createDeviceAsync(emptySet()) { created ->
             val device = created.getOrElse {
                 onDone(Result.failure(it))
                 return@createDeviceAsync
@@ -48,7 +48,7 @@ object TextureSampleSample {
 
     /** 回归：主路径改 B→T 后，仍用 `queue.writeTexture` 上传。 */
     fun runWriteTexturePath(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             device.sampleSolidTextureAssert(upload = UploadKind.WriteTexture)
@@ -62,7 +62,7 @@ object TextureSampleSample {
 
     /** 故意失败：采样源缺 TEXTURE_BINDING（提交采样 draw 应失败）。 */
     fun runFailureMissingBinding(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             runCatching { device.drawWithTextureUsage(TextureUsage.COPY_DST) }.fold(
@@ -78,7 +78,7 @@ object TextureSampleSample {
 
     /** 故意失败：非法 texture format。 */
     fun runFailureBadFormat(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             runCatching {
@@ -104,7 +104,7 @@ object TextureSampleSample {
 
     /** 故意失败：copyBufferToTexture 的 bytesPerRow 非 256 对齐（encode 期抛）。 */
     fun runFailureBadBytesPerRow(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             runCatching {
@@ -144,7 +144,7 @@ object TextureSampleSample {
 
     /** 故意失败：目标纹理缺 COPY_DST（submit 应失败）。 */
     fun runFailureMissingCopyDst(): Result<Unit> {
-        val device = createDevice()
+        val device = createDevice(emptySet())
             ?: return Result.failure(IllegalStateException("createDevice failed"))
         return try {
             runCatching {

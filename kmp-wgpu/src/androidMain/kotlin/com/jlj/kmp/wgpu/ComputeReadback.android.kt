@@ -11,7 +11,7 @@ private val computeExecutor = Executors.newSingleThreadExecutor { r ->
 }
 
 actual fun createComputeReadback(): ComputeReadback? {
-    val device = createDevice() ?: return null
+    val device = createDevice(emptySet()) ?: return null
     return ComputeReadback(device)
 }
 

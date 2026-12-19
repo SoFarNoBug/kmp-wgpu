@@ -129,6 +129,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreate(
     surface: JObject,
     width: jint,
     height: jint,
+    required_features_mask: jint,
 ) -> jlong {
     if surface.is_null() {
         set_last_create_error("surface is null");
@@ -163,7 +164,12 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreate(
         let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
             .map_err(|e| format!("create_surface: {e}"))?;
         let core = pollster::block_on(FullscreenSessionCore::create_with_surface(
-            instance, surface, w, h, false,
+            instance,
+            surface,
+            w,
+            h,
+            false,
+            required_features_mask as u32,
         ))?;
         Ok::<FullscreenSessionCore, String>(core)
     }));
@@ -528,9 +534,13 @@ unsafe fn from_offscreen<'a>(handle: jlong) -> Option<&'a mut HeadlessCompute> {
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateOffscreenDevice(
     mut env: JNIEnv,
     _class: JClass,
+    required_features_mask: jint,
 ) -> jlong {
     let created = catch_unwind(AssertUnwindSafe(|| {
-        pollster::block_on(HeadlessCompute::create(false))
+        pollster::block_on(HeadlessCompute::create(
+            false,
+            required_features_mask as u32,
+        ))
     }));
     match created {
         Ok(Ok(session)) => {

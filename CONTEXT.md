@@ -2,7 +2,7 @@
 
 跨端 **wgpu 原语库**（Kotlin 脸 + Rust/`wgpu`）：业务按 WebGPU 心智自由组合 GPU 工作；粗块仅为糖。与 Holm / Kuikly 无关。
 
-**当前 tip 水位：** 细 API 至 **0.6**（P5 caps 查询）；粗块含 ComputeReadback / FullscreenPass / ModelPass。公开发 Maven 仍为 **0.1.0**——见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md)。
+**当前 tip 水位：** 细 API 至 **0.6.1**（caps 查询 + 按表开启 `requiredFeatures`，ADR 0007/0008）。粗块含 ComputeReadback / FullscreenPass / ModelPass。公开发 Maven 仍为 **0.1.0**——见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md)。
 
 ## Language
 
@@ -103,16 +103,20 @@ _Avoid_: 完整场景图 / 游戏引擎；细 API 离屏 RenderPass
 _Avoid_: 库内隐式大锁串任意线程
 
 **Feature**:
-精选 optional GPU 能力名（近 WebGPU；短表可扩）。用于查询与未来按表开启。
+精选 optional GPU 能力名（近 WebGPU；短表可扩）。用于查询与按表开启（`requiredFeatures`）。
 _Avoid_: 把全量 wgpu Features 一次性冻进公开面；用自由字符串当唯一契约
+
+**requiredFeatures**:
+创建细 API `Device` / Present 低层 `GpuSurface` 时业务声明的 **必须启用** Feature 集合（可空）。缺任一支持 → create 失败。糖创建不透传（内部空集）。
+_Avoid_: 与 `availableFeatures` 混称；当成创建后可再改的开关；糖工厂对外暴露同名参（0.6.1 不透传）
 
 **availableFeatures**:
 创建 Device / SurfaceDevice 时缓存的 **adapter 快照**：这台机器支持哪些精选 Feature（未必已启用）。
-_Avoid_: 与已启用 `features` 混称；当成 requestDevice 的 required 列表
+_Avoid_: 与已启用 `features` 混称；当成 required 列表本身
 
 **features** (enabled):
-本 Device / SurfaceDevice **已启用**的 Feature 集合。0.6 起占位；查询波因未 request 任何 optional，集合为空/近空。
-_Avoid_: 用 `features` 表示「机器支持啥」（那是 availableFeatures）
+本 Device / SurfaceDevice **已启用**的 Feature 集合。0.6.1 起：至少包含创建时的 `requiredFeatures`（`containsAll`）；`emptySet()` 创建则空/近空。
+_Avoid_: 用 `features` 表示「机器支持啥」（那是 availableFeatures）；要求与 required 集合全等
 
 **SupportedLimits**:
 本 Device / SurfaceDevice **实际夹紧后**的精选上限（如 maxTextureDimension2D、maxBufferSize）。超限创建须诚实失败。

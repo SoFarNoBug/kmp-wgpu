@@ -7,7 +7,7 @@ use std::borrow::Cow;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc;
 
-use crate::device_caps::DeviceCaps;
+use crate::device_caps::{self, DeviceCaps};
 use crate::fullscreen_pass::backend_label;
 
 /// 默认示例：`out[i] = in[i] * 2`（`@workgroup_size(64)`）。
@@ -35,7 +35,8 @@ pub struct HeadlessCompute {
 }
 
 impl HeadlessCompute {
-    pub async fn create(downlevel_limits: bool) -> Result<Self, String> {
+    /// `required_mask`: ADR 0008 精选 Feature 位旗（可 0）。
+    pub async fn create(downlevel_limits: bool, required_mask: u32) -> Result<Self, String> {
         #[cfg(target_os = "android")]
         let instance = {
             // Android headless：无 Surface 时仍可走 Vulkan|GL
@@ -98,10 +99,13 @@ impl HeadlessCompute {
                 .or_worse_values_from(&adapter_limits)
         };
 
+        let required_features =
+            device_caps::validate_required_against_adapter(&adapter, required_mask)?;
+
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("kmp-wgpu-headless"),
-                required_features: wgpu::Features::empty(),
+                required_features,
                 required_limits,
                 memory_hints: Default::default(),
                 trace: Default::default(),

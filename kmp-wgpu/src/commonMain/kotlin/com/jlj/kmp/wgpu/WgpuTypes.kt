@@ -38,6 +38,14 @@ data class SupportedLimits(
 internal fun featureSetFromBits(bits: Int): Set<Feature> =
     Feature.entries.filter { (bits and it.mask) != 0 }.toSet()
 
+/** ADR 0008：`Set<Feature>` → ABI 位旗。 */
+fun featureBits(features: Set<Feature>): Int =
+    features.fold(0) { acc, f -> acc or f.mask }
+
+/** ADR 0008：`Set<Feature>` → ABI 位旗。 */
+fun featureMaskFromSet(features: Set<Feature>): Int =
+    features.fold(0) { acc, f -> acc or f.mask }
+
 internal fun supportedLimitsFromFlat(flat: LongArray): SupportedLimits {
     require(flat.size >= 4) { "limits flat needs 4 entries" }
     return SupportedLimits(
@@ -1268,7 +1276,8 @@ interface WgpuPlatform {
     fun isAvailable(): Boolean
     fun blockedMessage(): String
     fun destroySurfaceDevice(handle: WgpuHandle)
-    fun createOffscreenDevice(): WgpuHandle
+    /** @param requiredFeaturesMask ADR 0008 精选 Feature 位旗（可 0） */
+    fun createOffscreenDevice(requiredFeaturesMask: Int): WgpuHandle
     fun destroyOffscreenDevice(handle: WgpuHandle)
     fun createBuffer(deviceHandle: WgpuHandle, sizeBytes: Long, usage: Int): WgpuHandle?
     fun writeBuffer(

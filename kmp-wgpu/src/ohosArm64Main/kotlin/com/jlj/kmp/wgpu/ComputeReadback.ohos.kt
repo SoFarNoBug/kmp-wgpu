@@ -14,7 +14,7 @@ import kotlinx.cinterop.toKString
  */
 
 actual fun createComputeReadback(): ComputeReadback? {
-    val device = createDevice() ?: return null
+    val device = createDevice(emptySet()) ?: return null
     return ComputeReadback(device)
 }
 
