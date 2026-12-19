@@ -20,14 +20,12 @@
 
 | 渠道 | 坐标 / 包 | 状态 |
 |---|---|---|
-| Maven Central | `io.github.sofarnobug:kmp-wgpu:0.6.1` · `kmp-wgpu-surface:0.6.1` | **待发**（本波脚本） |
-| git tag | `0.6.1`（含入库 xcframework） | **待推** |
+| Maven Central | `io.github.sofarnobug:kmp-wgpu:0.6.1` · `kmp-wgpu-surface:0.6.1` | **已发**（2026-12-19） |
+| git tag | `0.6.1`（含入库 xcframework） | **已推** |
 | CocoaPods | `KmpWgpuNative` `0.6.1` | **Trunk 只读** → `:git` + `:tag => '0.6.1'` |
-| ohpm | `@jlj/kmp-wgpu-native@0.6.1` | **待发** |
-| npm | `@sofarnobug/kmp-wgpu-native@0.6.1` | **待发** |
-| GitHub Release | [0.6.1](https://github.com/SoFarNoBug/kmp-wgpu/releases/tag/0.6.1) | **待建** |
-
-> 发版完成后把上表「待\*」改为「已发 / 已推 / 已建」；ohpm 若进审核则标「已提交审核」。
+| ohpm | `@jlj/kmp-wgpu-native@0.6.1` | **已提交审核** |
+| npm | `@sofarnobug/kmp-wgpu-native@0.6.1` | **已发** |
+| GitHub Release | [0.6.1](https://github.com/SoFarNoBug/kmp-wgpu/releases/tag/0.6.1) | **已建** |
 
 ### 切片记事（原 tip Unreleased）
 
