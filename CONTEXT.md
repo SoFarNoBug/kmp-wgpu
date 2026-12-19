@@ -2,6 +2,8 @@
 
 跨端 **wgpu 原语库**（Kotlin 脸 + Rust/`wgpu`）：业务按 WebGPU 心智自由组合 GPU 工作；粗块仅为糖。与 Holm / Kuikly 无关。
 
+**当前 tip 水位：** 细 API 至 **0.6**（P5 caps 查询）；粗块含 ComputeReadback / FullscreenPass / ModelPass。公开发 Maven 仍为 **0.1.0**——见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md)。
+
 ## Language
 
 **Device**:

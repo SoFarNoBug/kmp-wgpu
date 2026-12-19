@@ -1,0 +1,15 @@
+# ADR 索引 · kmp-wgpu
+
+切片决策记录。进度 SoT：[roadmap-wgpu-primitives.md](../roadmap-wgpu-primitives.md)。
+
+| ADR | 主题 | 版本切片 |
+|---|---|---|
+| [0001](0001-primitives-naming-and-device-split.md) | 命名分表 · Device / SurfaceDevice / ComputeReadback | 0.2 P0 |
+| [0002](0002-compute-fine-api-and-sugar-rebase.md) | Compute 细 API · 糖改接细 API | 0.2 P1 |
+| [0003](0003-render-offscreen-fine-api.md) | 离屏 Render | 0.3 P2 |
+| [0004](0004-texture-sample-fine-api.md) | 纹理采样子集 | 0.3 P3 |
+| [0005](0005-p3-complete-copy-buffer-to-texture.md) | `copyBufferToTexture` · ops v4 | 0.4 |
+| [0006](0006-p4-minimal-fine-present.md) | 最小细 Present | 0.5 |
+| [0007](0007-p5-features-limits-query.md) | features / limits 查询 | 0.6（当前 tip） |
+
+ADR 正文是历史定案，**不要**为叙事刷新而改写已接受结论；产品现状以 README / guide / CHANGELOG / Roadmap 为准。

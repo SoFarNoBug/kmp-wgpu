@@ -9,8 +9,14 @@
 | 鸿蒙 | `OhosSurfaces.create`；`ModelPass.create(nativeWindow, …)` |
 | H5 | `JsSurfaces.create`（异步）；`ModelPass.create(canvas, …)`（仅 WebGPU） |
 
-核心类型：`GpuSurface`、`FullscreenPass`（片元）、`ModelPass`（网格 + baseColor/MR；与 Fullscreen **分表**）。
+## 能力（tip）
 
-**0.5（ADR 0006）：** 细 Present——`getCurrentTexture` / `present` / `preferredFormat`；`FinePresentSample`；与 Fullscreen/Model 互斥；宿主外泵。见 [docs/adr/0006-…](../docs/adr/0006-p4-minimal-fine-present.md)。
+| 类型 | 说明 |
+|---|---|
+| `GpuSurface` / `SurfaceDevice` | Present Session 壳；`configure` 仅宽高 |
+| `FullscreenPass` | 全屏片元糖；宿主外泵 `tick`；未设片元只清屏 |
+| `ModelPass` | 网格 + baseColor/MR；与 Fullscreen **分表** |
+| 细 Present（0.5） | `getCurrentTexture` / `present` / `preferredFormat` / `resetDriveMode`；与糖互斥可切换 |
+| caps（0.6） | `SurfaceDevice` 同形 `availableFeatures` / `limits` |
 
-依赖 [`:kmp-wgpu`](../kmp-wgpu)。接入示例见 [docs/guide.md](../docs/guide.md)。
+依赖 [`:kmp-wgpu`](../kmp-wgpu)。接入 → [docs/guide.md](../docs/guide.md)；ADR → [0006](../docs/adr/0006-p4-minimal-fine-present.md) · [0007](../docs/adr/0007-p5-features-limits-query.md)。
