@@ -18,7 +18,7 @@ cd kmp-wgpu-native
 ./build-android.sh   # → ../androidApp/src/main/jniLibs/arm64-v8a/
 ./build-ios.sh       # → dist/ios/KmpWgpuNative.xcframework
 ./build-ohos.sh      # → ohpm/src/main + ../ohosApp/entry/libs/arm64-v8a/
-./build-wasm.sh      # → ../npm/kmp-wgpu-native/（可选 HOLM_H5_RES=…）
+./build-wasm.sh      # → npm/（SoT；可选 HOLM_H5_RES=… 再拷一份）
 ```
 
 Windows H5：`.\build-wasm.ps1`。

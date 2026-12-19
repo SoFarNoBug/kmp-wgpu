@@ -28,7 +28,7 @@ cd kmp-wgpu-native
 ./build-android.sh    # → androidApp jniLibs
 ./build-ios.sh        # → dist/ios/KmpWgpuNative.xcframework
 ./build-ohos.sh       # → ohpm/src/main + ohosApp libs
-./build-wasm.sh       # → npm/ + 可选 HOLM_H5_RES=…
+./build-wasm.sh       # → npm/（唯一入库 SoT；可选 HOLM_H5_RES=…）
 # H5（Windows）
 .\build-wasm.ps1
 ```

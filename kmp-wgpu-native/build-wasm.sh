@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Build kmp_wgpu_native wasm + wasm-bindgen glue (mac/linux).
+# SoT: kmp-wgpu-native/npm/ (npm publish). Optional: also copy to HOLM_H5_RES.
 # Optional: HOLM_H5_RES=/path/to/KuiklyHolm/h5App/src/jsMain/resources/kmp-wgpu-native
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-OUT_DEFAULT="$ROOT/../npm/kmp-wgpu-native"
-OUT_DIR="${HOLM_H5_RES:-$OUT_DEFAULT}"
+NPM_OUT="$ROOT/npm"
 TARGET="wasm32-unknown-unknown"
 WASM_IN="$ROOT/target/$TARGET/release/kmp_wgpu_native.wasm"
 
@@ -15,11 +15,20 @@ if [[ ! -f "$WASM_IN" ]]; then
   echo "missing $WASM_IN" >&2
   exit 1
 fi
-mkdir -p "$OUT_DIR"
-wasm-bindgen "$WASM_IN" \
-  --target no-modules \
-  --no-typescript \
-  --out-dir "$OUT_DIR" \
-  --out-name kmp_wgpu_native
-echo "OK → $OUT_DIR"
-ls -la "$OUT_DIR" | head
+
+bindgen_to() {
+  local out="$1"
+  mkdir -p "$out"
+  wasm-bindgen "$WASM_IN" \
+    --target no-modules \
+    --no-typescript \
+    --out-dir "$out" \
+    --out-name kmp_wgpu_native
+  echo "OK → $out"
+  ls -la "$out" | head
+}
+
+bindgen_to "$NPM_OUT"
+if [[ -n "${HOLM_H5_RES:-}" ]]; then
+  bindgen_to "$HOLM_H5_RES"
+fi

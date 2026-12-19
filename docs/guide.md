@@ -53,7 +53,7 @@ ohpm install @jlj/kmp-wgpu-native@0.6.1
 npm i @sofarnobug/kmp-wgpu-native@0.6.1
 ```
 
-将 `kmp_wgpu_native.js` + `kmp_wgpu_native_bg.wasm` 放到可加载路径，并挂好 `window.__kmpWgpu` 胶水（含 `createDevice(mask)` / `createSession(canvas, mask)`）。
+将包内（或仓内 SoT `kmp-wgpu-native/npm/`）的 `kmp_wgpu_native.js` + `kmp_wgpu_native_bg.wasm` 放到可加载路径，并挂好 `window.__kmpWgpu` 胶水（含 `createDevice(mask)` / `createSession(canvas, mask)`）。**不要**再从已删除的 `kmp-wgpu/src/jsMain/resources/` 取副本。
 
 ### 包体积（native 大头）
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [MODIFY] H5 wasm glue 入库 SoT 仅 `kmp-wgpu-native/npm/`；删除 `kmp-wgpu/src/jsMain/resources/kmp-wgpu-native/` 重复副本；`build-wasm.sh/.ps1` 默认只写 npm（可选 `HOLM_H5_RES`）
+
 ## 0.6.1 — 2026-12-19
 
 细 API 线首发渠道包：累计 tip **0.2–0.6.1**（P0–P5 + 按表开启）+ ModelPass；Native **ABI 2**。相对公开发 **0.1.0** 为硬破（命名分表、ops v4、`requiredFeatures` 必传等）。**Holm 本波不抬依赖**，未迁宿主勿换 Central / native 0.6.1。
