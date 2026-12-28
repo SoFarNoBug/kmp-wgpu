@@ -857,6 +857,8 @@ impl HeadlessCompute {
 
     /// vertex_layouts_blob: u32 buffer_count; per buffer: array_stride u32, step_mode u32, attr_count u32;
     /// per attr: location u32, format u32, offset u32.
+    /// Optional trailer (ops/Engine): depth_format u32, depth_compare u32, depth_write u32
+    /// (`depth_format == 0xFFFFFFFF` → no depth_stencil).
     ///
     /// # Safety
     /// `pipeline_layout` may be null (empty layout). `vs`/`fs` must be live ShaderModule pointers.
@@ -884,10 +886,17 @@ impl HeadlessCompute {
         }
         let mut owned_attrs: Vec<Vec<wgpu::VertexAttribute>> = Vec::with_capacity(buf_count);
         let mut strides: Vec<u64> = Vec::with_capacity(buf_count);
+        let mut step_modes: Vec<wgpu::VertexStepMode> = Vec::with_capacity(buf_count);
         for _ in 0..buf_count {
             let array_stride = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
-            // P2：blob 含 step_mode，但子集仅 Vertex；非 0 亦按 Vertex 处理。
-            let _step = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let step = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let step_mode = match step {
+                0 => wgpu::VertexStepMode::Vertex,
+                1 => wgpu::VertexStepMode::Instance,
+                other => {
+                    return Err(format!("create_render_pipeline: bad step_mode {other}"));
+                }
+            };
             let attr_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
             if attr_count > 16 {
                 return Err("create_render_pipeline: too many attributes".into());
@@ -905,15 +914,38 @@ impl HeadlessCompute {
                 });
             }
             strides.push(array_stride);
+            step_modes.push(step_mode);
             owned_attrs.push(attrs);
         }
         let mut layouts: Vec<Option<wgpu::VertexBufferLayout>> = Vec::with_capacity(buf_count);
-        for (stride, attrs) in strides.iter().zip(owned_attrs.iter()) {
+        for ((stride, attrs), step_mode) in strides
+            .iter()
+            .zip(owned_attrs.iter())
+            .zip(step_modes.iter())
+        {
             layouts.push(Some(wgpu::VertexBufferLayout {
                 array_stride: *stride,
-                step_mode: wgpu::VertexStepMode::Vertex,
+                step_mode: *step_mode,
                 attributes: attrs,
             }));
+        }
+
+        let mut depth_stencil: Option<wgpu::DepthStencilState> = None;
+        if vertex_layouts_blob.len().saturating_sub(i) >= 12 {
+            let depth_format = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let depth_compare = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let depth_write = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            if depth_format != 0xFFFF_FFFF {
+                let cmp = map_compare(depth_compare)?
+                    .unwrap_or(wgpu::CompareFunction::Less);
+                depth_stencil = Some(wgpu::DepthStencilState {
+                    format: map_texture_format(depth_format)?,
+                    depth_write_enabled: Some(depth_write != 0),
+                    depth_compare: Some(cmp),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                });
+            }
         }
 
         let empty_pl;
@@ -948,7 +980,7 @@ impl HeadlessCompute {
                 })],
             }),
             primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
+            depth_stencil,
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,
@@ -965,7 +997,7 @@ impl HeadlessCompute {
         drop(Box::from_raw(p));
     }
 
-    /// 回放 Kotlin Encoder 命令包并 submit（ops version=4）。
+    /// 回放 Kotlin Encoder 命令包并 submit（ops version=5）。
     ///
     /// # Safety
     /// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
@@ -1041,6 +1073,9 @@ pub unsafe fn submit_ops_on(
                     view,
                     load_op,
                     clear,
+                    depth_view,
+                    depth_load_op,
+                    clear_depth,
                 } => {
                     if *view == 0 {
                         return Err("submit_ops: null color view".into());
@@ -1055,6 +1090,27 @@ pub unsafe fn submit_ops_on(
                         crate::fine_api_ops::LOAD_OP_LOAD => wgpu::LoadOp::Load,
                         other => return Err(format!("submit_ops: bad load_op {other}")),
                     };
+                    let depth_stencil_attachment = if *depth_view != 0 {
+                        let depth_load = match *depth_load_op {
+                            crate::fine_api_ops::LOAD_OP_CLEAR => {
+                                wgpu::LoadOp::Clear(*clear_depth)
+                            }
+                            crate::fine_api_ops::LOAD_OP_LOAD => wgpu::LoadOp::Load,
+                            other => {
+                                return Err(format!("submit_ops: bad depth_load_op {other}"));
+                            }
+                        };
+                        Some(wgpu::RenderPassDepthStencilAttachment {
+                            view: &*(*depth_view as *mut wgpu::TextureView),
+                            depth_ops: Some(wgpu::Operations {
+                                load: depth_load,
+                                store: wgpu::StoreOp::Store,
+                            }),
+                            stencil_ops: None,
+                        })
+                    } else {
+                        None
+                    };
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("kmp-wgpu-fine-rpass"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1066,7 +1122,7 @@ pub unsafe fn submit_ops_on(
                                 store: wgpu::StoreOp::Store,
                             },
                         })],
-                        depth_stencil_attachment: None,
+                        depth_stencil_attachment,
                         timestamp_writes: None,
                         occlusion_query_set: None,
                         multiview_mask: None,
@@ -1342,6 +1398,9 @@ enum FineCmd {
         view: u64,
         load_op: u32,
         clear: [f32; 4],
+        depth_view: u64,
+        depth_load_op: u32,
+        clear_depth: f32,
     },
     EndRenderPass,
     SetRenderPipeline(u64),
@@ -1400,7 +1459,7 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
     let mut i = 0usize;
     let ver = crate::fine_api_ops::read_u32(ops, &mut i)?;
     if ver != crate::fine_api_ops::OPS_VERSION {
-        return Err(format!("submit_ops: bad version {ver} (need v4)"));
+        return Err(format!("submit_ops: bad version {ver} (need v5)"));
     }
     let op_count = crate::fine_api_ops::read_u32(ops, &mut i)? as usize;
     let mut cmds = Vec::with_capacity(op_count);
@@ -1437,6 +1496,9 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
                     crate::fine_api_ops::read_f32(ops, &mut i)?,
                     crate::fine_api_ops::read_f32(ops, &mut i)?,
                 ],
+                depth_view: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                depth_load_op: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                clear_depth: crate::fine_api_ops::read_f32(ops, &mut i)?,
             },
             crate::fine_api_ops::OP_END_RENDER_PASS => FineCmd::EndRenderPass,
             crate::fine_api_ops::OP_SET_RENDER_PIPELINE => {
@@ -1591,6 +1653,7 @@ fn map_texture_format(format: u32) -> Result<wgpu::TextureFormat, String> {
     match format {
         crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM => Ok(wgpu::TextureFormat::Rgba8Unorm),
         crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM_SRGB => Ok(wgpu::TextureFormat::Rgba8UnormSrgb),
+        crate::fine_api_ops::TEX_FORMAT_DEPTH24_PLUS => Ok(wgpu::TextureFormat::Depth24Plus),
         other => Err(format!("unsupported texture format {other}")),
     }
 }

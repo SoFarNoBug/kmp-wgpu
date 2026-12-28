@@ -1,8 +1,8 @@
 Pod::Spec.new do |s|
   s.name             = 'KmpWgpuNative'
-  s.version          = '0.6.1'
-  s.summary          = 'iOS native wgpu runtime (xcframework) for fine API Device + Present (ABI 2)'
-  s.description      = 'Vendored libkmp_wgpu_native for iOS (ABI 2). Use with Maven io.github.sofarnobug:kmp-wgpu / kmp-wgpu-surface 0.6.1. CocoaPods Trunk is read-only for new versions — consume via :git + :tag.'
+  s.version          = '0.7.0'
+  s.summary          = 'iOS native wgpu runtime (xcframework) for fine API Device + Present (ABI 3)'
+  s.description      = 'Vendored libkmp_wgpu_native for iOS (ABI 3 · ops v5 · Engine substrate). Use with Maven io.github.sofarnobug:kmp-wgpu / kmp-wgpu-surface 0.7.0. CocoaPods Trunk is read-only for new versions — consume via :git + :tag.'
   s.homepage         = 'https://github.com/SoFarNoBug/kmp-wgpu'
   s.license          = { :type => 'MIT', :file => 'LICENSE' }
   s.author           = { 'jlj' => '1396275290@qq.com' }

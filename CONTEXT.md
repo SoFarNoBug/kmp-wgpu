@@ -1,8 +1,8 @@
 # kmp-wgpu
 
-跨端 **wgpu 原语库**（Kotlin 脸 + Rust/`wgpu`）：业务按 WebGPU 心智自由组合 GPU 工作；粗块仅为糖。与 Holm / Kuikly 无关。
+跨端 **wgpu 原语库**（Kotlin 脸 + Rust/`wgpu`）：业务按 WebGPU 心智自由组合 GPU 工作；粗块仅为糖。与 Holm / Kuikly 无关。上层 3D 引擎另仓 `kmp-scene-3d`（不进本库）。
 
-**当前公开发水位：** 细 API **0.6.1**（caps 查询 + 按表开启 `requiredFeatures`，ADR 0007/0008；Native **ABI 2**）。粗块含 ComputeReadback / FullscreenPass / ModelPass。渠道见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md)。
+**当前 tip 水位：** 细 API **0.7.0** Engine substrate（depth + Instance；ops **v5**；Native **ABI 3**；ADR 0009）。公开发渠道仍可能停在 **0.6.1**，直至 native 重编发车。粗块含 ComputeReadback / FullscreenPass / ModelPass。渠道见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md) / [idl-coverage](docs/idl-coverage.md)。
 
 ## Language
 

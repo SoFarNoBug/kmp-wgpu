@@ -44,7 +44,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 
 ---
 
-## 本库交到哪一步？（公开发 0.6.1）
+## 本库交到哪一步？（tip 0.7 · 公开发或仍 0.6.1）
 
 | 场景 | 状态 | 说明 |
 |---|---|---|
@@ -52,8 +52,10 @@ kmp_wgpu_native（Rust + wgpu 30）
 | 细 Present（getCurrentTexture → encode → present） | **已有** | 0.5 · ADR 0006；与糖互斥可切换 |
 | `availableFeatures` / `limits`（超限诚实失败） | **已有** | 0.6 · ADR 0007 |
 | 按表开启 `requiredFeatures` | **已有** | 0.6.1 · ADR 0008；糖不透传 |
+| **depth + Instance（引擎地板）** | **tip 0.7** | ADR 0009；ops v5 · ABI 3；Sample 见 guide |
 | 全屏片元 / 网格 Present / 无窗口回读糖 | **已有** | FullscreenPass · ModelPass · ComputeReadback |
-| `optionalFeatures` / 真 Adapter / 用上新 TextureFormat | **规划中** | 另波 |
+| 上层 3D 引擎 | **另仓** | [`kmp-scene-3d`](../kmp-scene-3d) |
+| `optionalFeatures` / 真 Adapter / IDL~95% | **规划中** | 另波；账本 [idl-coverage.md](docs/idl-coverage.md) |
 | 系统毛玻璃 / 内置特效目录 / 库内 glTF·PNG | **非目标** | 业务自写 WGSL；解析留给上层 |
 | 完整游戏 / CAD 引擎 | **非目标** | 本库是原语层，不是引擎 |
 

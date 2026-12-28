@@ -5,6 +5,18 @@
 - [MODIFY] H5 wasm glue 入库 SoT 仅 `kmp-wgpu-native/npm/`；删除 `kmp-wgpu/src/jsMain/resources/kmp-wgpu-native/` 重复副本；`build-wasm.sh/.ps1` 默认只写 npm（可选 `HOLM_H5_RES`）
 - [MODIFY] `.gitattributes`：`kmp_wgpu_native.js` 标 `linguist-generated`（语言条不计生成胶水）
 
+## 0.7.0 — 2026-12-28
+
+Engine substrate（ADR 0009）：为 `kmp-scene-3d` 等自研引擎提供 depth + Instance 地板。相对 **0.6.1** 硬破（ops **v5** · Native **ABI 3**）。渠道包待重编 native 后发车。
+
+- [ADD] `TextureFormat.DEPTH24_PLUS`；`DepthStencilState`；`beginRenderPass(..., depthStencilView=)`；`createRenderPipeline(..., depthStencil=)`
+- [ADD] `VertexStepMode.INSTANCE`（blob step_mode native 生效）；`draw`/`drawIndexed` 的 `instanceCount` 可用
+- [BREAK] Encoder ops **version=5 唯一**（拒收 v4）；`kmp_wgpu_abi_version` → **3**
+- [ADD] Sample：`DepthRenderSample` · `InstanceDrawSample` · surface `DepthInstancePresentSample`
+- [ADD] [docs/idl-coverage.md](docs/idl-coverage.md) 骨架
+- [NOTE] 新引擎主路径 → `kmp-scene-3d`；糖（Fullscreen/ModelPass）保留兼容
+- [NOTE] 发版前须重跑 `kmp-wgpu-native/build-*.sh` 并入库各端产物
+
 ## 0.6.1 — 2026-12-19
 
 细 API 线首发渠道包：累计 tip **0.2–0.6.1**（P0–P5 + 按表开启）+ ModelPass；Native **ABI 2**。相对公开发 **0.1.0** 为硬破（命名分表、ops v4、`requiredFeatures` 必传等）。**Holm 本波不抬依赖**，未迁宿主勿换 Central / native 0.6.1。

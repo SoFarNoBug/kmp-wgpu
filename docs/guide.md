@@ -211,16 +211,26 @@ staging.mapRead() // H5：mapReadAsync
 
 | 规则 | 说明 |
 |---|---|
-| Color | `RGBA8Unorm` / `RGBA8UnormSrgb`；`loadOp` Clear/Load；无 depth |
-| Vertex | **仅 Vertex** step（Instance 未接） |
+| Color | `RGBA8Unorm` / `RGBA8UnormSrgb`；`loadOp` Clear/Load |
+| Depth（**0.7**） | `TextureFormat.DEPTH24_PLUS`；`beginRenderPass(..., depthStencilView=)`；`createRenderPipeline(..., depthStencil=)`；无 stencil 本波 |
+| Vertex | `VertexStepMode.VERTEX` / **`INSTANCE`（0.7）** |
 | copy | `TexelCopy*`；`bytesPerRow` 须 **256 倍数** |
-| 冒烟 | `RenderPipelineSample` |
+| 冒烟 | `RenderPipelineSample` · `DepthRenderSample` · `InstanceDrawSample` |
+
+---
+
+## API · 0.7 Engine substrate（ADR 0009）
+
+- Ops **version=5 唯一**（拒收 v4）；Native **ABI 3**。
+- 细 Present：业务自建与 swap 同尺寸 depth 纹理后挂 `beginRenderPass`；冒烟见 `DepthInstancePresentSample`（surface 多帧 Fine；深度遮挡以离屏 `DepthRenderSample` 为准——Present Session 暂不能 createBuffer/Texture）。
+- 新引擎主路径 → 另仓 **`kmp-scene-3d`**；`ModelPass`/`FullscreenPass` 糖保留兼容。
+- IDL 账本骨架 → [idl-coverage.md](idl-coverage.md)。
 
 ---
 
 ## API · 细 API 纹理采样（P3）与 B→T（0.4）
 
-离屏采样（ADR 0004）。**Encoder ops 当前 version=4 唯一**（含 `copyBufferToTexture`；ADR 0005）。无库内 generateMipmap。
+离屏采样（ADR 0004）。**Encoder ops 当前 version=5 唯一**（0.7；含 `copyBufferToTexture`）。无库内 generateMipmap。
 
 ```kotlin
 // 主路径（0.4）：writeBuffer → copyBufferToTexture

@@ -1,11 +1,11 @@
 {
- "name": "@sofarnobug/kmp-wgpu-native",
- "version": "0.6.1",
-  "description": "Browser wasm glue for kmp-wgpu 0.6.1 (ABI 2): fine Device API, Present, ComputeReadback / Fullscreen / ModelPass",
- "main": "kmp_wgpu_native.js",
- "files": [
- "kmp_wgpu_native.js",
- "kmp_wgpu_native_bg.wasm"
- ],
- "license": "MIT"
+  "name": "@sofarnobug/kmp-wgpu-native",
+  "version": "0.7.0",
+  "description": "Browser wasm glue for kmp-wgpu 0.7.0 (ABI 3 · ops v5): fine Device API + depth/Instance, Present, ComputeReadback / Fullscreen / ModelPass",
+  "main": "kmp_wgpu_native.js",
+  "files": [
+    "kmp_wgpu_native.js",
+    "kmp_wgpu_native_bg.wasm"
+  ],
+  "license": "MIT"
 }

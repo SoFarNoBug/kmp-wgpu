@@ -334,11 +334,26 @@ object TextureUsage {
     const val RENDER_ATTACHMENT: Int = 0x10
 }
 
-/** Color format（ADR 0003/0004：仅两档）。 */
+/** Texture format（0.7：色两档 + depth）。 */
 object TextureFormat {
     const val RGBA8_UNORM: Int = 0
     const val RGBA8_UNORM_SRGB: Int = 1
+    /** ADR 0009 Engine substrate。 */
+    const val DEPTH24_PLUS: Int = 2
 }
+
+/** Vertex step mode（blob step_mode；0.7 起 native 生效）。 */
+object VertexStepMode {
+    const val VERTEX: Int = 0
+    const val INSTANCE: Int = 1
+}
+
+/** createRenderPipeline 可选深度状态（ADR 0009）。 */
+class DepthStencilState(
+    val format: Int = TextureFormat.DEPTH24_PLUS,
+    val depthCompare: Int = CompareFunction.LESS,
+    val depthWriteEnabled: Boolean = true,
+)
 
 /** BindGroupLayout visibility（对齐 WebGPU GPUShaderStage）。 */
 object ShaderStage {
@@ -491,11 +506,12 @@ class VertexAttribute(
 )
 
 /**
- * P2：仅 `Vertex` step；blob 里 step 字段保留但 native 忽略（非 0 亦不生效）。
+ * Vertex buffer layout；[stepMode] 为 [VertexStepMode.VERTEX] 或 [VertexStepMode.INSTANCE]（0.7）。
  */
 class VertexBufferLayout(
     val arrayStride: Long,
     val attributes: List<VertexAttribute>,
+    val stepMode: Int = VertexStepMode.VERTEX,
 )
 
 /** WebGPU：`copyTextureToBuffer` 的 `bytesPerRow` 须为 256 的倍数。 */
@@ -726,6 +742,9 @@ class CommandEncoder internal constructor(
         clearG: Float = 0f,
         clearB: Float = 0f,
         clearA: Float = 1f,
+        depthStencilView: TextureView? = null,
+        depthLoadOp: Int = LoadOp.CLEAR,
+        clearDepth: Float = 1f,
     ): RenderPassEncoder {
         owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
@@ -734,6 +753,18 @@ class CommandEncoder internal constructor(
         if (!view.isAlive) throw IllegalStateException("TextureView destroyed")
         if (loadOp != LoadOp.CLEAR && loadOp != LoadOp.LOAD) {
             throw IllegalArgumentException("unsupported loadOp $loadOp")
+        }
+        val depthBits = if (depthStencilView != null) {
+            if (!owner.sameAs(depthStencilView.owner)) {
+                throw IllegalArgumentException("depth TextureView belongs to another owner")
+            }
+            if (!depthStencilView.isAlive) throw IllegalStateException("depth TextureView destroyed")
+            if (depthLoadOp != LoadOp.CLEAR && depthLoadOp != LoadOp.LOAD) {
+                throw IllegalArgumentException("unsupported depthLoadOp $depthLoadOp")
+            }
+            wgpuHandleBits(depthStencilView.handle)
+        } else {
+            0L
         }
         passKind = PASS_RENDER
         chunks.add(
@@ -744,6 +775,9 @@ class CommandEncoder internal constructor(
                 clearG,
                 clearB,
                 clearA,
+                depthBits,
+                depthLoadOp,
+                clearDepth,
             ),
         )
         opCount++
@@ -1049,7 +1083,8 @@ class CommandBuffer internal constructor(
 )
 
 internal object GpuOps {
-    const val VERSION: Int = 4
+    /** ADR 0009：v5 = depth fields on BEGIN_RENDER_PASS；拒收 v4。 */
+    const val VERSION: Int = 5
     const val BEGIN_COMPUTE_PASS: Int = 1
     const val SET_COMPUTE_PIPELINE: Int = 2
     const val SET_BIND_GROUP: Int = 3
@@ -1110,8 +1145,12 @@ internal object GpuOps {
         g: Float,
         b: Float,
         a: Float,
+        depthView: Long = 0L,
+        depthLoadOp: Int = LoadOp.CLEAR,
+        clearDepth: Float = 1f,
     ): ByteArray {
-        val out = ByteArray(4 + 8 + 4 + 16)
+        // opcode + color view + loadOp + rgba + depth view + depthLoadOp + clearDepth
+        val out = ByteArray(4 + 8 + 4 + 16 + 8 + 4 + 4)
         writeU32(out, 0, BEGIN_RENDER_PASS)
         writeU64(out, 4, view)
         writeU32(out, 12, loadOp)
@@ -1119,6 +1158,9 @@ internal object GpuOps {
         writeU32(out, 20, g.toRawBits())
         writeU32(out, 24, b.toRawBits())
         writeU32(out, 28, a.toRawBits())
+        writeU64(out, 32, depthView)
+        writeU32(out, 40, depthLoadOp)
+        writeU32(out, 44, clearDepth.toRawBits())
         return out
     }
 

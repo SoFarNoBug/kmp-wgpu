@@ -73,7 +73,10 @@ fun Device.createTexture(descriptor: TextureDescriptor): Texture {
     if (!isAlive) throw IllegalStateException("Device destroyed")
     if (descriptor.width < 1 || descriptor.height < 1) throw IllegalArgumentException("bad texture size")
     if (descriptor.mipLevelCount < 1) throw IllegalArgumentException("mipLevelCount must be >= 1")
-    if (descriptor.format != TextureFormat.RGBA8_UNORM && descriptor.format != TextureFormat.RGBA8_UNORM_SRGB) {
+    if (descriptor.format != TextureFormat.RGBA8_UNORM &&
+        descriptor.format != TextureFormat.RGBA8_UNORM_SRGB &&
+        descriptor.format != TextureFormat.DEPTH24_PLUS
+    ) {
         throw IllegalArgumentException("unsupported texture format ${descriptor.format}")
     }
     if (descriptor.usage == 0) throw IllegalArgumentException("texture usage empty")
@@ -105,13 +108,17 @@ fun Device.createRenderPipeline(
     vertexBuffers: List<VertexBufferLayout>,
     vertexEntryPoint: String = "vs_main",
     fragmentEntryPoint: String = "fs_main",
+    depthStencil: DepthStencilState? = null,
 ): RenderPipeline {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
     if (colorFormat != TextureFormat.RGBA8_UNORM && colorFormat != TextureFormat.RGBA8_UNORM_SRGB) {
         throw IllegalArgumentException("unsupported color format $colorFormat")
     }
-    val blob = encodeVertexLayouts(vertexBuffers)
+    if (depthStencil != null && depthStencil.format != TextureFormat.DEPTH24_PLUS) {
+        throw IllegalArgumentException("unsupported depth format ${depthStencil.format}")
+    }
+    val blob = encodeVertexLayouts(vertexBuffers, depthStencil)
     val h = platform.createRenderPipeline(
         handle,
         layout?.handle,
@@ -125,17 +132,27 @@ fun Device.createRenderPipeline(
     return RenderPipeline(h, this)
 }
 
-private fun encodeVertexLayouts(buffers: List<VertexBufferLayout>): ByteArray {
+/**
+ * Vertex layouts blob + optional depth trailer（format/compare/write；无 depth 时写 0xFFFFFFFF）。
+ */
+private fun encodeVertexLayouts(
+    buffers: List<VertexBufferLayout>,
+    depthStencil: DepthStencilState? = null,
+): ByteArray {
     var n = 4
     for (b in buffers) {
         n += 12 + b.attributes.size * 12
     }
+    n += 12 // depth trailer always（无 depth → format=0xFFFFFFFF）
     val out = ByteArray(n)
     writeLeU32(out, 0, buffers.size)
     var at = 4
     for (b in buffers) {
+        if (b.stepMode != VertexStepMode.VERTEX && b.stepMode != VertexStepMode.INSTANCE) {
+            throw IllegalArgumentException("bad stepMode ${b.stepMode}")
+        }
         writeLeU32(out, at, b.arrayStride.toInt())
-        writeLeU32(out, at + 4, 0)
+        writeLeU32(out, at + 4, b.stepMode)
         writeLeU32(out, at + 8, b.attributes.size)
         at += 12
         for (a in b.attributes) {
@@ -144,6 +161,15 @@ private fun encodeVertexLayouts(buffers: List<VertexBufferLayout>): ByteArray {
             writeLeU32(out, at + 8, a.offset.toInt())
             at += 12
         }
+    }
+    if (depthStencil != null) {
+        writeLeU32(out, at, depthStencil.format)
+        writeLeU32(out, at + 4, depthStencil.depthCompare)
+        writeLeU32(out, at + 8, if (depthStencil.depthWriteEnabled) 1 else 0)
+    } else {
+        writeLeU32(out, at, -1) // 0xFFFFFFFF
+        writeLeU32(out, at + 4, 0)
+        writeLeU32(out, at + 8, 0)
     }
     return out
 }

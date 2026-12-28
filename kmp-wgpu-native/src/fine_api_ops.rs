@@ -1,7 +1,7 @@
 //! 细 API 命令包（Kotlin Encoder 累积 → native 一次回放）。
-//! 小端；**version=4 唯一**（ADR 0005：`copyBufferToTexture`；已删 v3 及更早解析）。
+//! 小端；**version=5 唯一**（v5 `BEGIN_RENDER_PASS` 增加 depth 字段；已删 v4 及更早解析）。
 
-pub const OPS_VERSION: u32 = 4;
+pub const OPS_VERSION: u32 = 5;
 
 pub const OP_BEGIN_COMPUTE_PASS: u32 = 1;
 pub const OP_SET_COMPUTE_PIPELINE: u32 = 2;
@@ -40,9 +40,10 @@ pub const SAMPLER_FILTERING: u32 = 0;
 pub const SAMPLER_NON_FILTERING: u32 = 1;
 pub const SAMPLER_COMPARISON: u32 = 2;
 
-/// Texture format（P2/P3）。
+/// Texture format（P2/P3 / Engine depth）。
 pub const TEX_FORMAT_RGBA8_UNORM: u32 = 0;
 pub const TEX_FORMAT_RGBA8_UNORM_SRGB: u32 = 1;
+pub const TEX_FORMAT_DEPTH24_PLUS: u32 = 2;
 
 /// loadOp。
 pub const LOAD_OP_CLEAR: u32 = 0;

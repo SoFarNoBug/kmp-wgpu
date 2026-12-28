@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-/** ABI version; bump when C Session layout/semantics break. */
+/** ABI version (3); bump when C Session layout/semantics break. */
 uint32_t kmp_wgpu_abi_version(void);
 
 /** 1 if wgpu backend compiled in; 0 otherwise. */

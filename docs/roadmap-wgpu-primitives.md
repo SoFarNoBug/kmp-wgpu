@@ -1,9 +1,9 @@
 # kmp-wgpu · 原语完整化版本 Roadmap
 
 - Status: Active
-- Date: 2026-12-19
-- Tip / 发行: **0.6.1**（ADR 0008；渠道见 CHANGELOG）· 实现分支曾用 `feat/wgpu-primitives-0.6-p5-ext`
-- Relates: Holm [ADR 0013](https://github.com/SoFarNoBug/kuikly-holm/blob/master/docs/adr/0013-kmp-wgpu-primitives-under-holm.md)；本仓 [CHANGELOG](../CHANGELOG.md) · [guide](guide.md) · [adr/](adr/)
+- Date: 2026-12-28
+- Tip / 发行: **0.6.1** 已发（ADR 0008）；**下一波 0.7** Engine substrate（ADR 0009）
+- Relates: 上层引擎 `~/Studio/kmp/kmp-scene-3d`（建仓中）；Holm [ADR 0013](https://github.com/SoFarNoBug/kuikly-holm/blob/master/docs/adr/0013-kmp-wgpu-primitives-under-holm.md)（Holm 产品线冻结归档）；本仓 [CHANGELOG](../CHANGELOG.md) · [guide](guide.md) · [adr/](adr/)
 
 ## 1. 目标
 
@@ -59,8 +59,9 @@
 | **0.5** | **P4 最小** | 细 Present；与糖互斥可切换 | 随 **0.6.1** |
 | **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | 随 **0.6.1** |
 | **0.6.1** | **P5 扩展** | 按表开启 `requiredFeatures`；缺则 create 失败 | **渠道包**（ADR 0008） |
+| **0.7** | **Engine substrate** | depth；Instance + instanced draw；无糖多 draw；IDL 账本骨架 | **规划**（ADR 0009） |
 
-ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道。
+ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道；**0.7 起**新引擎主路径推荐 `kmp-scene-3d`，糖保留兼容。
 
 ## 4. 切片定义（摘要）
 
@@ -74,6 +75,7 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 | 0.5 | 细 Present；configure 仅宽高；与糖互斥 | [0006](adr/0006-p4-minimal-fine-present.md) |
 | 0.6 | caps 查询；limits 超限失败；不开 feature | [0007](adr/0007-p5-features-limits-query.md) |
 | 0.6.1 | 按表开启 `requiredFeatures`；糖不透传；删无参 create | [0008](adr/0008-p5-required-features-enable.md) |
+| 0.7 | Engine substrate：depth；Instance；IDL 账本骨架 | [0009](adr/0009-engine-substrate-0.7.md) |
 
 ## 5. 每期统一门禁（四端同一水位）
 
@@ -108,6 +110,9 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 - [x] 0.6 · P5 查询波
 - [x] 0.6.1 · P5 扩展（按表开启 `requiredFeatures` · ADR 0008）
 - [x] 细 API 线渠道包 **0.6.1**（Maven / Pod git+tag / ohpm / npm）
+- [x] 0.7 · Engine substrate（depth · Instance · ADR 0009）— tip 已实现
+- [x] 0.7 · `docs/idl-coverage.md` 骨架
+- [ ] 0.7 · 渠道包（须重编 native + Maven/npm/ohpm/Pod）
 
 ---
 
@@ -121,3 +126,4 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 | 2026-12-17 | 0.6 定案 |
 | 2026-12-19 | 清旧叙事：Headless→ComputeReadback；进度对齐 tip 0.6；渠道与 tip 分离写清 |
 | 2026-12-19 | 0.6.1 审讯定案（ADR 0008）：必传 `requiredFeatures`；糖不透传 |
+| 2026-12-28 | 0.7 Engine substrate 审讯定案（ADR 0009）；上层引擎另仓 kmp-scene-3d |
