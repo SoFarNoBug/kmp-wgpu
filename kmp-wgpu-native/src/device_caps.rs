@@ -126,10 +126,16 @@ impl DeviceCaps {
         let available = short_table_mask_from_wgpu(adapter.features());
         let enabled = short_table_mask_from_wgpu(device.features());
         let lim = device.limits();
+        // Ohos 部分 HAL 回报 tex2d=0；对外快照抬到 downlevel 默认，避免上层误判全拒。
+        let tex2d = if lim.max_texture_dimension_2d == 0 {
+            wgpu::Limits::downlevel_webgl2_defaults().max_texture_dimension_2d
+        } else {
+            lim.max_texture_dimension_2d
+        };
         Self {
             available_features: available,
             enabled_features: enabled,
-            max_texture_dimension_2d: lim.max_texture_dimension_2d,
+            max_texture_dimension_2d: tex2d,
             max_buffer_size: lim.max_buffer_size,
             max_bind_groups: lim.max_bind_groups,
             max_compute_workgroups_per_dimension: lim.max_compute_workgroups_per_dimension,
@@ -158,6 +164,10 @@ impl DeviceCaps {
 
     pub fn check_texture_2d(&self, width: u32, height: u32) -> Result<(), String> {
         let lim = self.max_texture_dimension_2d;
+        // Ohos GLES/部分 HAL 偶发回报 max_texture_dimension_2d=0；0 视为未上报，交给 wgpu 本机校验。
+        if lim == 0 {
+            return Ok(());
+        }
         if width > lim {
             return Err(format!(
                 "limits exceeded: maxTextureDimension2D requested={width} limit={lim}"

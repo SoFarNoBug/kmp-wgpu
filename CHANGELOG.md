@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+- [ADD] Present Session 细资源：`FineGpu` + `handle_kind` 分流；`SurfaceDevice.createBuffer/Texture/ShaderModule/BindGroup*/Pipeline*/writeBuffer`（与离屏同形子集）
+- [ADD] Android JNI / iOS·Ohos C：Present handle 可走 create_*（勿误 `from_headless`）
+- [MODIFY] `Buffer`/`Texture`/`ShaderModule`/`BindGroup*`/`PipelineLayout`/`RenderPipeline` 归属改为 `FineGpuOwner`（离屏兼容 `device` getter）
 - [MODIFY] H5 wasm glue 入库 SoT 仅 `kmp-wgpu-native/npm/`；删除 `kmp-wgpu/src/jsMain/resources/kmp-wgpu-native/` 重复副本；`build-wasm.sh/.ps1` 默认只写 npm（可选 `HOLM_H5_RES`）
 - [MODIFY] `.gitattributes`：`kmp_wgpu_native.js` 标 `linguist-generated`（语言条不计生成胶水）
+- [NOTE] Android native 已重编入库 jniLibs（tip）；iOS/Ohos/wasm 发版前仍须 `build-*.sh`
 
 ## 0.7.0 — 2026-12-28
 

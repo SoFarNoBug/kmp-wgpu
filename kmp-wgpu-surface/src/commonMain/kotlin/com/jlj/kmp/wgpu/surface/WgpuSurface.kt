@@ -1,4 +1,4 @@
-﻿package com.jlj.kmp.wgpu.surface
+package com.jlj.kmp.wgpu.surface
 
 import com.jlj.kmp.wgpu.CommandBuffer
 import com.jlj.kmp.wgpu.CommandEncoder
@@ -6,6 +6,8 @@ import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.TextureView
 import com.jlj.kmp.wgpu.presentCommandEncoder
 import com.jlj.kmp.wgpu.presentTextureView
+import com.jlj.kmp.wgpu.writeBuffer
+import com.jlj.kmp.wgpu.writeTexture
 
 /**
  * @CreateDate: 2026/11/16
@@ -110,7 +112,7 @@ class SurfaceTexture internal constructor(
     }
 }
 
-/** Present 侧 Queue：仅 submit ops；勿与离屏 [com.jlj.kmp.wgpu.Queue] 混用。 */
+/** Present 侧 Queue：submit + writeBuffer；勿与离屏 [com.jlj.kmp.wgpu.Queue] 混用。 */
 class PresentQueue(
     private val surfaceDevice: SurfaceDevice,
 ) {
@@ -120,6 +122,19 @@ class PresentQueue(
                 surfaceDevice.surfaceLastErrorMessage().ifBlank { "present queue.submit failed" },
             )
         }
+    }
+
+    fun writeBuffer(buffer: com.jlj.kmp.wgpu.Buffer, offset: Long, data: ByteArray) {
+        surfaceDevice.writeBuffer(buffer, offset, data)
+    }
+
+    fun writeTexture(
+        destination: com.jlj.kmp.wgpu.TexelCopyTextureInfo,
+        data: ByteArray,
+        dataLayout: com.jlj.kmp.wgpu.TexelCopyBufferLayout,
+        size: com.jlj.kmp.wgpu.Extent3D,
+    ) {
+        surfaceDevice.writeTexture(destination, data, dataLayout, size)
     }
 }
 

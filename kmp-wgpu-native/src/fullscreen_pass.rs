@@ -62,6 +62,15 @@ pub struct FullscreenSessionCore {
 }
 
 impl FullscreenSessionCore {
+    /// Present Session 与离屏共用细资源创建（buffer/texture/pipeline…）。
+    pub fn fine(&self) -> crate::compute_readback::FineGpu<'_> {
+        crate::compute_readback::FineGpu {
+            device: &self.device,
+            queue: &self.queue,
+            caps: &self.caps,
+        }
+    }
+
     /// `required_mask`: ADR 0008 精选 Feature 位旗（可 0）；糖路径传 0。
     pub async fn create_with_surface(
         instance: wgpu::Instance,
@@ -84,14 +93,14 @@ impl FullscreenSessionCore {
         let backend_id = backend_label(adapter.get_info().backend);
 
         let adapter_limits = adapter.limits();
+        // Present：直接要 adapter 极限。`Limits::default().using_resolution(..).or_worse_values_from(..)`
+        // 在部分 Metal 模拟器上会把 max_texture_dimension_2d 夹到异常小值（曾见 32），导致 depth 贴图创建失败。
         let required_limits = if downlevel_limits {
             wgpu::Limits::downlevel_webgl2_defaults()
                 .using_resolution(adapter_limits.clone())
                 .or_worse_values_from(&adapter_limits)
         } else {
-            wgpu::Limits::default()
-                .using_resolution(adapter_limits.clone())
-                .or_worse_values_from(&adapter_limits)
+            adapter_limits.clone()
         };
 
         let required_features =
@@ -287,14 +296,14 @@ impl FullscreenSessionCore {
         Ok(())
     }
 
-    /// Kotlin TextureFormat：0=RGBA8Unorm 1=RGBA8UnormSrgb；其它表面格式回 0 并靠业务读 backend。
+    /// Kotlin TextureFormat：0=RGBA8 1=RGBA8_SRGB 2=DEPTH24 3=BGRA8 4=BGRA8_SRGB。
     pub fn preferred_format_code(&self) -> u32 {
         match self.config.format {
-            wgpu::TextureFormat::Rgba8Unorm => 0,
-            wgpu::TextureFormat::Rgba8UnormSrgb => 1,
-            wgpu::TextureFormat::Bgra8Unorm => 0,
-            wgpu::TextureFormat::Bgra8UnormSrgb => 1,
-            _ => 0,
+            wgpu::TextureFormat::Rgba8Unorm => crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM,
+            wgpu::TextureFormat::Rgba8UnormSrgb => crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM_SRGB,
+            wgpu::TextureFormat::Bgra8Unorm => crate::fine_api_ops::TEX_FORMAT_BGRA8_UNORM,
+            wgpu::TextureFormat::Bgra8UnormSrgb => crate::fine_api_ops::TEX_FORMAT_BGRA8_UNORM_SRGB,
+            _ => crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM,
         }
     }
 

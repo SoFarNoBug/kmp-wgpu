@@ -67,8 +67,8 @@ impl HasDisplayHandle for OhosSurfaceTarget {
     }
 }
 
-struct NativeSession {
-    core: FullscreenSessionCore,
+pub(crate) struct NativeSession {
+    pub(crate) core: FullscreenSessionCore,
     _window: OhosWindowPtr,
 }
 
@@ -76,7 +76,7 @@ fn box_session(session: NativeSession) -> u64 {
     Box::into_raw(Box::new(session)) as u64
 }
 
-unsafe fn from_handle<'a>(handle: u64) -> Option<&'a mut NativeSession> {
+pub(crate) unsafe fn from_handle<'a>(handle: u64) -> Option<&'a mut NativeSession> {
     if handle == 0 {
         return None;
     }
@@ -128,10 +128,14 @@ pub extern "C" fn kmp_wgpu_session_create_ohos(
     match result {
         Ok(Ok(core)) => {
             clear_last_create_error();
-            box_session(NativeSession {
-                core,
-                _window: OhosWindowPtr(native_window),
-            })
+            {
+                let h = box_session(NativeSession {
+                    core,
+                    _window: OhosWindowPtr(native_window),
+                });
+                crate::handle_kind::register(h, crate::handle_kind::HandleKind::Present);
+                h
+            }
         }
         Ok(Err(e)) => {
             set_last_create_error(e);
@@ -150,6 +154,7 @@ pub extern "C" fn kmp_wgpu_session_destroy(handle: u64) {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        crate::handle_kind::unregister(handle);
         drop(Box::from_raw(handle as *mut NativeSession));
     }));
 }
@@ -815,7 +820,11 @@ pub extern "C" fn kmp_wgpu_device_create(required_features_mask: u32) -> u64 {
     match created {
         Ok(Ok(session)) => {
             clear_last_create_error();
-            box_headless(session)
+            {
+                    let h = box_headless(session);
+                    crate::handle_kind::register(h, crate::handle_kind::HandleKind::Offscreen);
+                    h
+                }
         }
         Ok(Err(e)) => {
             set_last_create_error(e);
@@ -834,6 +843,7 @@ pub extern "C" fn kmp_wgpu_device_destroy(handle: u64) {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        crate::handle_kind::unregister(handle);
         drop(Box::from_raw(handle as *mut HeadlessCompute));
     }));
 }
@@ -897,11 +907,16 @@ pub extern "C" fn kmp_wgpu_device_limits(handle: u64, out_limits: *mut u64) -> u
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_device_create_buffer(device: u64, size_bytes: u64, usage: u32) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(session) = (unsafe { from_headless(device) }) else {
-            set_last_create_error("device_create_buffer: bad device");
+        let fine = match crate::handle_kind::kind_of(device) {
+            Some(crate::handle_kind::HandleKind::Offscreen) => unsafe { from_headless(device) }.map(|s| s.fine()),
+            Some(crate::handle_kind::HandleKind::Present) => unsafe { from_handle(device) }.map(|s| s.core.fine()),
+            None => None,
+        };
+        let Some(fine) = fine else {
+            set_last_create_error("device_create_buffer: bad device/surface");
             return 0u64;
         };
-        match session.create_buffer(size_bytes, usage) {
+        match fine.create_buffer(size_bytes, usage) {
             Ok(ptr) => {
                 clear_last_create_error();
                 ptr as u64
@@ -930,8 +945,13 @@ pub extern "C" fn kmp_wgpu_device_write_buffer(
     data_len: u32,
 ) -> u32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(session) = (unsafe { from_headless(device) }) else {
-            set_last_create_error("device_write_buffer: bad device");
+        let fine = match crate::handle_kind::kind_of(device) {
+            Some(crate::handle_kind::HandleKind::Offscreen) => unsafe { from_headless(device) }.map(|s| s.fine()),
+            Some(crate::handle_kind::HandleKind::Present) => unsafe { from_handle(device) }.map(|s| s.core.fine()),
+            None => None,
+        };
+        let Some(fine) = fine else {
+            set_last_create_error("device_write_buffer: bad device/surface");
             return 0u32;
         };
         if buffer == 0 || data.is_null() || data_len == 0 {
@@ -939,7 +959,7 @@ pub extern "C" fn kmp_wgpu_device_write_buffer(
             return 0u32;
         }
         let slice = unsafe { std::slice::from_raw_parts(data, data_len as usize) };
-        match unsafe { session.write_buffer(buffer as *mut wgpu::Buffer, offset, slice) } {
+        match unsafe { fine.write_buffer(buffer as *mut wgpu::Buffer, offset, slice) } {
             Ok(()) => {
                 clear_last_create_error();
                 1u32

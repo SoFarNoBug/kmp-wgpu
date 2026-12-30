@@ -1,4 +1,4 @@
-﻿package com.jlj.kmp.wgpu
+package com.jlj.kmp.wgpu
 
 /**
  * @CreateDate: 2026/12/13
@@ -29,17 +29,19 @@ fun Device.createBuffer(sizeBytes: Long, usage: Int): Buffer {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
     if (sizeBytes < 1L) throw IllegalArgumentException("sizeBytes must be >= 1")
+    val owner = FineGpuOwner.Offscreen(this)
     val bufHandle = platform.createBuffer(handle, sizeBytes, usage)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createBuffer failed" })
-    return Buffer(bufHandle, this, sizeBytes)
+    return Buffer(bufHandle, owner, sizeBytes)
 }
 
 fun Device.createShaderModule(wgsl: String): ShaderModule {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
+    val owner = FineGpuOwner.Offscreen(this)
     val h = platform.createShaderModule(handle, wgsl)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createShaderModule failed" })
-    return ShaderModule(h, this)
+    return ShaderModule(h, owner)
 }
 
 fun Device.createBindGroupLayout(entries: List<BindGroupLayoutEntry>): BindGroupLayout {
@@ -52,20 +54,22 @@ fun Device.createBindGroupLayout(entries: List<BindGroupLayoutEntry>): BindGroup
             throw IllegalArgumentException("hasDynamicOffset=true not supported in P3")
         }
     }
+    val owner = FineGpuOwner.Offscreen(this)
     val blob = encodeLayoutEntries(entries)
     val h = platform.createBindGroupLayout(handle, blob)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createBindGroupLayout failed" })
-    return BindGroupLayout(h, this)
+    return BindGroupLayout(h, owner)
 }
 
 fun Device.createPipelineLayout(layouts: List<BindGroupLayout> = emptyList()): PipelineLayout {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
     if (layouts.size > 4) throw IllegalArgumentException("too many layouts")
+    val owner = FineGpuOwner.Offscreen(this)
     val blob = encodeLayoutHandles(layouts)
     val h = platform.createPipelineLayout(handle, blob)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createPipelineLayout failed" })
-    return PipelineLayout(h, this)
+    return PipelineLayout(h, owner)
 }
 
 fun Device.createTexture(descriptor: TextureDescriptor): Texture {
@@ -75,11 +79,14 @@ fun Device.createTexture(descriptor: TextureDescriptor): Texture {
     if (descriptor.mipLevelCount < 1) throw IllegalArgumentException("mipLevelCount must be >= 1")
     if (descriptor.format != TextureFormat.RGBA8_UNORM &&
         descriptor.format != TextureFormat.RGBA8_UNORM_SRGB &&
+        descriptor.format != TextureFormat.BGRA8_UNORM &&
+        descriptor.format != TextureFormat.BGRA8_UNORM_SRGB &&
         descriptor.format != TextureFormat.DEPTH24_PLUS
     ) {
         throw IllegalArgumentException("unsupported texture format ${descriptor.format}")
     }
     if (descriptor.usage == 0) throw IllegalArgumentException("texture usage empty")
+    val owner = FineGpuOwner.Offscreen(this)
     val h = platform.createTexture(
         handle,
         descriptor.width,
@@ -88,7 +95,7 @@ fun Device.createTexture(descriptor: TextureDescriptor): Texture {
         descriptor.usage,
         descriptor.mipLevelCount,
     ) ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createTexture failed" })
-    return Texture(h, this, descriptor.width, descriptor.height, descriptor.format, descriptor.mipLevelCount)
+    return Texture(h, owner, descriptor.width, descriptor.height, descriptor.format, descriptor.mipLevelCount)
 }
 
 fun Device.createSampler(descriptor: SamplerDescriptor = SamplerDescriptor()): Sampler {
@@ -97,7 +104,7 @@ fun Device.createSampler(descriptor: SamplerDescriptor = SamplerDescriptor()): S
     val blob = encodeSamplerDescriptor(descriptor)
     val h = platform.createSampler(handle, blob)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createSampler failed" })
-    return Sampler(h, this)
+    return Sampler(h, FineGpuOwner.Offscreen(this))
 }
 
 fun Device.createRenderPipeline(
@@ -112,13 +119,18 @@ fun Device.createRenderPipeline(
 ): RenderPipeline {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
-    if (colorFormat != TextureFormat.RGBA8_UNORM && colorFormat != TextureFormat.RGBA8_UNORM_SRGB) {
+    if (colorFormat != TextureFormat.RGBA8_UNORM &&
+        colorFormat != TextureFormat.RGBA8_UNORM_SRGB &&
+        colorFormat != TextureFormat.BGRA8_UNORM &&
+        colorFormat != TextureFormat.BGRA8_UNORM_SRGB
+    ) {
         throw IllegalArgumentException("unsupported color format $colorFormat")
     }
     if (depthStencil != null && depthStencil.format != TextureFormat.DEPTH24_PLUS) {
         throw IllegalArgumentException("unsupported depth format ${depthStencil.format}")
     }
     val blob = encodeVertexLayouts(vertexBuffers, depthStencil)
+    val owner = FineGpuOwner.Offscreen(this)
     val h = platform.createRenderPipeline(
         handle,
         layout?.handle,
@@ -129,13 +141,13 @@ fun Device.createRenderPipeline(
         colorFormat,
         blob,
     ) ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createRenderPipeline failed" })
-    return RenderPipeline(h, this)
+    return RenderPipeline(h, owner)
 }
 
 /**
  * Vertex layouts blob + optional depth trailer（format/compare/write；无 depth 时写 0xFFFFFFFF）。
  */
-private fun encodeVertexLayouts(
+internal fun encodeVertexLayouts(
     buffers: List<VertexBufferLayout>,
     depthStencil: DepthStencilState? = null,
 ): ByteArray {
@@ -189,10 +201,11 @@ fun Device.createComputePipeline(
 fun Device.createBindGroup(layout: BindGroupLayout, entries: List<BindGroupEntry>): BindGroup {
     ensureOwnerThread()
     if (!isAlive) throw IllegalStateException("Device destroyed")
+    val owner = FineGpuOwner.Offscreen(this)
     val blob = encodeBindEntries(entries)
     val h = platform.createBindGroup(handle, layout.handle, blob)
         ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createBindGroup failed" })
-    return BindGroup(h, this)
+    return BindGroup(h, owner)
 }
 
 fun Device.createCommandEncoder(): CommandEncoder {
@@ -202,7 +215,7 @@ fun Device.createCommandEncoder(): CommandEncoder {
 }
 
 /** BGL blob：count + (binding, visibility, kind, …payload) */
-private fun encodeLayoutEntries(entries: List<BindGroupLayoutEntry>): ByteArray {
+internal fun encodeLayoutEntries(entries: List<BindGroupLayoutEntry>): ByteArray {
     var n = 4
     for (e in entries) {
         n += 12
@@ -243,7 +256,7 @@ private fun encodeLayoutEntries(entries: List<BindGroupLayoutEntry>): ByteArray 
     return out
 }
 
-private fun encodeLayoutHandles(layouts: List<BindGroupLayout>): ByteArray {
+internal fun encodeLayoutHandles(layouts: List<BindGroupLayout>): ByteArray {
     val out = ByteArray(4 + layouts.size * 8)
     writeLeU32(out, 0, layouts.size)
     var at = 4
@@ -255,7 +268,7 @@ private fun encodeLayoutHandles(layouts: List<BindGroupLayout>): ByteArray {
 }
 
 /** BG blob：count + (binding, kind, handle, offset, size)×N */
-private fun encodeBindEntries(entries: List<BindGroupEntry>): ByteArray {
+internal fun encodeBindEntries(entries: List<BindGroupEntry>): ByteArray {
     val out = ByteArray(4 + entries.size * (4 + 4 + 8 + 8 + 8))
     writeLeU32(out, 0, entries.size)
     var at = 4
@@ -287,7 +300,7 @@ private fun encodeBindEntries(entries: List<BindGroupEntry>): ByteArray {
     return out
 }
 
-private fun encodeSamplerDescriptor(d: SamplerDescriptor): ByteArray {
+internal fun encodeSamplerDescriptor(d: SamplerDescriptor): ByteArray {
     val out = ByteArray(9 * 4)
     writeLeU32(out, 0, d.magFilter)
     writeLeU32(out, 4, d.minFilter)

@@ -268,8 +268,14 @@ object JsWgpuPlatform : WgpuPlatform {
                 """
                 (function(dev, tex, mip, ox, oy, w, h, d, data, off, bpr, rpi){
                   if (!dev || typeof dev.writeTexture !== 'function') return false;
-                  var u8 = new Uint8Array(data.length);
-                  for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  // ByteArray≈Int8Array：整段转 Uint8Array，禁止逐字节（大贴图会超时/变黑）
+                  var u8;
+                  if (data && data.buffer && typeof data.byteOffset === 'number') {
+                    u8 = new Uint8Array(data.buffer, data.byteOffset, data.length);
+                  } else {
+                    u8 = new Uint8Array(data.length);
+                    for (var i = 0; i < data.length; i++) u8[i] = data[i] & 0xff;
+                  }
                   dev.writeTexture(tex, mip, ox, oy, w, h, d, u8, Number(off), bpr, rpi);
                   return true;
                 })

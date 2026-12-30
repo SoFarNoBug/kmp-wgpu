@@ -44,6 +44,8 @@ pub const SAMPLER_COMPARISON: u32 = 2;
 pub const TEX_FORMAT_RGBA8_UNORM: u32 = 0;
 pub const TEX_FORMAT_RGBA8_UNORM_SRGB: u32 = 1;
 pub const TEX_FORMAT_DEPTH24_PLUS: u32 = 2;
+pub const TEX_FORMAT_BGRA8_UNORM: u32 = 3;
+pub const TEX_FORMAT_BGRA8_UNORM_SRGB: u32 = 4;
 
 /// loadOp。
 pub const LOAD_OP_CLEAR: u32 = 0;

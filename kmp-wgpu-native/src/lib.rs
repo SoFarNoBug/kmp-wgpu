@@ -29,6 +29,9 @@ mod device_caps;
 #[cfg(feature = "wgpu_backend")]
 mod fine_api_ops;
 
+#[cfg(feature = "wgpu_backend")]
+mod handle_kind;
+
 #[cfg(any(
     all(target_os = "ios", feature = "wgpu_backend"),
     all(target_env = "ohos", feature = "wgpu_backend"),

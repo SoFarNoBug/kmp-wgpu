@@ -27,12 +27,637 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 "#;
 
 pub struct HeadlessCompute {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     pub backend_id: &'static str,
     /// P5：adapter features 快照 + Device 夹紧后 limits（ADR 0007）。
     pub caps: DeviceCaps,
 }
+
+/// Shared fine-resource owner for headless Device and Present Session (ADR Present resources).
+pub struct FineGpu<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub caps: &'a DeviceCaps,
+}
+
+impl HeadlessCompute {
+    pub(crate) fn fine(&self) -> FineGpu<'_> {
+        FineGpu {
+            device: &self.device,
+            queue: &self.queue,
+            caps: &self.caps,
+        }
+    }
+}
+impl FineGpu<'_> {
+    pub fn create_buffer(&self, size_bytes: u64, usage_bits: u32) -> Result<*mut wgpu::Buffer, String> {
+        if size_bytes == 0 {
+            return Err("create_buffer: size_bytes must be >= 1".into());
+        }
+        self.caps.check_buffer_size(size_bytes)?;
+        let usage = map_buffer_usage(usage_bits);
+        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("kmp-wgpu-device-buffer"),
+            size: size_bytes,
+            usage,
+            mapped_at_creation: false,
+        });
+        Ok(Box::into_raw(Box::new(buf)))
+    }
+
+    /// # Safety
+    /// `buffer` must be a non-null pointer returned by [`Self::create_buffer`] and not yet destroyed.
+    pub unsafe fn write_buffer(
+        &self,
+        buffer: *mut wgpu::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<(), String> {
+        if buffer.is_null() {
+            return Err("write_buffer: null buffer".into());
+        }
+        let buf = &*buffer;
+        if offset.saturating_add(data.len() as u64) > buf.size() {
+            return Err("write_buffer: out of range".into());
+        }
+        self.queue.write_buffer(buf, offset, data);
+        Ok(())
+    }
+
+    pub fn create_shader_module(&self, wgsl: &str) -> Result<*mut wgpu::ShaderModule, String> {
+        if wgsl.is_empty() {
+            return Err("create_shader_module: empty wgsl".into());
+        }
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("kmp-wgpu-cs"),
+                source: wgpu::ShaderSource::Wgsl(std::borrow::Cow::Borrowed(wgsl)),
+            });
+        Ok(Box::into_raw(Box::new(module)))
+    }
+
+    pub unsafe fn create_texture(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage_bits: u32,
+        mip_level_count: u32,
+    ) -> Result<*mut wgpu::Texture, String> {
+        if width == 0 || height == 0 {
+            return Err("create_texture: bad size".into());
+        }
+        if mip_level_count == 0 {
+            return Err("create_texture: mip_level_count must be >= 1".into());
+        }
+        self.caps.check_texture_2d(width, height)?;
+        let fmt = map_texture_format(format)?;
+        let usage = map_texture_usage(usage_bits);
+        if usage.is_empty() {
+            return Err("create_texture: empty usage".into());
+        }
+        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("kmp-wgpu-tex"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: fmt,
+            usage,
+            view_formats: &[],
+        });
+        Ok(Box::into_raw(Box::new(tex)))
+    }
+
+    pub unsafe fn create_texture_view(
+        &self,
+        texture: *mut wgpu::Texture,
+        base_mip_level: u32,
+        mip_level_count: u32,
+    ) -> Result<*mut wgpu::TextureView, String> {
+        if texture.is_null() {
+            return Err("create_texture_view: null texture".into());
+        }
+        let view = (*texture).create_view(&wgpu::TextureViewDescriptor {
+            label: Some("kmp-wgpu-tex-view"),
+            base_mip_level,
+            mip_level_count: if mip_level_count == 0 {
+                None
+            } else {
+                Some(mip_level_count)
+            },
+            ..Default::default()
+        });
+        Ok(Box::into_raw(Box::new(view)))
+    }
+
+    /// Nested BGL blob (ADR 0004): count + (binding, visibility, resource_kind, payload)×N
+    pub fn create_bind_group_layout(
+        &self,
+        entries_blob: &[u8],
+    ) -> Result<*mut wgpu::BindGroupLayout, String> {
+        let mut i = 0usize;
+        let count = crate::fine_api_ops::read_u32(entries_blob, &mut i)? as usize;
+        if count == 0 || count > 16 {
+            return Err("create_bind_group_layout: bad entry count".into());
+        }
+        let mut entries = Vec::with_capacity(count);
+        for _ in 0..count {
+            let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let visibility_bits = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let mut visibility = wgpu::ShaderStages::empty();
+            if visibility_bits & crate::fine_api_ops::SHADER_VERTEX != 0 {
+                visibility |= wgpu::ShaderStages::VERTEX;
+            }
+            if visibility_bits & crate::fine_api_ops::SHADER_FRAGMENT != 0 {
+                visibility |= wgpu::ShaderStages::FRAGMENT;
+            }
+            if visibility_bits & crate::fine_api_ops::SHADER_COMPUTE != 0 {
+                visibility |= wgpu::ShaderStages::COMPUTE;
+            }
+            if visibility.is_empty() {
+                return Err("create_bind_group_layout: empty visibility".into());
+            }
+            let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let ty = match kind {
+                crate::fine_api_ops::BGL_RES_BUFFER => {
+                    let buffer_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let has_dyn = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let min_size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+                    if has_dyn != 0 {
+                        return Err("create_bind_group_layout: hasDynamicOffset not supported".into());
+                    }
+                    let ty = match buffer_type {
+                        crate::fine_api_ops::BGL_STORAGE_RO => {
+                            wgpu::BufferBindingType::Storage { read_only: true }
+                        }
+                        crate::fine_api_ops::BGL_STORAGE_RW => {
+                            wgpu::BufferBindingType::Storage { read_only: false }
+                        }
+                        crate::fine_api_ops::BGL_UNIFORM => wgpu::BufferBindingType::Uniform,
+                        other => {
+                            return Err(format!(
+                                "create_bind_group_layout: unknown buffer type {other}"
+                            ))
+                        }
+                    };
+                    wgpu::BindingType::Buffer {
+                        ty,
+                        has_dynamic_offset: false,
+                        min_binding_size: if min_size == 0 {
+                            None
+                        } else {
+                            std::num::NonZeroU64::new(min_size)
+                        },
+                    }
+                }
+                crate::fine_api_ops::BGL_RES_TEXTURE => {
+                    let sample_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let view_dim = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let multisampled = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    if sample_type != crate::fine_api_ops::TEX_SAMPLE_FLOAT {
+                        return Err(format!(
+                            "create_bind_group_layout: unsupported sample_type {sample_type}"
+                        ));
+                    }
+                    if view_dim != crate::fine_api_ops::TEX_DIM_2D {
+                        return Err(format!(
+                            "create_bind_group_layout: unsupported view_dimension {view_dim}"
+                        ));
+                    }
+                    if multisampled != 0 {
+                        return Err("create_bind_group_layout: multisampled textures not supported".into());
+                    }
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    }
+                }
+                crate::fine_api_ops::BGL_RES_SAMPLER => {
+                    let sampler_ty = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+                    let ty = match sampler_ty {
+                        crate::fine_api_ops::SAMPLER_FILTERING => {
+                            wgpu::SamplerBindingType::Filtering
+                        }
+                        crate::fine_api_ops::SAMPLER_NON_FILTERING => {
+                            wgpu::SamplerBindingType::NonFiltering
+                        }
+                        crate::fine_api_ops::SAMPLER_COMPARISON => {
+                            wgpu::SamplerBindingType::Comparison
+                        }
+                        other => {
+                            return Err(format!(
+                                "create_bind_group_layout: unknown sampler type {other}"
+                            ))
+                        }
+                    };
+                    wgpu::BindingType::Sampler(ty)
+                }
+                other => {
+                    return Err(format!("create_bind_group_layout: unknown resource kind {other}"))
+                }
+            };
+            entries.push(wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility,
+                ty,
+                count: None,
+            });
+        }
+        let bgl = self
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("kmp-wgpu-bgl"),
+                entries: &entries,
+            });
+        Ok(Box::into_raw(Box::new(bgl)))
+    }
+
+
+    /// layouts blob: u32 count; then u64 bgl_handle × count（P1 通常 1）
+    ///
+    /// # Safety
+    /// Each `bgl_handle` in `layouts_blob` must be a live pointer from [`Self::create_bind_group_layout`].
+    pub unsafe fn create_pipeline_layout(
+        &self,
+        layouts_blob: &[u8],
+    ) -> Result<*mut wgpu::PipelineLayout, String> {
+        let mut i = 0usize;
+        let count = crate::fine_api_ops::read_u32(layouts_blob, &mut i)? as usize;
+        if count > 4 {
+            return Err("create_pipeline_layout: bad layout count".into());
+        }
+        let mut owned: Vec<*mut wgpu::BindGroupLayout> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let h = crate::fine_api_ops::read_u64(layouts_blob, &mut i)?;
+            if h == 0 {
+                return Err("create_pipeline_layout: null bgl".into());
+            }
+            owned.push(h as *mut wgpu::BindGroupLayout);
+        }
+        let refs: Vec<&wgpu::BindGroupLayout> = owned.iter().map(|p| &**p).collect();
+        let opt_refs: Vec<Option<&wgpu::BindGroupLayout>> =
+            refs.iter().map(|r| Some(*r)).collect();
+        let pl = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kmp-wgpu-pl"),
+                bind_group_layouts: &opt_refs,
+                immediate_size: 0,
+            });
+        Ok(Box::into_raw(Box::new(pl)))
+    }
+
+
+    /// entries blob: count + (binding, kind, handle, offset, size)×N
+    /// kind 0=buffer, 1=texture_view, 2=sampler；buffer size==0 → whole buffer
+    ///
+    /// # Safety
+    /// `layout` and every handle in `entries_blob` must be live create_* pointers.
+    pub unsafe fn create_bind_group(
+        &self,
+        layout: *mut wgpu::BindGroupLayout,
+        entries_blob: &[u8],
+    ) -> Result<*mut wgpu::BindGroup, String> {
+        if layout.is_null() {
+            return Err("create_bind_group: null layout".into());
+        }
+        let mut i = 0usize;
+        let count = crate::fine_api_ops::read_u32(entries_blob, &mut i)? as usize;
+        if count == 0 || count > 16 {
+            return Err("create_bind_group: bad entry count".into());
+        }
+        enum Parsed {
+            Buffer {
+                binding: u32,
+                buf: *mut wgpu::Buffer,
+                offset: u64,
+                size: u64,
+            },
+            Texture {
+                binding: u32,
+                view: *mut wgpu::TextureView,
+            },
+            Sampler {
+                binding: u32,
+                sampler: *mut wgpu::Sampler,
+            },
+        }
+        let mut parsed: Vec<Parsed> = Vec::with_capacity(count);
+        for _ in 0..count {
+            let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
+            let handle = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+            let offset = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+            let size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
+            if handle == 0 {
+                return Err("create_bind_group: null handle".into());
+            }
+            match kind {
+                0 => parsed.push(Parsed::Buffer {
+                    binding,
+                    buf: handle as *mut wgpu::Buffer,
+                    offset,
+                    size,
+                }),
+                1 => parsed.push(Parsed::Texture {
+                    binding,
+                    view: handle as *mut wgpu::TextureView,
+                }),
+                2 => parsed.push(Parsed::Sampler {
+                    binding,
+                    sampler: handle as *mut wgpu::Sampler,
+                }),
+                other => {
+                    return Err(format!("create_bind_group: unknown resource kind {other}"))
+                }
+            }
+        }
+        let wgpu_entries: Vec<wgpu::BindGroupEntry> = parsed
+            .iter()
+            .map(|p| match p {
+                Parsed::Buffer {
+                    binding,
+                    buf,
+                    offset,
+                    size,
+                } => {
+                    let buffer = &**buf;
+                    let size_opt = if *size == 0 {
+                        None
+                    } else {
+                        Some(
+                            std::num::NonZeroU64::new(*size)
+                                .expect("size != 0 checked above"),
+                        )
+                    };
+                    wgpu::BindGroupEntry {
+                        binding: *binding,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer,
+                            offset: *offset,
+                            size: size_opt,
+                        }),
+                    }
+                }
+                Parsed::Texture { binding, view } => wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: wgpu::BindingResource::TextureView(&**view),
+                },
+                Parsed::Sampler { binding, sampler } => wgpu::BindGroupEntry {
+                    binding: *binding,
+                    resource: wgpu::BindingResource::Sampler(&**sampler),
+                },
+            })
+            .collect();
+        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("kmp-wgpu-bg"),
+            layout: &*layout,
+            entries: &wgpu_entries,
+        });
+        Ok(Box::into_raw(Box::new(bg)))
+    }
+
+
+    /// vertex_layouts_blob: u32 buffer_count; per buffer: array_stride u32, step_mode u32, attr_count u32;
+    /// per attr: location u32, format u32, offset u32.
+    /// Optional trailer (ops/Engine): depth_format u32, depth_compare u32, depth_write u32
+    /// (`depth_format == 0xFFFFFFFF` → no depth_stencil).
+    ///
+    /// # Safety
+    /// `pipeline_layout` may be null (empty layout). `vs`/`fs` must be live ShaderModule pointers.
+    pub unsafe fn create_render_pipeline(
+        &self,
+        pipeline_layout: *mut wgpu::PipelineLayout,
+        vs: *mut wgpu::ShaderModule,
+        vs_entry: &str,
+        fs: *mut wgpu::ShaderModule,
+        fs_entry: &str,
+        color_format: u32,
+        vertex_layouts_blob: &[u8],
+    ) -> Result<*mut wgpu::RenderPipeline, String> {
+        if vs.is_null() || fs.is_null() {
+            return Err("create_render_pipeline: null shader".into());
+        }
+        let fmt = map_texture_format(color_format)?;
+        let vs_e = if vs_entry.is_empty() { "vs_main" } else { vs_entry };
+        let fs_e = if fs_entry.is_empty() { "fs_main" } else { fs_entry };
+
+        let mut i = 0usize;
+        let buf_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
+        if buf_count > 8 {
+            return Err("create_render_pipeline: too many vertex buffers".into());
+        }
+        let mut owned_attrs: Vec<Vec<wgpu::VertexAttribute>> = Vec::with_capacity(buf_count);
+        let mut strides: Vec<u64> = Vec::with_capacity(buf_count);
+        let mut step_modes: Vec<wgpu::VertexStepMode> = Vec::with_capacity(buf_count);
+        for _ in 0..buf_count {
+            let array_stride = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
+            let step = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let step_mode = match step {
+                0 => wgpu::VertexStepMode::Vertex,
+                1 => wgpu::VertexStepMode::Instance,
+                other => {
+                    return Err(format!("create_render_pipeline: bad step_mode {other}"));
+                }
+            };
+            let attr_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
+            if attr_count > 16 {
+                return Err("create_render_pipeline: too many attributes".into());
+            }
+            let mut attrs = Vec::with_capacity(attr_count);
+            for _ in 0..attr_count {
+                let location = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+                let format =
+                    map_vertex_format(crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?)?;
+                let offset = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
+                attrs.push(wgpu::VertexAttribute {
+                    format,
+                    offset,
+                    shader_location: location,
+                });
+            }
+            strides.push(array_stride);
+            step_modes.push(step_mode);
+            owned_attrs.push(attrs);
+        }
+        let mut layouts: Vec<Option<wgpu::VertexBufferLayout>> = Vec::with_capacity(buf_count);
+        for ((stride, attrs), step_mode) in strides
+            .iter()
+            .zip(owned_attrs.iter())
+            .zip(step_modes.iter())
+        {
+            layouts.push(Some(wgpu::VertexBufferLayout {
+                array_stride: *stride,
+                step_mode: *step_mode,
+                attributes: attrs,
+            }));
+        }
+
+        let mut depth_stencil: Option<wgpu::DepthStencilState> = None;
+        if vertex_layouts_blob.len().saturating_sub(i) >= 12 {
+            let depth_format = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let depth_compare = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            let depth_write = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
+            if depth_format != 0xFFFF_FFFF {
+                let cmp = map_compare(depth_compare)?
+                    .unwrap_or(wgpu::CompareFunction::Less);
+                depth_stencil = Some(wgpu::DepthStencilState {
+                    format: map_texture_format(depth_format)?,
+                    depth_write_enabled: Some(depth_write != 0),
+                    depth_compare: Some(cmp),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                });
+            }
+        }
+
+        let empty_pl;
+        let layout_ref = if pipeline_layout.is_null() {
+            empty_pl = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("kmp-wgpu-empty-pl"),
+                bind_group_layouts: &[],
+                immediate_size: 0,
+            });
+            Some(&empty_pl)
+        } else {
+            Some(&*pipeline_layout)
+        };
+
+        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("kmp-wgpu-render"),
+            layout: layout_ref,
+            vertex: wgpu::VertexState {
+                module: &*vs,
+                entry_point: Some(vs_e),
+                compilation_options: Default::default(),
+                buffers: &layouts,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &*fs,
+                entry_point: Some(fs_e),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: fmt,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        Ok(Box::into_raw(Box::new(pipeline)))
+    }
+
+    /// Host write into texture (near queue.write_texture).
+    ///
+    /// # Safety
+    /// `texture` must be live from [`Self::create_texture`].
+    pub unsafe fn write_texture(
+        &self,
+        texture: *mut wgpu::Texture,
+        mip_level: u32,
+        origin_x: u32,
+        origin_y: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+        data: &[u8],
+        bytes_per_row: u32,
+        rows_per_image: u32,
+    ) -> Result<(), String> {
+        if texture.is_null() {
+            return Err("write_texture: null texture".into());
+        }
+        if width == 0 || height == 0 || depth == 0 {
+            return Err("write_texture: bad size".into());
+        }
+        if bytes_per_row == 0 || bytes_per_row % 256 != 0 {
+            return Err(format!(
+                "write_texture: bytes_per_row must be multiple of 256 (got {bytes_per_row})"
+            ));
+        }
+        if bytes_per_row < width * 4 {
+            return Err("write_texture: bytes_per_row < width*4".into());
+        }
+        if rows_per_image < height {
+            return Err("write_texture: rows_per_image < height".into());
+        }
+        let need = (bytes_per_row as usize)
+            .saturating_mul(rows_per_image as usize)
+            .saturating_mul(depth as usize);
+        if data.len() < need {
+            return Err(format!(
+                "write_texture: data too small (need {need}, got {})",
+                data.len()
+            ));
+        }
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &*texture,
+                mip_level,
+                origin: wgpu::Origin3d {
+                    x: origin_x,
+                    y: origin_y,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &data[..need],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(bytes_per_row),
+                rows_per_image: Some(rows_per_image),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: depth,
+            },
+        );
+        Ok(())
+    }
+
+    /// Sampler descriptor blob: 9×u32 (filters/address/lod bits/compare).
+    pub fn create_sampler(&self, desc_blob: &[u8]) -> Result<*mut wgpu::Sampler, String> {
+        let mut i = 0usize;
+        let mag = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let min = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let mipmap = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let addr_u = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let addr_v = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let addr_w = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let lod_min = crate::fine_api_ops::read_f32(desc_blob, &mut i)?;
+        let lod_max = crate::fine_api_ops::read_f32(desc_blob, &mut i)?;
+        let compare = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
+        let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("kmp-wgpu-sampler"),
+            address_mode_u: map_address_mode(addr_u)?,
+            address_mode_v: map_address_mode(addr_v)?,
+            address_mode_w: map_address_mode(addr_w)?,
+            mag_filter: map_filter_mode(mag)?,
+            min_filter: map_filter_mode(min)?,
+            mipmap_filter: map_mipmap_filter_mode(mipmap)?,
+            lod_min_clamp: lod_min,
+            lod_max_clamp: lod_max,
+            compare: map_compare(compare)?,
+            anisotropy_clamp: 1,
+            border_color: None,
+        });
+        Ok(Box::into_raw(Box::new(sampler)))
+    }
+}
+
 
 impl HeadlessCompute {
     /// `required_mask`: ADR 0008 精选 Feature 位旗（可 0）。
@@ -266,18 +891,7 @@ impl HeadlessCompute {
 
     /// P0：按 WebGPU usage 位旗创建 Buffer；返回堆上 `wgpu::Buffer` 裸指针句柄。
     pub fn create_buffer(&self, size_bytes: u64, usage_bits: u32) -> Result<*mut wgpu::Buffer, String> {
-        if size_bytes == 0 {
-            return Err("create_buffer: size_bytes must be >= 1".into());
-        }
-        self.caps.check_buffer_size(size_bytes)?;
-        let usage = map_buffer_usage(usage_bits);
-        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("kmp-wgpu-device-buffer"),
-            size: size_bytes,
-            usage,
-            mapped_at_creation: false,
-        });
-        Ok(Box::into_raw(Box::new(buf)))
+        self.fine().create_buffer(size_bytes, usage_bits)
     }
 
     /// # Safety
@@ -288,15 +902,7 @@ impl HeadlessCompute {
         offset: u64,
         data: &[u8],
     ) -> Result<(), String> {
-        if buffer.is_null() {
-            return Err("write_buffer: null buffer".into());
-        }
-        let buf = &*buffer;
-        if offset.saturating_add(data.len() as u64) > buf.size() {
-            return Err("write_buffer: out of range".into());
-        }
-        self.queue.write_buffer(buf, offset, data);
-        Ok(())
+        self.fine().write_buffer(buffer, offset, data)
     }
 
     /// # Safety
@@ -311,16 +917,7 @@ impl HeadlessCompute {
     // --- P1 细 API ---
 
     pub fn create_shader_module(&self, wgsl: &str) -> Result<*mut wgpu::ShaderModule, String> {
-        if wgsl.is_empty() {
-            return Err("create_shader_module: empty wgsl".into());
-        }
-        let module = self
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("kmp-wgpu-cs"),
-                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(wgsl)),
-            });
-        Ok(Box::into_raw(Box::new(module)))
+        self.fine().create_shader_module(wgsl)
     }
 
     /// # Safety
@@ -337,122 +934,7 @@ impl HeadlessCompute {
         &self,
         entries_blob: &[u8],
     ) -> Result<*mut wgpu::BindGroupLayout, String> {
-        let mut i = 0usize;
-        let count = crate::fine_api_ops::read_u32(entries_blob, &mut i)? as usize;
-        if count == 0 || count > 16 {
-            return Err("create_bind_group_layout: bad entry count".into());
-        }
-        let mut entries = Vec::with_capacity(count);
-        for _ in 0..count {
-            let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let visibility_bits = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let mut visibility = wgpu::ShaderStages::empty();
-            if visibility_bits & crate::fine_api_ops::SHADER_VERTEX != 0 {
-                visibility |= wgpu::ShaderStages::VERTEX;
-            }
-            if visibility_bits & crate::fine_api_ops::SHADER_FRAGMENT != 0 {
-                visibility |= wgpu::ShaderStages::FRAGMENT;
-            }
-            if visibility_bits & crate::fine_api_ops::SHADER_COMPUTE != 0 {
-                visibility |= wgpu::ShaderStages::COMPUTE;
-            }
-            if visibility.is_empty() {
-                return Err("create_bind_group_layout: empty visibility".into());
-            }
-            let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let ty = match kind {
-                crate::fine_api_ops::BGL_RES_BUFFER => {
-                    let buffer_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    let has_dyn = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    let min_size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
-                    if has_dyn != 0 {
-                        return Err("create_bind_group_layout: hasDynamicOffset not supported".into());
-                    }
-                    let ty = match buffer_type {
-                        crate::fine_api_ops::BGL_STORAGE_RO => {
-                            wgpu::BufferBindingType::Storage { read_only: true }
-                        }
-                        crate::fine_api_ops::BGL_STORAGE_RW => {
-                            wgpu::BufferBindingType::Storage { read_only: false }
-                        }
-                        crate::fine_api_ops::BGL_UNIFORM => wgpu::BufferBindingType::Uniform,
-                        other => {
-                            return Err(format!(
-                                "create_bind_group_layout: unknown buffer type {other}"
-                            ))
-                        }
-                    };
-                    wgpu::BindingType::Buffer {
-                        ty,
-                        has_dynamic_offset: false,
-                        min_binding_size: if min_size == 0 {
-                            None
-                        } else {
-                            std::num::NonZeroU64::new(min_size)
-                        },
-                    }
-                }
-                crate::fine_api_ops::BGL_RES_TEXTURE => {
-                    let sample_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    let view_dim = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    let multisampled = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    if sample_type != crate::fine_api_ops::TEX_SAMPLE_FLOAT {
-                        return Err(format!(
-                            "create_bind_group_layout: unsupported sample_type {sample_type}"
-                        ));
-                    }
-                    if view_dim != crate::fine_api_ops::TEX_DIM_2D {
-                        return Err(format!(
-                            "create_bind_group_layout: unsupported view_dimension {view_dim}"
-                        ));
-                    }
-                    if multisampled != 0 {
-                        return Err("create_bind_group_layout: multisampled textures not supported".into());
-                    }
-                    wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    }
-                }
-                crate::fine_api_ops::BGL_RES_SAMPLER => {
-                    let sampler_ty = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    let ty = match sampler_ty {
-                        crate::fine_api_ops::SAMPLER_FILTERING => {
-                            wgpu::SamplerBindingType::Filtering
-                        }
-                        crate::fine_api_ops::SAMPLER_NON_FILTERING => {
-                            wgpu::SamplerBindingType::NonFiltering
-                        }
-                        crate::fine_api_ops::SAMPLER_COMPARISON => {
-                            wgpu::SamplerBindingType::Comparison
-                        }
-                        other => {
-                            return Err(format!(
-                                "create_bind_group_layout: unknown sampler type {other}"
-                            ))
-                        }
-                    };
-                    wgpu::BindingType::Sampler(ty)
-                }
-                other => {
-                    return Err(format!("create_bind_group_layout: unknown resource kind {other}"))
-                }
-            };
-            entries.push(wgpu::BindGroupLayoutEntry {
-                binding,
-                visibility,
-                ty,
-                count: None,
-            });
-        }
-        let bgl = self
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("kmp-wgpu-bgl"),
-                entries: &entries,
-            });
-        Ok(Box::into_raw(Box::new(bgl)))
+        self.fine().create_bind_group_layout(entries_blob)
     }
 
     /// # Safety
@@ -472,30 +954,7 @@ impl HeadlessCompute {
         &self,
         layouts_blob: &[u8],
     ) -> Result<*mut wgpu::PipelineLayout, String> {
-        let mut i = 0usize;
-        let count = crate::fine_api_ops::read_u32(layouts_blob, &mut i)? as usize;
-        if count > 4 {
-            return Err("create_pipeline_layout: bad layout count".into());
-        }
-        let mut owned: Vec<*mut wgpu::BindGroupLayout> = Vec::with_capacity(count);
-        for _ in 0..count {
-            let h = crate::fine_api_ops::read_u64(layouts_blob, &mut i)?;
-            if h == 0 {
-                return Err("create_pipeline_layout: null bgl".into());
-            }
-            owned.push(h as *mut wgpu::BindGroupLayout);
-        }
-        let refs: Vec<&wgpu::BindGroupLayout> = owned.iter().map(|p| &**p).collect();
-        let opt_refs: Vec<Option<&wgpu::BindGroupLayout>> =
-            refs.iter().map(|r| Some(*r)).collect();
-        let pl = self
-            .device
-            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("kmp-wgpu-pl"),
-                bind_group_layouts: &opt_refs,
-                immediate_size: 0,
-            });
-        Ok(Box::into_raw(Box::new(pl)))
+        self.fine().create_pipeline_layout(layouts_blob)
     }
 
     /// # Safety
@@ -555,103 +1014,7 @@ impl HeadlessCompute {
         layout: *mut wgpu::BindGroupLayout,
         entries_blob: &[u8],
     ) -> Result<*mut wgpu::BindGroup, String> {
-        if layout.is_null() {
-            return Err("create_bind_group: null layout".into());
-        }
-        let mut i = 0usize;
-        let count = crate::fine_api_ops::read_u32(entries_blob, &mut i)? as usize;
-        if count == 0 || count > 16 {
-            return Err("create_bind_group: bad entry count".into());
-        }
-        enum Parsed {
-            Buffer {
-                binding: u32,
-                buf: *mut wgpu::Buffer,
-                offset: u64,
-                size: u64,
-            },
-            Texture {
-                binding: u32,
-                view: *mut wgpu::TextureView,
-            },
-            Sampler {
-                binding: u32,
-                sampler: *mut wgpu::Sampler,
-            },
-        }
-        let mut parsed: Vec<Parsed> = Vec::with_capacity(count);
-        for _ in 0..count {
-            let binding = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let kind = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-            let handle = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
-            let offset = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
-            let size = crate::fine_api_ops::read_u64(entries_blob, &mut i)?;
-            if handle == 0 {
-                return Err("create_bind_group: null handle".into());
-            }
-            match kind {
-                0 => parsed.push(Parsed::Buffer {
-                    binding,
-                    buf: handle as *mut wgpu::Buffer,
-                    offset,
-                    size,
-                }),
-                1 => parsed.push(Parsed::Texture {
-                    binding,
-                    view: handle as *mut wgpu::TextureView,
-                }),
-                2 => parsed.push(Parsed::Sampler {
-                    binding,
-                    sampler: handle as *mut wgpu::Sampler,
-                }),
-                other => {
-                    return Err(format!("create_bind_group: unknown resource kind {other}"))
-                }
-            }
-        }
-        let wgpu_entries: Vec<wgpu::BindGroupEntry> = parsed
-            .iter()
-            .map(|p| match p {
-                Parsed::Buffer {
-                    binding,
-                    buf,
-                    offset,
-                    size,
-                } => {
-                    let buffer = &**buf;
-                    let size_opt = if *size == 0 {
-                        None
-                    } else {
-                        Some(
-                            std::num::NonZeroU64::new(*size)
-                                .expect("size != 0 checked above"),
-                        )
-                    };
-                    wgpu::BindGroupEntry {
-                        binding: *binding,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer,
-                            offset: *offset,
-                            size: size_opt,
-                        }),
-                    }
-                }
-                Parsed::Texture { binding, view } => wgpu::BindGroupEntry {
-                    binding: *binding,
-                    resource: wgpu::BindingResource::TextureView(&**view),
-                },
-                Parsed::Sampler { binding, sampler } => wgpu::BindGroupEntry {
-                    binding: *binding,
-                    resource: wgpu::BindingResource::Sampler(&**sampler),
-                },
-            })
-            .collect();
-        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("kmp-wgpu-bg"),
-            layout: &*layout,
-            entries: &wgpu_entries,
-        });
-        Ok(Box::into_raw(Box::new(bg)))
+        self.fine().create_bind_group(layout, entries_blob)
     }
 
     /// # Safety
@@ -675,33 +1038,7 @@ impl HeadlessCompute {
         usage_bits: u32,
         mip_level_count: u32,
     ) -> Result<*mut wgpu::Texture, String> {
-        if width == 0 || height == 0 {
-            return Err("create_texture: bad size".into());
-        }
-        if mip_level_count == 0 {
-            return Err("create_texture: mip_level_count must be >= 1".into());
-        }
-        self.caps.check_texture_2d(width, height)?;
-        let fmt = map_texture_format(format)?;
-        let usage = map_texture_usage(usage_bits);
-        if usage.is_empty() {
-            return Err("create_texture: empty usage".into());
-        }
-        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("kmp-wgpu-tex"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: fmt,
-            usage,
-            view_formats: &[],
-        });
-        Ok(Box::into_raw(Box::new(tex)))
+        self.fine().create_texture(width, height, format, usage_bits, mip_level_count)
     }
 
     /// # Safety
@@ -713,24 +1050,10 @@ impl HeadlessCompute {
         base_mip_level: u32,
         mip_level_count: u32,
     ) -> Result<*mut wgpu::TextureView, String> {
-        let _ = self;
-        if texture.is_null() {
-            return Err("create_texture_view: null texture".into());
-        }
-        let view = (*texture).create_view(&wgpu::TextureViewDescriptor {
-            label: Some("kmp-wgpu-tex-view"),
-            base_mip_level,
-            mip_level_count: if mip_level_count == 0 {
-                None
-            } else {
-                Some(mip_level_count)
-            },
-            ..Default::default()
-        });
-        Ok(Box::into_raw(Box::new(view)))
+        self.fine().create_texture_view(texture, base_mip_level, mip_level_count)
     }
 
-    /// Host write into texture (near queue.write_texture).
+    /// Host write into texture — Present Session 与离屏共用 [`FineGpu::write_texture`]。
     ///
     /// # Safety
     /// `texture` must be live from [`Self::create_texture`].
@@ -747,85 +1070,23 @@ impl HeadlessCompute {
         bytes_per_row: u32,
         rows_per_image: u32,
     ) -> Result<(), String> {
-        if texture.is_null() {
-            return Err("write_texture: null texture".into());
-        }
-        if width == 0 || height == 0 || depth == 0 {
-            return Err("write_texture: bad size".into());
-        }
-        if bytes_per_row == 0 || bytes_per_row % 256 != 0 {
-            return Err(format!(
-                "write_texture: bytes_per_row must be multiple of 256 (got {bytes_per_row})"
-            ));
-        }
-        if bytes_per_row < width * 4 {
-            return Err("write_texture: bytes_per_row < width*4".into());
-        }
-        if rows_per_image < height {
-            return Err("write_texture: rows_per_image < height".into());
-        }
-        let need = (bytes_per_row as usize)
-            .saturating_mul(rows_per_image as usize)
-            .saturating_mul(depth as usize);
-        if data.len() < need {
-            return Err(format!(
-                "write_texture: data too small (need {need}, got {})",
-                data.len()
-            ));
-        }
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &*texture,
-                mip_level,
-                origin: wgpu::Origin3d {
-                    x: origin_x,
-                    y: origin_y,
-                    z: 0,
-                },
-                aspect: wgpu::TextureAspect::All,
-            },
-            &data[..need],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(rows_per_image),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: depth,
-            },
-        );
-        Ok(())
+        self.fine().write_texture(
+            texture,
+            mip_level,
+            origin_x,
+            origin_y,
+            width,
+            height,
+            depth,
+            data,
+            bytes_per_row,
+            rows_per_image,
+        )
     }
 
-    /// Sampler descriptor blob: 9×u32 (filters/address/lod bits/compare).
+    /// Sampler — Present Session 与离屏共用 [`FineGpu::create_sampler`]。
     pub fn create_sampler(&self, desc_blob: &[u8]) -> Result<*mut wgpu::Sampler, String> {
-        let mut i = 0usize;
-        let mag = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let min = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let mipmap = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let addr_u = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let addr_v = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let addr_w = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let lod_min = crate::fine_api_ops::read_f32(desc_blob, &mut i)?;
-        let lod_max = crate::fine_api_ops::read_f32(desc_blob, &mut i)?;
-        let compare = crate::fine_api_ops::read_u32(desc_blob, &mut i)?;
-        let sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("kmp-wgpu-sampler"),
-            address_mode_u: map_address_mode(addr_u)?,
-            address_mode_v: map_address_mode(addr_v)?,
-            address_mode_w: map_address_mode(addr_w)?,
-            mag_filter: map_filter_mode(mag)?,
-            min_filter: map_filter_mode(min)?,
-            mipmap_filter: map_mipmap_filter_mode(mipmap)?,
-            lod_min_clamp: lod_min,
-            lod_max_clamp: lod_max,
-            compare: map_compare(compare)?,
-            anisotropy_clamp: 1,
-            border_color: None,
-        });
-        Ok(Box::into_raw(Box::new(sampler)))
+        self.fine().create_sampler(desc_blob)
     }
 
     /// # Safety
@@ -855,10 +1116,7 @@ impl HeadlessCompute {
         drop(Box::from_raw(view));
     }
 
-    /// vertex_layouts_blob: u32 buffer_count; per buffer: array_stride u32, step_mode u32, attr_count u32;
-    /// per attr: location u32, format u32, offset u32.
-    /// Optional trailer (ops/Engine): depth_format u32, depth_compare u32, depth_write u32
-    /// (`depth_format == 0xFFFFFFFF` → no depth_stencil).
+    /// vertex_layouts_blob + optional depth trailer — see FineGpu.
     ///
     /// # Safety
     /// `pipeline_layout` may be null (empty layout). `vs`/`fs` must be live ShaderModule pointers.
@@ -872,120 +1130,9 @@ impl HeadlessCompute {
         color_format: u32,
         vertex_layouts_blob: &[u8],
     ) -> Result<*mut wgpu::RenderPipeline, String> {
-        if vs.is_null() || fs.is_null() {
-            return Err("create_render_pipeline: null shader".into());
-        }
-        let fmt = map_texture_format(color_format)?;
-        let vs_e = if vs_entry.is_empty() { "vs_main" } else { vs_entry };
-        let fs_e = if fs_entry.is_empty() { "fs_main" } else { fs_entry };
-
-        let mut i = 0usize;
-        let buf_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
-        if buf_count > 8 {
-            return Err("create_render_pipeline: too many vertex buffers".into());
-        }
-        let mut owned_attrs: Vec<Vec<wgpu::VertexAttribute>> = Vec::with_capacity(buf_count);
-        let mut strides: Vec<u64> = Vec::with_capacity(buf_count);
-        let mut step_modes: Vec<wgpu::VertexStepMode> = Vec::with_capacity(buf_count);
-        for _ in 0..buf_count {
-            let array_stride = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
-            let step = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
-            let step_mode = match step {
-                0 => wgpu::VertexStepMode::Vertex,
-                1 => wgpu::VertexStepMode::Instance,
-                other => {
-                    return Err(format!("create_render_pipeline: bad step_mode {other}"));
-                }
-            };
-            let attr_count = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as usize;
-            if attr_count > 16 {
-                return Err("create_render_pipeline: too many attributes".into());
-            }
-            let mut attrs = Vec::with_capacity(attr_count);
-            for _ in 0..attr_count {
-                let location = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
-                let format =
-                    map_vertex_format(crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?)?;
-                let offset = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)? as u64;
-                attrs.push(wgpu::VertexAttribute {
-                    format,
-                    offset,
-                    shader_location: location,
-                });
-            }
-            strides.push(array_stride);
-            step_modes.push(step_mode);
-            owned_attrs.push(attrs);
-        }
-        let mut layouts: Vec<Option<wgpu::VertexBufferLayout>> = Vec::with_capacity(buf_count);
-        for ((stride, attrs), step_mode) in strides
-            .iter()
-            .zip(owned_attrs.iter())
-            .zip(step_modes.iter())
-        {
-            layouts.push(Some(wgpu::VertexBufferLayout {
-                array_stride: *stride,
-                step_mode: *step_mode,
-                attributes: attrs,
-            }));
-        }
-
-        let mut depth_stencil: Option<wgpu::DepthStencilState> = None;
-        if vertex_layouts_blob.len().saturating_sub(i) >= 12 {
-            let depth_format = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
-            let depth_compare = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
-            let depth_write = crate::fine_api_ops::read_u32(vertex_layouts_blob, &mut i)?;
-            if depth_format != 0xFFFF_FFFF {
-                let cmp = map_compare(depth_compare)?
-                    .unwrap_or(wgpu::CompareFunction::Less);
-                depth_stencil = Some(wgpu::DepthStencilState {
-                    format: map_texture_format(depth_format)?,
-                    depth_write_enabled: Some(depth_write != 0),
-                    depth_compare: Some(cmp),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                });
-            }
-        }
-
-        let empty_pl;
-        let layout_ref = if pipeline_layout.is_null() {
-            empty_pl = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("kmp-wgpu-empty-pl"),
-                bind_group_layouts: &[],
-                immediate_size: 0,
-            });
-            Some(&empty_pl)
-        } else {
-            Some(&*pipeline_layout)
-        };
-
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("kmp-wgpu-render"),
-            layout: layout_ref,
-            vertex: wgpu::VertexState {
-                module: &*vs,
-                entry_point: Some(vs_e),
-                compilation_options: Default::default(),
-                buffers: &layouts,
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &*fs,
-                entry_point: Some(fs_e),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: fmt,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
-        Ok(Box::into_raw(Box::new(pipeline)))
+        self.fine().create_render_pipeline(
+            pipeline_layout, vs, vs_entry, fs, fs_entry, color_format, vertex_layouts_blob,
+        )
     }
 
     /// # Safety
@@ -1654,6 +1801,8 @@ fn map_texture_format(format: u32) -> Result<wgpu::TextureFormat, String> {
         crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM => Ok(wgpu::TextureFormat::Rgba8Unorm),
         crate::fine_api_ops::TEX_FORMAT_RGBA8_UNORM_SRGB => Ok(wgpu::TextureFormat::Rgba8UnormSrgb),
         crate::fine_api_ops::TEX_FORMAT_DEPTH24_PLUS => Ok(wgpu::TextureFormat::Depth24Plus),
+        crate::fine_api_ops::TEX_FORMAT_BGRA8_UNORM => Ok(wgpu::TextureFormat::Bgra8Unorm),
+        crate::fine_api_ops::TEX_FORMAT_BGRA8_UNORM_SRGB => Ok(wgpu::TextureFormat::Bgra8UnormSrgb),
         other => Err(format!("unsupported texture format {other}")),
     }
 }

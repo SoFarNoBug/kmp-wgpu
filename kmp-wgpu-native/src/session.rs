@@ -196,6 +196,272 @@ impl KmpWgpuSession {
         out
     }
 
+    // --- Fine Present 资源（与 OffscreenDeviceSession 同形；经 FullscreenSessionCore::fine）---
+
+    #[wasm_bindgen(js_name = createBuffer)]
+    pub fn create_buffer(&self, size_bytes: f64, usage: u32) -> Result<f64, JsValue> {
+        let ptr = self
+            .inner
+            .fine()
+            .create_buffer(size_bytes as u64, usage)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(ptr as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = writeBuffer)]
+    pub fn write_buffer(
+        &self,
+        buffer: f64,
+        offset: f64,
+        data: js_sys::Uint8Array,
+    ) -> Result<(), JsValue> {
+        let mut bytes = vec![0u8; data.length() as usize];
+        data.copy_to(&mut bytes);
+        unsafe {
+            self.inner.fine().write_buffer(
+                buffer as u64 as *mut wgpu::Buffer,
+                offset as u64,
+                &bytes,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = destroyBuffer)]
+    pub fn destroy_buffer(&self, buffer: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_buffer(buffer as u64 as *mut wgpu::Buffer);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createShaderModule)]
+    pub fn create_shader_module(&self, wgsl: &str) -> Result<f64, JsValue> {
+        let p = self
+            .inner
+            .fine()
+            .create_shader_module(wgsl)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyShaderModule)]
+    pub fn destroy_shader_module(&self, module: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_shader_module(module as u64 as *mut wgpu::ShaderModule);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createBindGroupLayout)]
+    pub fn create_bind_group_layout(&self, blob: js_sys::Uint8Array) -> Result<f64, JsValue> {
+        let mut bytes = vec![0u8; blob.length() as usize];
+        blob.copy_to(&mut bytes);
+        let p = self
+            .inner
+            .fine()
+            .create_bind_group_layout(&bytes)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyBindGroupLayout)]
+    pub fn destroy_bind_group_layout(&self, layout: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_bind_group_layout(layout as u64 as *mut wgpu::BindGroupLayout);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createPipelineLayout)]
+    pub fn create_pipeline_layout(&self, blob: js_sys::Uint8Array) -> Result<f64, JsValue> {
+        let mut bytes = vec![0u8; blob.length() as usize];
+        blob.copy_to(&mut bytes);
+        let p = unsafe { self.inner.fine().create_pipeline_layout(&bytes) }
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyPipelineLayout)]
+    pub fn destroy_pipeline_layout(&self, layout: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_pipeline_layout(layout as u64 as *mut wgpu::PipelineLayout);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createBindGroup)]
+    pub fn create_bind_group(&self, layout: f64, blob: js_sys::Uint8Array) -> Result<f64, JsValue> {
+        let mut bytes = vec![0u8; blob.length() as usize];
+        blob.copy_to(&mut bytes);
+        let p = unsafe {
+            self.inner
+                .fine()
+                .create_bind_group(layout as u64 as *mut wgpu::BindGroupLayout, &bytes)
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyBindGroup)]
+    pub fn destroy_bind_group(&self, group: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_bind_group(group as u64 as *mut wgpu::BindGroup);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createTexture)]
+    pub fn create_texture(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage: u32,
+        mip_level_count: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner.fine().create_texture(
+                width,
+                height,
+                format,
+                usage,
+                mip_level_count.max(1),
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyTexture)]
+    pub fn destroy_texture(&self, texture: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_texture(texture as u64 as *mut wgpu::Texture);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createTextureView)]
+    pub fn create_texture_view(
+        &self,
+        texture: f64,
+        base_mip_level: u32,
+        mip_level_count: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner.fine().create_texture_view(
+                texture as u64 as *mut wgpu::Texture,
+                base_mip_level,
+                mip_level_count,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyTextureView)]
+    pub fn destroy_texture_view(&self, view: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_texture_view(view as u64 as *mut wgpu::TextureView);
+        }
+    }
+
+    #[wasm_bindgen(js_name = writeTexture)]
+    pub fn write_texture(
+        &self,
+        texture: f64,
+        mip_level: u32,
+        origin_x: u32,
+        origin_y: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+        data: &[u8],
+        data_offset: u32,
+        bytes_per_row: u32,
+        rows_per_image: u32,
+    ) -> Result<(), JsValue> {
+        let off = data_offset as usize;
+        if off > data.len() {
+            return Err(JsValue::from_str("writeTexture: data_offset out of range"));
+        }
+        unsafe {
+            self.inner.fine().write_texture(
+                texture as u64 as *mut wgpu::Texture,
+                mip_level,
+                origin_x,
+                origin_y,
+                width,
+                height,
+                depth.max(1),
+                &data[off..],
+                bytes_per_row,
+                rows_per_image,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))
+    }
+
+    #[wasm_bindgen(js_name = createSampler)]
+    pub fn create_sampler(&self, desc: &[u8]) -> Result<f64, JsValue> {
+        let p = self
+            .inner
+            .fine()
+            .create_sampler(desc)
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroySampler)]
+    pub fn destroy_sampler(&self, sampler: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_sampler(sampler as u64 as *mut wgpu::Sampler);
+        }
+    }
+
+    #[wasm_bindgen(js_name = createRenderPipeline)]
+    pub fn create_render_pipeline(
+        &self,
+        layout: f64,
+        vs: f64,
+        vs_entry: &str,
+        fs: f64,
+        fs_entry: &str,
+        color_format: u32,
+        vertex_blob: js_sys::Uint8Array,
+    ) -> Result<f64, JsValue> {
+        let mut bytes = vec![0u8; vertex_blob.length() as usize];
+        vertex_blob.copy_to(&mut bytes);
+        let layout_ptr = if layout == 0.0 {
+            std::ptr::null_mut()
+        } else {
+            layout as u64 as *mut wgpu::PipelineLayout
+        };
+        let p = unsafe {
+            self.inner.fine().create_render_pipeline(
+                layout_ptr,
+                vs as u64 as *mut wgpu::ShaderModule,
+                vs_entry,
+                fs as u64 as *mut wgpu::ShaderModule,
+                fs_entry,
+                color_format,
+                &bytes,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    #[wasm_bindgen(js_name = destroyRenderPipeline)]
+    pub fn destroy_render_pipeline(&self, pipeline: f64) {
+        let _ = self;
+        unsafe {
+            HeadlessCompute::destroy_render_pipeline(pipeline as u64 as *mut wgpu::RenderPipeline);
+        }
+    }
+
     /// 释放 Session（宿主卸岛时调用）。
     pub fn destroy(self) {
         // drop inner

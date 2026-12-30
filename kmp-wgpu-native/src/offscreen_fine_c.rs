@@ -1,6 +1,6 @@
 //! iOS / Ohos：细 API C ABI（P1）。与 Present Session 分表。
 
-use crate::compute_readback::HeadlessCompute;
+use crate::compute_readback::{FineGpu, HeadlessCompute};
 use std::ffi::{c_char, CStr};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -19,10 +19,39 @@ fn clear_err() {
 }
 
 /// # Safety
-/// `handle` must be 0, or a live `Box::into_raw` pointer to `HeadlessCompute` owned by the caller
-/// (not destroyed). The returned reference is valid only while that ownership holds and no other
-/// aliasing mutable access occurs.
+/// `handle` must be 0, or a live registered Offscreen/Present handle.
+unsafe fn fine<'a>(handle: u64) -> Option<FineGpu<'a>> {
+    match crate::handle_kind::kind_of(handle) {
+        Some(crate::handle_kind::HandleKind::Offscreen) => {
+            if handle == 0 {
+                return None;
+            }
+            Some((&mut *(handle as *mut HeadlessCompute)).fine())
+        }
+        Some(crate::handle_kind::HandleKind::Present) => {
+            #[cfg(target_os = "ios")]
+            {
+                crate::ios_c_api::from_handle(handle).map(|s| s.core.fine())
+            }
+            #[cfg(target_env = "ohos")]
+            {
+                crate::ohos_c_api::from_handle(handle).map(|s| s.core.fine())
+            }
+            #[cfg(not(any(target_os = "ios", target_env = "ohos")))]
+            {
+                let _ = handle;
+                None
+            }
+        }
+        None => None,
+    }
+}
+
+/// Offscreen-only (compute / map / sampler paths).
 unsafe fn session<'a>(handle: u64) -> Option<&'a mut HeadlessCompute> {
+    if crate::handle_kind::kind_of(handle) != Some(crate::handle_kind::HandleKind::Offscreen) {
+        return None;
+    }
     if handle == 0 {
         return None;
     }
@@ -42,7 +71,7 @@ unsafe fn blob<'a>(ptr: *const u8, len: u32) -> Result<&'a [u8], String> {
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_device_create_shader_module(device: u64, wgsl: *const c_char) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_shader_module: bad device");
             return 0u64;
         };
@@ -82,7 +111,7 @@ pub extern "C" fn kmp_wgpu_device_create_bind_group_layout(
     len: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_bind_group_layout: bad device");
             return 0u64;
         };
@@ -118,7 +147,7 @@ pub extern "C" fn kmp_wgpu_device_create_pipeline_layout(
     len: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_pipeline_layout: bad device");
             return 0u64;
         };
@@ -155,6 +184,7 @@ pub extern "C" fn kmp_wgpu_device_create_compute_pipeline(
     entry: *const c_char,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
+        // Compute pipeline 仅 Offscreen（HeadlessCompute）；Present 走 FineGpu 无此方法。
         let Some(s) = (unsafe { session(device) }) else {
             set_err("create_compute_pipeline: bad device");
             return 0u64;
@@ -199,7 +229,7 @@ pub extern "C" fn kmp_wgpu_device_create_bind_group(
     len: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_bind_group: bad device");
             return 0u64;
         };
@@ -231,7 +261,7 @@ pub extern "C" fn kmp_wgpu_device_destroy_bind_group(_device: u64, group: u64) {
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_device_submit_ops(device: u64, ops: *const u8, len: u32) -> u32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("submit_ops: bad device");
             return 0u32;
         };
@@ -239,7 +269,7 @@ pub extern "C" fn kmp_wgpu_device_submit_ops(device: u64, ops: *const u8, len: u
             set_err("submit_ops: empty ops");
             return 0;
         };
-        match unsafe { s.submit_ops(bytes) } {
+        match unsafe { crate::compute_readback::submit_ops_on(s.device, s.queue, bytes) } {
             Ok(()) => {
                 clear_err();
                 1
@@ -294,7 +324,7 @@ pub extern "C" fn kmp_wgpu_device_create_texture(
     mip_level_count: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_texture: bad device");
             return 0u64;
         };
@@ -327,7 +357,7 @@ pub extern "C" fn kmp_wgpu_device_create_texture_view(
     mip_level_count: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_texture_view: bad device");
             return 0u64;
         };
@@ -368,7 +398,7 @@ pub extern "C" fn kmp_wgpu_device_write_texture(
     rows_per_image: u32,
 ) -> u32 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("write_texture: bad device");
             return 0u32;
         };
@@ -416,7 +446,7 @@ pub extern "C" fn kmp_wgpu_device_create_sampler(
     len: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_sampler: bad device");
             return 0u64;
         };
@@ -465,7 +495,7 @@ pub extern "C" fn kmp_wgpu_device_create_render_pipeline(
     vertex_len: u32,
 ) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let Some(s) = (unsafe { session(device) }) else {
+        let Some(s) = (unsafe { fine(device) }) else {
             set_err("create_render_pipeline: bad device");
             return 0u64;
         };

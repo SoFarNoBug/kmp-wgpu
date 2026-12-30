@@ -1,4 +1,4 @@
-﻿package com.jlj.kmp.wgpu
+package com.jlj.kmp.wgpu
 
 /**
  * @CreateDate: 2026/11/16
@@ -113,6 +113,8 @@ class SurfaceDevice(
 /** 细 API 命令/视图归属：离屏 [Device] 或 Present [SurfaceDevice]（ADR 0006）。 */
 sealed class FineGpuOwner {
     abstract val platform: WgpuPlatform
+    /** 资源创建/销毁传入 native 的 Device 或 Present Session 句柄。 */
+    abstract val resourceHandle: WgpuHandle
     abstract fun ensureOwnerThread()
     abstract fun submitOps(ops: ByteArray): Boolean
     abstract fun destroyTextureView(view: WgpuHandle)
@@ -120,6 +122,7 @@ sealed class FineGpuOwner {
 
     class Offscreen(val device: Device) : FineGpuOwner() {
         override val platform: WgpuPlatform get() = device.platform
+        override val resourceHandle: WgpuHandle get() = device.handle
         override fun ensureOwnerThread() = device.ensureOwnerThread()
         override fun submitOps(ops: ByteArray): Boolean = device.platform.submitOps(device.handle, ops)
         override fun destroyTextureView(view: WgpuHandle) {
@@ -131,6 +134,7 @@ sealed class FineGpuOwner {
 
     class Present(val surfaceDevice: SurfaceDevice) : FineGpuOwner() {
         override val platform: WgpuPlatform get() = surfaceDevice.platform
+        override val resourceHandle: WgpuHandle get() = surfaceDevice.handle
         override fun ensureOwnerThread() { /* Present 泵由宿主线程；与 Session 同线程约定 */ }
         override fun submitOps(ops: ByteArray): Boolean =
             surfaceDevice.surfaceSubmitOps(ops)
@@ -213,7 +217,9 @@ class Queue internal constructor(internal val device: Device) {
         device.ensureOwnerThread()
         if (!device.isAlive) throw IllegalStateException("Device destroyed")
         if (!buffer.isAlive) throw IllegalStateException("Buffer destroyed")
-        if (buffer.device !== device) throw IllegalArgumentException("Buffer belongs to another Device")
+        if (!buffer.owner.sameAs(FineGpuOwner.Offscreen(device))) {
+            throw IllegalArgumentException("Buffer belongs to another Device")
+        }
         if (offset < 0L || offset + data.size > buffer.size) {
             throw IllegalArgumentException("write out of range")
         }
@@ -232,7 +238,9 @@ class Queue internal constructor(internal val device: Device) {
         if (!device.isAlive) throw IllegalStateException("Device destroyed")
         val tex = destination.texture
         if (!tex.isAlive) throw IllegalStateException("Texture destroyed")
-        if (tex.device !== device) throw IllegalArgumentException("Texture belongs to another Device")
+        if (!tex.owner.sameAs(FineGpuOwner.Offscreen(device))) {
+            throw IllegalArgumentException("Texture belongs to another Device")
+        }
         if (size.width < 1 || size.height < 1 || size.depthOrArrayLayers < 1) {
             throw IllegalArgumentException("bad writeTexture size")
         }
@@ -268,21 +276,24 @@ class Queue internal constructor(internal val device: Device) {
  */
 class Buffer internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
     val size: Long,
 ) {
     private var alive: Boolean = true
     val isAlive: Boolean get() = alive
+    /** 离屏路径兼容；Present 为 null。 */
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!alive) return
         alive = false
-        device.platform.destroyBuffer(device.handle, handle)
+        owner.platform.destroyBuffer(owner.resourceHandle, handle)
     }
 
-    /** 同步 map 读（MAP_READ staging）。H5 无同步 → [mapReadAsync]。 */
+    /** 同步 map 读（MAP_READ staging）。H5 无同步 → [mapReadAsync]。仅离屏。 */
     fun mapRead(): ByteArray {
+        val device = this.device ?: throw IllegalStateException("mapRead only on offscreen Device")
         device.ensureOwnerThread()
         if (!alive) throw IllegalStateException("Buffer destroyed")
         val cap = size.toInt()
@@ -295,6 +306,11 @@ class Buffer internal constructor(
     }
 
     fun mapReadAsync(onDone: (Result<ByteArray>) -> Unit) {
+        val device = this.device
+        if (device == null) {
+            onDone(Result.failure(IllegalStateException("mapReadAsync only on offscreen Device")))
+            return
+        }
         try {
             device.ensureOwnerThread()
             if (!alive) {
@@ -310,7 +326,7 @@ class Buffer internal constructor(
 
     fun unmap() {
         // mapRead / mapReadAsync 在 native 内读完即 unmap；保留空方法对齐 WebGPU 心智。
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
     }
 }
 
@@ -334,12 +350,14 @@ object TextureUsage {
     const val RENDER_ATTACHMENT: Int = 0x10
 }
 
-/** Texture format（0.7：色两档 + depth）。 */
+/** Texture format（色四档 + depth；H5 canvas 常为 BGRA）。 */
 object TextureFormat {
     const val RGBA8_UNORM: Int = 0
     const val RGBA8_UNORM_SRGB: Int = 1
     /** ADR 0009 Engine substrate。 */
     const val DEPTH24_PLUS: Int = 2
+    const val BGRA8_UNORM: Int = 3
+    const val BGRA8_UNORM_SRGB: Int = 4
 }
 
 /** Vertex step mode（blob step_mode；0.7 起 native 生效）。 */
@@ -523,7 +541,7 @@ fun textureCopyBytesPerRow(width: Int, bytesPerPixel: Int = 4): Int {
 
 class Texture internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
     val width: Int,
     val height: Int,
     val format: Int,
@@ -531,9 +549,10 @@ class Texture internal constructor(
 ) {
     private var _alive: Boolean = true
     val isAlive: Boolean get() = _alive
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun createView(descriptor: TextureViewDescriptor? = null): TextureView {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!_alive) throw IllegalStateException("Texture destroyed")
         val base = descriptor?.baseMipLevel ?: 0
         val count = descriptor?.mipLevelCount ?: 0
@@ -544,16 +563,16 @@ class Texture internal constructor(
         if (count > 0 && base + count > mipLevelCount) {
             throw IllegalArgumentException("mip view range exceeds texture")
         }
-        val h = device.platform.createTextureView(device.handle, handle, base, count)
-            ?: throw IllegalStateException(device.platform.lastGpuError().ifBlank { "createTextureView failed" })
-        return TextureView(h, FineGpuOwner.Offscreen(device), this)
+        val h = owner.platform.createTextureView(owner.resourceHandle, handle, base, count)
+            ?: throw IllegalStateException(owner.platform.lastGpuError().ifBlank { "createTextureView failed" })
+        return TextureView(h, owner, this)
     }
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!_alive) return
         _alive = false
-        device.platform.destroyTexture(device.handle, handle)
+        owner.platform.destroyTexture(owner.resourceHandle, handle)
     }
 }
 
@@ -578,31 +597,34 @@ class TextureView internal constructor(
 
 class Sampler internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private var _alive: Boolean = true
     val isAlive: Boolean get() = _alive
+    /** 离屏兼容；Present 为 null。 */
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!_alive) return
         _alive = false
-        device.platform.destroySampler(device.handle, handle)
+        owner.platform.destroySampler(owner.resourceHandle, handle)
     }
 }
 
 class RenderPipeline internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private var _alive: Boolean = true
     val isAlive: Boolean get() = _alive
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!_alive) return
         _alive = false
-        device.platform.destroyRenderPipeline(device.handle, handle)
+        owner.platform.destroyRenderPipeline(owner.resourceHandle, handle)
     }
 }
 
@@ -634,46 +656,49 @@ class BindGroupEntry private constructor(
 
 class ShaderModule internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private var alive: Boolean = true
     val isAlive: Boolean get() = alive
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!alive) return
         alive = false
-        device.platform.destroyShaderModule(device.handle, handle)
+        owner.platform.destroyShaderModule(owner.resourceHandle, handle)
     }
 }
 
 class BindGroupLayout internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private var alive: Boolean = true
     val isAlive: Boolean get() = alive
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!alive) return
         alive = false
-        device.platform.destroyBindGroupLayout(device.handle, handle)
+        owner.platform.destroyBindGroupLayout(owner.resourceHandle, handle)
     }
 }
 
 class PipelineLayout internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private var alive: Boolean = true
     val isAlive: Boolean get() = alive
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!alive) return
         alive = false
-        device.platform.destroyPipelineLayout(device.handle, handle)
+        owner.platform.destroyPipelineLayout(owner.resourceHandle, handle)
     }
 }
 
@@ -694,16 +719,17 @@ class ComputePipeline internal constructor(
 
 class BindGroup internal constructor(
     val handle: WgpuHandle,
-    internal val device: Device,
+    internal val owner: FineGpuOwner,
 ) {
     private var alive: Boolean = true
     val isAlive: Boolean get() = alive
+    val device: Device? get() = (owner as? FineGpuOwner.Offscreen)?.device
 
     fun destroy() {
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!alive) return
         alive = false
-        device.platform.destroyBindGroup(device.handle, handle)
+        owner.platform.destroyBindGroup(owner.resourceHandle, handle)
     }
 }
 
@@ -794,9 +820,8 @@ class CommandEncoder internal constructor(
         owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyBufferToBuffer inside pass" }
-        val device = this.device
-        if (source.device !== device || destination.device !== device) {
-            throw IllegalArgumentException("Buffer belongs to another Device")
+        if (!owner.sameAs(source.owner) || !owner.sameAs(destination.owner)) {
+            throw IllegalArgumentException("Buffer belongs to another owner")
         }
         chunks.add(
             GpuOps.opCopy(
@@ -821,11 +846,10 @@ class CommandEncoder internal constructor(
         owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyTextureToBuffer inside pass" }
-        val device = this.device
         val texture = source.texture
         val buffer = destination.buffer
-        if (texture.device !== device || buffer.device !== device) {
-            throw IllegalArgumentException("resource belongs to another Device")
+        if (!owner.sameAs(texture.owner) || !owner.sameAs(buffer.owner)) {
+            throw IllegalArgumentException("resource belongs to another owner")
         }
         if (!texture.isAlive || !buffer.isAlive) {
             throw IllegalStateException("texture or buffer destroyed")
@@ -870,11 +894,10 @@ class CommandEncoder internal constructor(
         owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
         check(passKind == PASS_NONE) { "copyBufferToTexture inside pass" }
-        val device = this.device
         val buffer = source.buffer
         val texture = destination.texture
-        if (buffer.device !== device || texture.device !== device) {
-            throw IllegalArgumentException("resource belongs to another Device")
+        if (!owner.sameAs(buffer.owner) || !owner.sameAs(texture.owner)) {
+            throw IllegalArgumentException("resource belongs to another owner")
         }
         if (!buffer.isAlive || !texture.isAlive) {
             throw IllegalStateException("buffer or texture destroyed")
@@ -1035,17 +1058,17 @@ class RenderPassEncoder internal constructor(
 
     fun setVertexBuffer(slot: Int, buffer: Buffer, offset: Long = 0L) {
         check(!ended)
-        val device = (encoder.owner as? FineGpuOwner.Offscreen)?.device
-            ?: throw IllegalStateException("vertex buffer only on offscreen Device encoder")
-        if (buffer.device !== device) throw IllegalArgumentException("Buffer belongs to another Device")
+        if (!encoder.owner.sameAs(buffer.owner)) {
+            throw IllegalArgumentException("Buffer belongs to another owner")
+        }
         encoder.setVertexBuffer(slot, buffer, offset)
     }
 
     fun setIndexBuffer(buffer: Buffer, indexFormat: Int, offset: Long = 0L) {
         check(!ended)
-        val device = (encoder.owner as? FineGpuOwner.Offscreen)?.device
-            ?: throw IllegalStateException("index buffer only on offscreen Device encoder")
-        if (buffer.device !== device) throw IllegalArgumentException("Buffer belongs to another Device")
+        if (!encoder.owner.sameAs(buffer.owner)) {
+            throw IllegalArgumentException("Buffer belongs to another owner")
+        }
         encoder.setIndexBuffer(buffer, offset, indexFormat)
     }
 

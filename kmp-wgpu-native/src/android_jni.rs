@@ -177,10 +177,12 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreate(
     match created {
         Ok(Ok(core)) => {
             clear_last_create_error();
-            box_session(NativeSession {
+            let h = box_session(NativeSession {
                 core,
                 window: AndroidWindowPtr(window_ptr),
-            })
+            });
+            crate::handle_kind::register(h as u64, crate::handle_kind::HandleKind::Present);
+            h
         }
         Ok(Err(e)) => {
             set_last_create_error(&e);
@@ -221,6 +223,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroy(
     if handle == 0 {
         return;
     }
+    crate::handle_kind::unregister(handle as u64);
     let boxed = unsafe { Box::from_raw(handle as *mut NativeSession) };
     let ptr = boxed.window.0;
     drop(boxed);
@@ -530,6 +533,20 @@ unsafe fn from_offscreen<'a>(handle: jlong) -> Option<&'a mut HeadlessCompute> {
     Some(&mut *(handle as *mut HeadlessCompute))
 }
 
+
+unsafe fn fine_from_handle<'a>(handle: jlong) -> Option<crate::compute_readback::FineGpu<'a>> {
+    match crate::handle_kind::kind_of(handle as u64) {
+        Some(crate::handle_kind::HandleKind::Offscreen) => {
+            from_offscreen(handle).map(|s| s.fine())
+        }
+        Some(crate::handle_kind::HandleKind::Present) => {
+            from_handle(handle).map(|s| s.core.fine())
+        }
+        None => None,
+    }
+}
+
+
 #[no_mangle]
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateOffscreenDevice(
     mut env: JNIEnv,
@@ -545,7 +562,9 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateOff
     match created {
         Ok(Ok(session)) => {
             clear_last_create_error();
-            box_offscreen(session)
+            let h = box_offscreen(session);
+            crate::handle_kind::register(h as u64, crate::handle_kind::HandleKind::Offscreen);
+            h
         }
         Ok(Err(e)) => {
             set_last_create_error(&e);
@@ -570,6 +589,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyOf
     if handle == 0 {
         return;
     }
+    crate::handle_kind::unregister(handle as u64);
     let _ = unsafe { Box::from_raw(handle as *mut HeadlessCompute) };
 }
 
@@ -642,11 +662,11 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateBuf
     size_bytes: jlong,
     usage: jint,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
-        set_last_create_error("nativeCreateBuffer: bad device handle");
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
+        set_last_create_error("nativeCreateBuffer: bad device/surface handle");
         return 0;
     };
-    match session.create_buffer(size_bytes.max(0) as u64, usage as u32) {
+    match fine.create_buffer(size_bytes.max(0) as u64, usage as u32) {
         Ok(ptr) => {
             clear_last_create_error();
             ptr as jlong
@@ -667,8 +687,8 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeWriteBuff
     offset: jlong,
     data: jni::objects::JByteArray<'local>,
 ) -> jni::sys::jboolean {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
-        set_last_create_error("nativeWriteBuffer: bad device handle");
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
+        set_last_create_error("nativeWriteBuffer: bad device/surface handle");
         return jni::sys::JNI_FALSE;
     };
     if buffer_handle == 0 {
@@ -680,7 +700,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeWriteBuff
         return jni::sys::JNI_FALSE;
     };
     match unsafe {
-        session.write_buffer(
+        fine.write_buffer(
             buffer_handle as *mut wgpu::Buffer,
             offset.max(0) as u64,
             &bytes,
@@ -716,7 +736,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateSha
     device_handle: jlong,
     wgsl: JString<'local>,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateShaderModule: bad device");
         return 0;
     };
@@ -725,7 +745,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateSha
         return 0;
     };
     let wgsl_str: String = src.into();
-    match session.create_shader_module(&wgsl_str) {
+    match fine.create_shader_module(&wgsl_str) {
         Ok(p) => {
             clear_last_create_error();
             p as jlong
@@ -761,7 +781,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateBin
     device_handle: jlong,
     blob: JByteArray<'local>,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateBindGroupLayout: bad device");
         return 0;
     };
@@ -769,7 +789,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateBin
         set_last_create_error("nativeCreateBindGroupLayout: bad blob");
         return 0;
     };
-    match session.create_bind_group_layout(&bytes) {
+    match fine.create_bind_group_layout(&bytes) {
         Ok(p) => {
             clear_last_create_error();
             p as jlong
@@ -800,7 +820,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreatePip
     device_handle: jlong,
     blob: JByteArray<'local>,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreatePipelineLayout: bad device");
         return 0;
     };
@@ -808,7 +828,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreatePip
         set_last_create_error("nativeCreatePipelineLayout: bad blob");
         return 0;
     };
-    match unsafe { session.create_pipeline_layout(&bytes) } {
+    match unsafe { fine.create_pipeline_layout(&bytes) } {
         Ok(p) => {
             clear_last_create_error();
             p as jlong
@@ -885,7 +905,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateBin
     layout: jlong,
     blob: JByteArray<'local>,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateBindGroup: bad device");
         return 0;
     };
@@ -893,7 +913,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateBin
         set_last_create_error("nativeCreateBindGroup: bad blob");
         return 0;
     };
-    match unsafe { session.create_bind_group(layout as *mut wgpu::BindGroupLayout, &bytes) } {
+    match unsafe { fine.create_bind_group(layout as *mut wgpu::BindGroupLayout, &bytes) } {
         Ok(p) => {
             clear_last_create_error();
             p as jlong
@@ -995,12 +1015,12 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
     usage: jint,
     mip_level_count: jint,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateTexture: bad device");
         return 0;
     };
     match unsafe {
-        session.create_texture(
+        fine.create_texture(
             width.max(0) as u32,
             height.max(0) as u32,
             format as u32,
@@ -1040,12 +1060,12 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
     base_mip_level: jint,
     mip_level_count: jint,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateTextureView: bad device");
         return 0;
     };
     match unsafe {
-        session.create_texture_view(
+        fine.create_texture_view(
             texture as *mut wgpu::Texture,
             base_mip_level.max(0) as u32,
             mip_level_count.max(0) as u32,
@@ -1187,7 +1207,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateRen
     color_format: jint,
     vertex_blob: JByteArray<'local>,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateRenderPipeline: bad device");
         return 0;
     };
@@ -1200,7 +1220,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateRen
         return 0;
     };
     match unsafe {
-        session.create_render_pipeline(
+        fine.create_render_pipeline(
             layout as *mut wgpu::PipelineLayout,
             vs as *mut wgpu::ShaderModule,
             vs_ref,
