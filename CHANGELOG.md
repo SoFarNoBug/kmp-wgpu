@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### 0.8 · Engine-HDR（ADR 0010 · Wave A 可用）
+
+- [BREAK] Encoder ops **version=6 唯一**（增 `COPY_TEXTURE_TO_TEXTURE=16` / `WRITE_TIMESTAMP=17`；拒收 v5）
+- [ADD] `TextureFormat.RGBA16_FLOAT` / `DEPTH32_FLOAT` / `RG11B10_UFLOAT`；管线闸门允许 HDR 色 + DEPTH32 depthStencil
+- [ADD] `TextureSampleType.DEPTH` / `UNFILTERABLE_FLOAT`；`SamplerBindingType.COMPARISON`；BGL 放行 `CUBE` / `D2_ARRAY`
+- [ADD] `TextureDescriptor.depthOrArrayLayers` + `viewDimension`；`createTextureEx` / `createTextureViewEx`（Android JNI + iOS/Ohos C；H5 有方法则走，否则回退）
+- [ADD] Present `createTexture` → `createTextureEx`（阵列 / cube 与离屏对齐）
+- [ADD] `BufferUsage.QUERY_RESOLVE`；`SurfaceDevice.createQuerySet` / `resolveQuerySet`；Present `mapRead`；`timestampPeriod` / `timestampPeriodNs`
+- [ADD] `CommandEncoder.copyTextureToTexture`；`generateMipmap`（半尺寸 1:1 blit，非滤波）
+- [ADD] `QuerySet` / `Device.createQuerySet` / `resolveQuerySet` / `CommandEncoder.writeTimestamp`（需 `TIMESTAMP_QUERY`；缺 feature 抛错，上层可 NaN）
+- [NOTE] 发版前须重跑 `kmp-wgpu-native/build-*.sh` 并入库各端产物；H5 wasm 胶水若无 Query/ViewEx 导出则该端能力仍 BLOCKED
+
+### 既有 tip
+
 - [ADD] Present Session 细资源：`FineGpu` + `handle_kind` 分流；`SurfaceDevice.createBuffer/Texture/ShaderModule/BindGroup*/Pipeline*/writeBuffer`（与离屏同形子集）
 - [ADD] Android JNI / iOS·Ohos C：Present handle 可走 create_*（勿误 `from_headless`）
 - [MODIFY] `Buffer`/`Texture`/`ShaderModule`/`BindGroup*`/`PipelineLayout`/`RenderPipeline` 归属改为 `FineGpuOwner`（离屏兼容 `device` getter）

@@ -77,17 +77,25 @@ fun Device.createTexture(descriptor: TextureDescriptor): Texture {
     if (!isAlive) throw IllegalStateException("Device destroyed")
     if (descriptor.width < 1 || descriptor.height < 1) throw IllegalArgumentException("bad texture size")
     if (descriptor.mipLevelCount < 1) throw IllegalArgumentException("mipLevelCount must be >= 1")
-    if (descriptor.format != TextureFormat.RGBA8_UNORM &&
-        descriptor.format != TextureFormat.RGBA8_UNORM_SRGB &&
-        descriptor.format != TextureFormat.BGRA8_UNORM &&
-        descriptor.format != TextureFormat.BGRA8_UNORM_SRGB &&
-        descriptor.format != TextureFormat.DEPTH24_PLUS
-    ) {
+    if (descriptor.depthOrArrayLayers < 1) throw IllegalArgumentException("depthOrArrayLayers must be >= 1")
+    if (descriptor.viewDimension == TextureViewDimension.CUBE && descriptor.depthOrArrayLayers != 6) {
+        throw IllegalArgumentException("cube texture requires depthOrArrayLayers=6")
+    }
+    if (!isSupportedTextureFormat(descriptor.format)) {
         throw IllegalArgumentException("unsupported texture format ${descriptor.format}")
     }
     if (descriptor.usage == 0) throw IllegalArgumentException("texture usage empty")
     val owner = FineGpuOwner.Offscreen(this)
-    val h = platform.createTexture(
+    val h = platform.createTextureEx(
+        handle,
+        descriptor.width,
+        descriptor.height,
+        descriptor.format,
+        descriptor.usage,
+        descriptor.mipLevelCount,
+        descriptor.depthOrArrayLayers,
+        descriptor.viewDimension,
+    ) ?: platform.createTexture(
         handle,
         descriptor.width,
         descriptor.height,
@@ -97,6 +105,58 @@ fun Device.createTexture(descriptor: TextureDescriptor): Texture {
     ) ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createTexture failed" })
     return Texture(h, owner, descriptor.width, descriptor.height, descriptor.format, descriptor.mipLevelCount)
 }
+
+/** ADR 0010：timestamp/occlusion QuerySet。 */
+fun Device.createQuerySet(type: Int, count: Int): QuerySet {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    if (count < 1) throw IllegalArgumentException("query count must be >= 1")
+    if (type != QueryType.TIMESTAMP && type != QueryType.OCCLUSION) {
+        throw IllegalArgumentException("unsupported query type $type")
+    }
+    val h = platform.createQuerySet(handle, type, count)
+        ?: throw IllegalStateException(platform.lastGpuError().ifBlank { "createQuerySet failed (feature missing?)" })
+    return QuerySet(h, FineGpuOwner.Offscreen(this), type, count)
+}
+
+/** 将 QuerySet 区间 resolve 到 [destination]（通常 MAP_READ staging）。 */
+fun Device.resolveQuerySet(
+    querySet: QuerySet,
+    firstQuery: Int,
+    queryCount: Int,
+    destination: Buffer,
+    destinationOffset: Long = 0L,
+) {
+    ensureOwnerThread()
+    if (!isAlive) throw IllegalStateException("Device destroyed")
+    if (!querySet.isAlive) throw IllegalStateException("QuerySet destroyed")
+    if (!destination.isAlive) throw IllegalStateException("Buffer destroyed")
+    if (queryCount < 1) throw IllegalArgumentException("queryCount must be >= 1")
+    if (firstQuery < 0 || firstQuery + queryCount > querySet.count) {
+        throw IllegalArgumentException("query range out of bounds")
+    }
+    if (!platform.resolveQuerySet(
+            handle,
+            querySet.handle,
+            firstQuery,
+            queryCount,
+            destination.handle,
+            destinationOffset,
+        )
+    ) {
+        throw IllegalStateException(platform.lastGpuError().ifBlank { "resolveQuerySet failed" })
+    }
+}
+
+internal fun isSupportedTextureFormat(format: Int): Boolean =
+    format == TextureFormat.RGBA8_UNORM ||
+        format == TextureFormat.RGBA8_UNORM_SRGB ||
+        format == TextureFormat.BGRA8_UNORM ||
+        format == TextureFormat.BGRA8_UNORM_SRGB ||
+        format == TextureFormat.DEPTH24_PLUS ||
+        format == TextureFormat.RGBA16_FLOAT ||
+        format == TextureFormat.DEPTH32_FLOAT ||
+        format == TextureFormat.RG11B10_UFLOAT
 
 fun Device.createSampler(descriptor: SamplerDescriptor = SamplerDescriptor()): Sampler {
     ensureOwnerThread()
@@ -122,11 +182,15 @@ fun Device.createRenderPipeline(
     if (colorFormat != TextureFormat.RGBA8_UNORM &&
         colorFormat != TextureFormat.RGBA8_UNORM_SRGB &&
         colorFormat != TextureFormat.BGRA8_UNORM &&
-        colorFormat != TextureFormat.BGRA8_UNORM_SRGB
+        colorFormat != TextureFormat.BGRA8_UNORM_SRGB &&
+        colorFormat != TextureFormat.RGBA16_FLOAT
     ) {
         throw IllegalArgumentException("unsupported color format $colorFormat")
     }
-    if (depthStencil != null && depthStencil.format != TextureFormat.DEPTH24_PLUS) {
+    if (depthStencil != null &&
+        depthStencil.format != TextureFormat.DEPTH24_PLUS &&
+        depthStencil.format != TextureFormat.DEPTH32_FLOAT
+    ) {
         throw IllegalArgumentException("unsupported depth format ${depthStencil.format}")
     }
     val blob = encodeVertexLayouts(vertexBuffers, depthStencil)

@@ -291,28 +291,22 @@ class Buffer internal constructor(
         owner.platform.destroyBuffer(owner.resourceHandle, handle)
     }
 
-    /** 同步 map 读（MAP_READ staging）。H5 无同步 → [mapReadAsync]。仅离屏。 */
+    /** 同步 map 读（MAP_READ staging）。H5 无同步 → [mapReadAsync]。离屏与 Present 均可。 */
     fun mapRead(): ByteArray {
-        val device = this.device ?: throw IllegalStateException("mapRead only on offscreen Device")
-        device.ensureOwnerThread()
+        owner.ensureOwnerThread()
         if (!alive) throw IllegalStateException("Buffer destroyed")
         val cap = size.toInt()
         val out = ByteArray(cap)
-        val n = device.platform.mapRead(device.handle, handle, out)
+        val n = owner.platform.mapRead(owner.resourceHandle, handle, out)
         if (n < 0) {
-            throw IllegalStateException(device.platform.lastGpuError().ifBlank { "mapRead failed" })
+            throw IllegalStateException(owner.platform.lastGpuError().ifBlank { "mapRead failed" })
         }
         return if (n == out.size) out else out.copyOf(n)
     }
 
     fun mapReadAsync(onDone: (Result<ByteArray>) -> Unit) {
-        val device = this.device
-        if (device == null) {
-            onDone(Result.failure(IllegalStateException("mapReadAsync only on offscreen Device")))
-            return
-        }
         try {
-            device.ensureOwnerThread()
+            owner.ensureOwnerThread()
             if (!alive) {
                 onDone(Result.failure(IllegalStateException("Buffer destroyed")))
                 return
@@ -321,7 +315,7 @@ class Buffer internal constructor(
             onDone(Result.failure(t))
             return
         }
-        device.platform.mapReadAsync(device.handle, handle, size, onDone)
+        owner.platform.mapReadAsync(owner.resourceHandle, handle, size, onDone)
     }
 
     fun unmap() {
@@ -340,6 +334,8 @@ object BufferUsage {
     const val VERTEX: Int = 0x20
     const val UNIFORM: Int = 0x40
     const val STORAGE: Int = 0x80
+    /** WebGPU QUERY_RESOLVE；resolveQuerySet 目标缓冲。 */
+    const val QUERY_RESOLVE: Int = 0x200
 }
 
 /** Texture usage 位旗（对齐 WebGPU）。 */
@@ -350,7 +346,7 @@ object TextureUsage {
     const val RENDER_ATTACHMENT: Int = 0x10
 }
 
-/** Texture format（色四档 + depth；H5 canvas 常为 BGRA）。 */
+/** Texture format（色四档 + depth + 0.8 HDR/影；H5 canvas 常为 BGRA）。 */
 object TextureFormat {
     const val RGBA8_UNORM: Int = 0
     const val RGBA8_UNORM_SRGB: Int = 1
@@ -358,6 +354,11 @@ object TextureFormat {
     const val DEPTH24_PLUS: Int = 2
     const val BGRA8_UNORM: Int = 3
     const val BGRA8_UNORM_SRGB: Int = 4
+    /** ADR 0010 Engine-HDR：中间缓冲 / bloom。 */
+    const val RGBA16_FLOAT: Int = 5
+    const val DEPTH32_FLOAT: Int = 6
+    /** Packed HDR（需 Feature.Rg11B10UfloatRenderable）。 */
+    const val RG11B10_UFLOAT: Int = 7
 }
 
 /** Vertex step mode（blob step_mode；0.7 起 native 生效）。 */
@@ -406,10 +407,23 @@ object CompareFunction {
 
 object TextureSampleType {
     const val FLOAT: Int = 0
+    /** 深度纹理采样（阴影比较；配对 [SamplerBindingType.COMPARISON]）。 */
+    const val DEPTH: Int = 1
+    /** 不可过滤 float（部分 HDR / 整数路径）。 */
+    const val UNFILTERABLE_FLOAT: Int = 2
 }
 
 object TextureViewDimension {
     const val D2: Int = 0
+    /** 立方体贴图视图（底层 texture 为 2D + 6 layers）。 */
+    const val CUBE: Int = 1
+    const val D2_ARRAY: Int = 2
+}
+
+/** GPU 查询类型（ADR 0010）。 */
+object QueryType {
+    const val OCCLUSION: Int = 0
+    const val TIMESTAMP: Int = 1
 }
 
 object SamplerBindingType {
@@ -443,12 +457,43 @@ class TextureDescriptor(
     val format: Int,
     val usage: Int,
     val mipLevelCount: Int = 1,
+    /** 2D=1；cube=6；2D array=N。 */
+    val depthOrArrayLayers: Int = 1,
+    /**
+     * 视图意图提示：写入时仍为 D2 纹理；[TextureViewDimension.CUBE] 表示 6 层立方体。
+     * 传给 native 以选择 dimension/view 默认。
+     */
+    val viewDimension: Int = TextureViewDimension.D2,
 )
 
 class TextureViewDescriptor(
     val baseMipLevel: Int = 0,
     val mipLevelCount: Int? = null,
+    val baseArrayLayer: Int = 0,
+    val arrayLayerCount: Int? = null,
+    val dimension: Int = TextureViewDimension.D2,
 )
+
+/**
+ * Timestamp / occlusion 查询集（ADR 0010）。
+ * 失败路径：平台不支持时 [Device.createQuerySet] 抛错或返回不可用。
+ */
+class QuerySet internal constructor(
+    val handle: WgpuHandle,
+    internal val owner: FineGpuOwner,
+    val type: Int,
+    val count: Int,
+) {
+    private var _alive: Boolean = true
+    val isAlive: Boolean get() = _alive
+
+    fun destroy() {
+        owner.ensureOwnerThread()
+        if (!_alive) return
+        _alive = false
+        owner.platform.destroyQuerySet(owner.resourceHandle, handle)
+    }
+}
 
 class SamplerDescriptor(
     val magFilter: Int = FilterMode.NEAREST,
@@ -467,6 +512,7 @@ class TexelCopyTextureInfo(
     val mipLevel: Int = 0,
     val originX: Int = 0,
     val originY: Int = 0,
+    val originZ: Int = 0,
 )
 
 class TexelCopyBufferInfo(
@@ -563,7 +609,18 @@ class Texture internal constructor(
         if (count > 0 && base + count > mipLevelCount) {
             throw IllegalArgumentException("mip view range exceeds texture")
         }
-        val h = owner.platform.createTextureView(owner.resourceHandle, handle, base, count)
+        val baseLayer = descriptor?.baseArrayLayer ?: 0
+        val layerCount = descriptor?.arrayLayerCount ?: 0
+        val dim = descriptor?.dimension ?: TextureViewDimension.D2
+        val h = owner.platform.createTextureViewEx(
+            owner.resourceHandle,
+            handle,
+            base,
+            count,
+            baseLayer,
+            layerCount,
+            dim,
+        ) ?: owner.platform.createTextureView(owner.resourceHandle, handle, base, count)
             ?: throw IllegalStateException(owner.platform.lastGpuError().ifBlank { "createTextureView failed" })
         return TextureView(h, owner, this)
     }
@@ -735,7 +792,7 @@ class BindGroup internal constructor(
 
 /**
  * 细 API 命令清单（Kotlin 侧累积，[finish] 后由 Queue/Present submit 一次进 native）。
- * ops version=4（ADR 0005）。可挂离屏 [Device] 或 Present [SurfaceDevice]（ADR 0006）。
+ * ops version=6（ADR 0010）。可挂离屏 [Device] 或 Present [SurfaceDevice]（ADR 0006）。
  */
 class CommandEncoder internal constructor(
     internal val owner: FineGpuOwner,
@@ -931,6 +988,66 @@ class CommandEncoder internal constructor(
         opCount++
     }
 
+    /**
+     * 近 WebGPU `copyTextureToTexture`（ADR 0010 / ops v6）。
+     */
+    /**
+     * 在 pass 外写入时间戳（需 TIMESTAMP_QUERY）。
+     */
+    fun writeTimestamp(querySet: QuerySet, queryIndex: Int) {
+        owner.ensureOwnerThread()
+        check(!finished) { "encoder finished" }
+        check(passKind == PASS_NONE) { "writeTimestamp inside pass" }
+        if (!owner.sameAs(querySet.owner)) {
+            throw IllegalArgumentException("QuerySet belongs to another owner")
+        }
+        if (!querySet.isAlive) throw IllegalStateException("QuerySet destroyed")
+        if (queryIndex < 0 || queryIndex >= querySet.count) {
+            throw IllegalArgumentException("queryIndex out of range")
+        }
+        chunks.add(GpuOps.opWriteTimestamp(wgpuHandleBits(querySet.handle), queryIndex))
+        opCount++
+    }
+
+    fun copyTextureToTexture(
+        source: TexelCopyTextureInfo,
+        destination: TexelCopyTextureInfo,
+        copySize: Extent3D,
+    ) {
+        owner.ensureOwnerThread()
+        check(!finished) { "encoder finished" }
+        check(passKind == PASS_NONE) { "copyTextureToTexture inside pass" }
+        val srcTex = source.texture
+        val dstTex = destination.texture
+        if (!owner.sameAs(srcTex.owner) || !owner.sameAs(dstTex.owner)) {
+            throw IllegalArgumentException("resource belongs to another owner")
+        }
+        if (!srcTex.isAlive || !dstTex.isAlive) {
+            throw IllegalStateException("texture destroyed")
+        }
+        if (copySize.width < 1 || copySize.height < 1 || copySize.depthOrArrayLayers < 1) {
+            throw IllegalArgumentException("bad copy size")
+        }
+        chunks.add(
+            GpuOps.opCopyTextureToTexture(
+                src = wgpuHandleBits(srcTex.handle),
+                srcMip = source.mipLevel,
+                srcOx = source.originX,
+                srcOy = source.originY,
+                srcOz = source.originZ,
+                dst = wgpuHandleBits(dstTex.handle),
+                dstMip = destination.mipLevel,
+                dstOx = destination.originX,
+                dstOy = destination.originY,
+                dstOz = destination.originZ,
+                width = copySize.width,
+                height = copySize.height,
+                depth = copySize.depthOrArrayLayers,
+            ),
+        )
+        opCount++
+    }
+
     fun finish(): CommandBuffer {
         owner.ensureOwnerThread()
         check(!finished) { "encoder finished" }
@@ -1106,8 +1223,8 @@ class CommandBuffer internal constructor(
 )
 
 internal object GpuOps {
-    /** ADR 0009：v5 = depth fields on BEGIN_RENDER_PASS；拒收 v4。 */
-    const val VERSION: Int = 5
+    /** ADR 0010：v6 = COPY_TEXTURE_TO_TEXTURE；拒收 v5。 */
+    const val VERSION: Int = 6
     const val BEGIN_COMPUTE_PASS: Int = 1
     const val SET_COMPUTE_PIPELINE: Int = 2
     const val SET_BIND_GROUP: Int = 3
@@ -1123,8 +1240,18 @@ internal object GpuOps {
     const val DRAW_INDEXED: Int = 13
     const val COPY_TEXTURE_TO_BUFFER: Int = 14
     const val COPY_BUFFER_TO_TEXTURE: Int = 15
+    const val COPY_TEXTURE_TO_TEXTURE: Int = 16
+    const val WRITE_TIMESTAMP: Int = 17
 
     fun op(code: Int): ByteArray = u32(code)
+
+    fun opWriteTimestamp(querySet: Long, queryIndex: Int): ByteArray {
+        val out = ByteArray(4 + 8 + 4)
+        writeU32(out, 0, WRITE_TIMESTAMP)
+        writeU64(out, 4, querySet)
+        writeU32(out, 12, queryIndex)
+        return out
+    }
 
     fun opU64(code: Int, value: Long): ByteArray {
         val out = ByteArray(4 + 8)
@@ -1292,6 +1419,40 @@ internal object GpuOps {
         return out
     }
 
+    fun opCopyTextureToTexture(
+        src: Long,
+        srcMip: Int,
+        srcOx: Int,
+        srcOy: Int,
+        srcOz: Int,
+        dst: Long,
+        dstMip: Int,
+        dstOx: Int,
+        dstOy: Int,
+        dstOz: Int,
+        width: Int,
+        height: Int,
+        depth: Int,
+    ): ByteArray {
+        // op + src + mip/ox/oy/oz + dst + mip/ox/oy/oz + w/h/d
+        val out = ByteArray(4 + 8 + 16 + 8 + 16 + 12)
+        writeU32(out, 0, COPY_TEXTURE_TO_TEXTURE)
+        writeU64(out, 4, src)
+        writeU32(out, 12, srcMip)
+        writeU32(out, 16, srcOx)
+        writeU32(out, 20, srcOy)
+        writeU32(out, 24, srcOz)
+        writeU64(out, 28, dst)
+        writeU32(out, 36, dstMip)
+        writeU32(out, 40, dstOx)
+        writeU32(out, 44, dstOy)
+        writeU32(out, 48, dstOz)
+        writeU32(out, 52, width)
+        writeU32(out, 56, height)
+        writeU32(out, 60, depth)
+        return out
+    }
+
     fun pack(opCount: Int, chunks: List<ByteArray>): ByteArray {
         var n = 8
         for (c in chunks) n += c.size
@@ -1375,6 +1536,21 @@ interface WgpuPlatform {
         usage: Int,
         mipLevelCount: Int,
     ): WgpuHandle?
+    /**
+     * ADR 0010：带 depthOrArrayLayers + viewDimension。
+     * 旧 native 未实现时可返回 null，调用方回退 [createTexture]。
+     */
+    fun createTextureEx(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+        mipLevelCount: Int,
+        depthOrArrayLayers: Int,
+        viewDimension: Int,
+    ): WgpuHandle? = createTexture(deviceHandle, width, height, format, usage, mipLevelCount)
+
     fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle)
     fun createTextureView(
         deviceHandle: WgpuHandle,
@@ -1382,7 +1558,29 @@ interface WgpuPlatform {
         baseMipLevel: Int,
         mipLevelCount: Int,
     ): WgpuHandle?
+    fun createTextureViewEx(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+        baseArrayLayer: Int,
+        arrayLayerCount: Int,
+        dimension: Int,
+    ): WgpuHandle? = createTextureView(deviceHandle, texture, baseMipLevel, mipLevelCount)
+
     fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle)
+    fun createQuerySet(deviceHandle: WgpuHandle, type: Int, count: Int): WgpuHandle? = null
+    fun destroyQuerySet(deviceHandle: WgpuHandle, querySet: WgpuHandle) {}
+    fun resolveQuerySet(
+        deviceHandle: WgpuHandle,
+        querySet: WgpuHandle,
+        firstQuery: Int,
+        queryCount: Int,
+        destination: WgpuHandle,
+        destinationOffset: Long,
+    ): Boolean = false
+    /** 纳秒/tick；0 表示未知（上层按 1 处理）。 */
+    fun timestampPeriod(deviceHandle: WgpuHandle): Float = 0f
     fun writeTexture(
         deviceHandle: WgpuHandle,
         texture: WgpuHandle,

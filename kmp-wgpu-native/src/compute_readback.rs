@@ -51,6 +51,11 @@ impl HeadlessCompute {
     }
 }
 impl FineGpu<'_> {
+    /// WebGPU queue.getTimestampPeriod()：纳秒/tick。
+    pub fn timestamp_period_ns(&self) -> f32 {
+        self.queue.get_timestamp_period()
+    }
+
     pub fn create_buffer(&self, size_bytes: u64, usage_bits: u32) -> Result<*mut wgpu::Buffer, String> {
         if size_bytes == 0 {
             return Err("create_buffer: size_bytes must be >= 1".into());
@@ -106,11 +111,47 @@ impl FineGpu<'_> {
         usage_bits: u32,
         mip_level_count: u32,
     ) -> Result<*mut wgpu::Texture, String> {
+        self.create_texture_ex(
+            width,
+            height,
+            format,
+            usage_bits,
+            mip_level_count,
+            1,
+            crate::fine_api_ops::TEX_DIM_2D,
+        )
+    }
+
+    /// ADR 0010：`depth_or_array_layers` + `view_dimension`（cube=6 / 2d-array=N）。
+    pub unsafe fn create_texture_ex(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage_bits: u32,
+        mip_level_count: u32,
+        depth_or_array_layers: u32,
+        view_dimension: u32,
+    ) -> Result<*mut wgpu::Texture, String> {
         if width == 0 || height == 0 {
             return Err("create_texture: bad size".into());
         }
         if mip_level_count == 0 {
             return Err("create_texture: mip_level_count must be >= 1".into());
+        }
+        if depth_or_array_layers == 0 {
+            return Err("create_texture: depth_or_array_layers must be >= 1".into());
+        }
+        match view_dimension {
+            crate::fine_api_ops::TEX_DIM_2D | crate::fine_api_ops::TEX_DIM_2D_ARRAY => {}
+            crate::fine_api_ops::TEX_DIM_CUBE => {
+                if depth_or_array_layers != 6 {
+                    return Err("create_texture: cube requires depth_or_array_layers=6".into());
+                }
+            }
+            other => {
+                return Err(format!("create_texture: unsupported view_dimension {other}"));
+            }
         }
         self.caps.check_texture_2d(width, height)?;
         let fmt = map_texture_format(format)?;
@@ -123,7 +164,7 @@ impl FineGpu<'_> {
             size: wgpu::Extent3d {
                 width,
                 height,
-                depth_or_array_layers: 1,
+                depth_or_array_layers,
             },
             mip_level_count,
             sample_count: 1,
@@ -141,20 +182,114 @@ impl FineGpu<'_> {
         base_mip_level: u32,
         mip_level_count: u32,
     ) -> Result<*mut wgpu::TextureView, String> {
+        self.create_texture_view_ex(
+            texture,
+            base_mip_level,
+            mip_level_count,
+            0,
+            0,
+            crate::fine_api_ops::TEX_DIM_2D,
+        )
+    }
+
+    /// ADR 0010：mip + array layer + view dimension（cube / 2d-array）。
+    pub unsafe fn create_texture_view_ex(
+        &self,
+        texture: *mut wgpu::Texture,
+        base_mip_level: u32,
+        mip_level_count: u32,
+        base_array_layer: u32,
+        array_layer_count: u32,
+        dimension: u32,
+    ) -> Result<*mut wgpu::TextureView, String> {
         if texture.is_null() {
             return Err("create_texture_view: null texture".into());
         }
+        let dim = match dimension {
+            crate::fine_api_ops::TEX_DIM_2D => wgpu::TextureViewDimension::D2,
+            crate::fine_api_ops::TEX_DIM_CUBE => wgpu::TextureViewDimension::Cube,
+            crate::fine_api_ops::TEX_DIM_2D_ARRAY => wgpu::TextureViewDimension::D2Array,
+            other => {
+                return Err(format!("create_texture_view: unsupported dimension {other}"))
+            }
+        };
         let view = (*texture).create_view(&wgpu::TextureViewDescriptor {
             label: Some("kmp-wgpu-tex-view"),
+            format: None,
+            dimension: Some(dim),
+            usage: None,
+            aspect: wgpu::TextureAspect::All,
             base_mip_level,
             mip_level_count: if mip_level_count == 0 {
                 None
             } else {
                 Some(mip_level_count)
             },
-            ..Default::default()
+            base_array_layer,
+            array_layer_count: if array_layer_count == 0 {
+                None
+            } else {
+                Some(array_layer_count)
+            },
         });
         Ok(Box::into_raw(Box::new(view)))
+    }
+
+    /// Timestamp / occlusion QuerySet（需设备已开 TIMESTAMP_QUERY）。
+    pub unsafe fn create_query_set(
+        &self,
+        ty: u32,
+        count: u32,
+    ) -> Result<*mut wgpu::QuerySet, String> {
+        if count == 0 {
+            return Err("create_query_set: count must be >= 1".into());
+        }
+        let qty = match ty {
+            crate::fine_api_ops::QUERY_TYPE_OCCLUSION => wgpu::QueryType::Occlusion,
+            crate::fine_api_ops::QUERY_TYPE_TIMESTAMP => {
+                if !self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+                    return Err("create_query_set: TIMESTAMP_QUERY feature missing".into());
+                }
+                wgpu::QueryType::Timestamp
+            }
+            other => return Err(format!("create_query_set: bad type {other}")),
+        };
+        let qs = self.device.create_query_set(&wgpu::QuerySetDescriptor {
+            label: Some("kmp-wgpu-query"),
+            ty: qty,
+            count,
+        });
+        Ok(Box::into_raw(Box::new(qs)))
+    }
+
+    pub unsafe fn destroy_query_set(qs: *mut wgpu::QuerySet) {
+        if !qs.is_null() {
+            drop(Box::from_raw(qs));
+        }
+    }
+
+    pub unsafe fn resolve_query_set(
+        &self,
+        query_set: *mut wgpu::QuerySet,
+        first_query: u32,
+        query_count: u32,
+        destination: *mut wgpu::Buffer,
+        destination_offset: u64,
+    ) -> Result<(), String> {
+        if query_set.is_null() || destination.is_null() {
+            return Err("resolve_query_set: null handle".into());
+        }
+        if query_count == 0 {
+            return Err("resolve_query_set: query_count must be >= 1".into());
+        }
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("kmp-wgpu-resolve-query"),
+            });
+        enc.resolve_query_set(&*query_set, first_query..first_query + query_count, &*destination, destination_offset);
+        self.queue.submit(Some(enc.finish()));
+        Ok(())
     }
 
     /// Nested BGL blob (ADR 0004): count + (binding, visibility, resource_kind, payload)×N
@@ -221,22 +356,38 @@ impl FineGpu<'_> {
                     let sample_type = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
                     let view_dim = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
                     let multisampled = crate::fine_api_ops::read_u32(entries_blob, &mut i)?;
-                    if sample_type != crate::fine_api_ops::TEX_SAMPLE_FLOAT {
-                        return Err(format!(
-                            "create_bind_group_layout: unsupported sample_type {sample_type}"
-                        ));
-                    }
-                    if view_dim != crate::fine_api_ops::TEX_DIM_2D {
-                        return Err(format!(
-                            "create_bind_group_layout: unsupported view_dimension {view_dim}"
-                        ));
-                    }
+                    let sample_type = match sample_type {
+                        crate::fine_api_ops::TEX_SAMPLE_FLOAT => {
+                            wgpu::TextureSampleType::Float { filterable: true }
+                        }
+                        crate::fine_api_ops::TEX_SAMPLE_DEPTH => wgpu::TextureSampleType::Depth,
+                        crate::fine_api_ops::TEX_SAMPLE_UNFILTERABLE_FLOAT => {
+                            wgpu::TextureSampleType::Float { filterable: false }
+                        }
+                        other => {
+                            return Err(format!(
+                                "create_bind_group_layout: unsupported sample_type {other}"
+                            ))
+                        }
+                    };
+                    let view_dimension = match view_dim {
+                        crate::fine_api_ops::TEX_DIM_2D => wgpu::TextureViewDimension::D2,
+                        crate::fine_api_ops::TEX_DIM_CUBE => wgpu::TextureViewDimension::Cube,
+                        crate::fine_api_ops::TEX_DIM_2D_ARRAY => {
+                            wgpu::TextureViewDimension::D2Array
+                        }
+                        other => {
+                            return Err(format!(
+                                "create_bind_group_layout: unsupported view_dimension {other}"
+                            ))
+                        }
+                    };
                     if multisampled != 0 {
                         return Err("create_bind_group_layout: multisampled textures not supported".into());
                     }
                     wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type,
+                        view_dimension,
                         multisampled: false,
                     }
                 }
@@ -724,8 +875,10 @@ impl HeadlessCompute {
                 .or_worse_values_from(&adapter_limits)
         };
 
-        let required_features =
-            device_caps::validate_required_against_adapter(&adapter, required_mask)?;
+        let required_features = device_caps::with_optional_timestamp_query(
+            &adapter,
+            device_caps::validate_required_against_adapter(&adapter, required_mask)?,
+        );
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
@@ -1041,6 +1194,31 @@ impl HeadlessCompute {
         self.fine().create_texture(width, height, format, usage_bits, mip_level_count)
     }
 
+    /// ADR 0010：带 `depth_or_array_layers` + `view_dimension`。
+    ///
+    /// # Safety
+    /// Returned texture must be destroyed via [`Self::destroy_texture`].
+    pub unsafe fn create_texture_ex(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage_bits: u32,
+        mip_level_count: u32,
+        depth_or_array_layers: u32,
+        view_dimension: u32,
+    ) -> Result<*mut wgpu::Texture, String> {
+        self.fine().create_texture_ex(
+            width,
+            height,
+            format,
+            usage_bits,
+            mip_level_count,
+            depth_or_array_layers,
+            view_dimension,
+        )
+    }
+
     /// # Safety
     /// `texture` must be a live pointer from [`Self::create_texture`].
     /// `mip_level_count == 0` means remaining levels from `base_mip_level`.
@@ -1051,6 +1229,50 @@ impl HeadlessCompute {
         mip_level_count: u32,
     ) -> Result<*mut wgpu::TextureView, String> {
         self.fine().create_texture_view(texture, base_mip_level, mip_level_count)
+    }
+
+    pub unsafe fn create_texture_view_ex(
+        &self,
+        texture: *mut wgpu::Texture,
+        base_mip_level: u32,
+        mip_level_count: u32,
+        base_array_layer: u32,
+        array_layer_count: u32,
+        dimension: u32,
+    ) -> Result<*mut wgpu::TextureView, String> {
+        self.fine().create_texture_view_ex(
+            texture,
+            base_mip_level,
+            mip_level_count,
+            base_array_layer,
+            array_layer_count,
+            dimension,
+        )
+    }
+
+    pub unsafe fn create_query_set(
+        &self,
+        ty: u32,
+        count: u32,
+    ) -> Result<*mut wgpu::QuerySet, String> {
+        self.fine().create_query_set(ty, count)
+    }
+
+    pub unsafe fn resolve_query_set(
+        &self,
+        query_set: *mut wgpu::QuerySet,
+        first_query: u32,
+        query_count: u32,
+        destination: *mut wgpu::Buffer,
+        destination_offset: u64,
+    ) -> Result<(), String> {
+        self.fine().resolve_query_set(
+            query_set,
+            first_query,
+            query_count,
+            destination,
+            destination_offset,
+        )
     }
 
     /// Host write into texture — Present Session 与离屏共用 [`FineGpu::write_texture`]。
@@ -1144,7 +1366,7 @@ impl HeadlessCompute {
         drop(Box::from_raw(p));
     }
 
-    /// 回放 Kotlin Encoder 命令包并 submit（ops version=5）。
+    /// 回放 Kotlin Encoder 命令包并 submit（ops version=6）。
     ///
     /// # Safety
     /// Every pipeline / bind-group / buffer / texture / view handle in `ops` must be live create_* pointers.
@@ -1204,7 +1426,9 @@ pub unsafe fn submit_ops_on(
                             }
                             FineCmd::CopyBuffer { .. }
                             | FineCmd::CopyTextureToBuffer { .. }
-                            | FineCmd::CopyBufferToTexture { .. } => {
+                            | FineCmd::CopyBufferToTexture { .. }
+                            | FineCmd::CopyTextureToTexture { .. }
+                            | FineCmd::WriteTimestamp { .. } => {
                                 return Err("submit_ops: copy inside compute pass".into());
                             }
                             _ => return Err("submit_ops: invalid op in compute pass".into()),
@@ -1350,7 +1574,9 @@ pub unsafe fn submit_ops_on(
                             }
                             FineCmd::CopyBuffer { .. }
                             | FineCmd::CopyTextureToBuffer { .. }
-                            | FineCmd::CopyBufferToTexture { .. } => {
+                            | FineCmd::CopyBufferToTexture { .. }
+                            | FineCmd::CopyTextureToTexture { .. }
+                            | FineCmd::WriteTimestamp { .. } => {
                                 return Err("submit_ops: copy inside render pass".into());
                             }
                             _ => return Err("submit_ops: invalid op in render pass".into()),
@@ -1468,6 +1694,66 @@ pub unsafe fn submit_ops_on(
                                 x: *origin_x,
                                 y: *origin_y,
                                 z: 0,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        wgpu::Extent3d {
+                            width: *width,
+                            height: *height,
+                            depth_or_array_layers: *depth,
+                        },
+                    );
+                    idx += 1;
+                }
+                FineCmd::WriteTimestamp {
+                    query_set,
+                    query_index,
+                } => {
+                    if *query_set == 0 {
+                        return Err("submit_ops: null query_set".into());
+                    }
+                    encoder.write_timestamp(
+                        &*(*query_set as *mut wgpu::QuerySet),
+                        *query_index,
+                    );
+                    idx += 1;
+                }
+                FineCmd::CopyTextureToTexture {
+                    src,
+                    src_mip,
+                    src_ox,
+                    src_oy,
+                    src_oz,
+                    dst,
+                    dst_mip,
+                    dst_ox,
+                    dst_oy,
+                    dst_oz,
+                    width,
+                    height,
+                    depth,
+                } => {
+                    if *src == 0 || *dst == 0 || *width == 0 || *height == 0 || *depth == 0 {
+                        return Err("submit_ops: bad copy_texture_to_texture args".into());
+                    }
+                    encoder.copy_texture_to_texture(
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &*(*src as *mut wgpu::Texture),
+                            mip_level: *src_mip,
+                            origin: wgpu::Origin3d {
+                                x: *src_ox,
+                                y: *src_oy,
+                                z: *src_oz,
+                            },
+                            aspect: wgpu::TextureAspect::All,
+                        },
+                        wgpu::TexelCopyTextureInfo {
+                            texture: &*(*dst as *mut wgpu::Texture),
+                            mip_level: *dst_mip,
+                            origin: wgpu::Origin3d {
+                                x: *dst_ox,
+                                y: *dst_oy,
+                                z: *dst_oz,
                             },
                             aspect: wgpu::TextureAspect::All,
                         },
@@ -1600,13 +1886,32 @@ enum FineCmd {
         height: u32,
         depth: u32,
     },
+    CopyTextureToTexture {
+        src: u64,
+        src_mip: u32,
+        src_ox: u32,
+        src_oy: u32,
+        src_oz: u32,
+        dst: u64,
+        dst_mip: u32,
+        dst_ox: u32,
+        dst_oy: u32,
+        dst_oz: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+    },
+    WriteTimestamp {
+        query_set: u64,
+        query_index: u32,
+    },
 }
 
 fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
     let mut i = 0usize;
     let ver = crate::fine_api_ops::read_u32(ops, &mut i)?;
     if ver != crate::fine_api_ops::OPS_VERSION {
-        return Err(format!("submit_ops: bad version {ver} (need v5)"));
+        return Err(format!("submit_ops: bad version {ver} (need v6)"));
     }
     let op_count = crate::fine_api_ops::read_u32(ops, &mut i)? as usize;
     let mut cmds = Vec::with_capacity(op_count);
@@ -1700,6 +2005,25 @@ fn parse_fine_ops(ops: &[u8]) -> Result<Vec<FineCmd>, String> {
                 height: crate::fine_api_ops::read_u32(ops, &mut i)?,
                 depth: crate::fine_api_ops::read_u32(ops, &mut i)?,
             },
+            crate::fine_api_ops::OP_COPY_TEXTURE_TO_TEXTURE => FineCmd::CopyTextureToTexture {
+                src: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                src_mip: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                src_ox: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                src_oy: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                src_oz: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                dst: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                dst_mip: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                dst_ox: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                dst_oy: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                dst_oz: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                width: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                height: crate::fine_api_ops::read_u32(ops, &mut i)?,
+                depth: crate::fine_api_ops::read_u32(ops, &mut i)?,
+            },
+            crate::fine_api_ops::OP_WRITE_TIMESTAMP => FineCmd::WriteTimestamp {
+                query_set: crate::fine_api_ops::read_u64(ops, &mut i)?,
+                query_index: crate::fine_api_ops::read_u32(ops, &mut i)?,
+            },
             other => return Err(format!("submit_ops: unknown op {other}")),
         };
         cmds.push(cmd);
@@ -1732,6 +2056,10 @@ fn map_buffer_usage(bits: u32) -> wgpu::BufferUsages {
     }
     if bits & 0x80 != 0 {
         u |= wgpu::BufferUsages::STORAGE;
+    }
+    // Kotlin BufferUsage.QUERY_RESOLVE = 0x200
+    if bits & 0x200 != 0 {
+        u |= wgpu::BufferUsages::QUERY_RESOLVE;
     }
     if u.is_empty() {
         u = wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
@@ -1803,6 +2131,9 @@ fn map_texture_format(format: u32) -> Result<wgpu::TextureFormat, String> {
         crate::fine_api_ops::TEX_FORMAT_DEPTH24_PLUS => Ok(wgpu::TextureFormat::Depth24Plus),
         crate::fine_api_ops::TEX_FORMAT_BGRA8_UNORM => Ok(wgpu::TextureFormat::Bgra8Unorm),
         crate::fine_api_ops::TEX_FORMAT_BGRA8_UNORM_SRGB => Ok(wgpu::TextureFormat::Bgra8UnormSrgb),
+        crate::fine_api_ops::TEX_FORMAT_RGBA16_FLOAT => Ok(wgpu::TextureFormat::Rgba16Float),
+        crate::fine_api_ops::TEX_FORMAT_DEPTH32_FLOAT => Ok(wgpu::TextureFormat::Depth32Float),
+        crate::fine_api_ops::TEX_FORMAT_RG11B10_UFLOAT => Ok(wgpu::TextureFormat::Rg11b10Ufloat),
         other => Err(format!("unsupported texture format {other}")),
     }
 }

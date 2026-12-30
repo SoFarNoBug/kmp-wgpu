@@ -1,7 +1,7 @@
 //! Android JNI：从 `android.view.Surface` 建 Session，供 Kotlin 外泵 tick。
 //! Headless Compute（v1.1）句柄与 Surface Session **分表**，勿混用 tick/setCustomFs。
 
-use crate::compute_readback::HeadlessCompute;
+use crate::compute_readback::{FineGpu, HeadlessCompute};
 use crate::fullscreen_pass::FullscreenSessionCore;
 use crate::model_pass::ModelSessionCore;
 use jni::objects::{
@@ -1040,6 +1040,45 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTextureEx(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    width: jint,
+    height: jint,
+    format: jint,
+    usage: jint,
+    mip_level_count: jint,
+    depth_or_array_layers: jint,
+    view_dimension: jint,
+) -> jlong {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
+        set_last_create_error("nativeCreateTextureEx: bad device");
+        return 0;
+    };
+    match unsafe {
+        fine.create_texture_ex(
+            width.max(0) as u32,
+            height.max(0) as u32,
+            format as u32,
+            usage as u32,
+            mip_level_count.max(1) as u32,
+            depth_or_array_layers.max(1) as u32,
+            view_dimension.max(0) as u32,
+        )
+    } {
+        Ok(p) => {
+            clear_last_create_error();
+            p as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyTexture(
     _env: JNIEnv,
     _class: JClass,
@@ -1060,15 +1099,43 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
     base_mip_level: jint,
     mip_level_count: jint,
 ) -> jlong {
+    Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTextureViewEx(
+        _env,
+        _class,
+        device_handle,
+        texture,
+        base_mip_level,
+        mip_level_count,
+        0,
+        0,
+        crate::fine_api_ops::TEX_DIM_2D as jint,
+    )
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTextureViewEx(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    texture: jlong,
+    base_mip_level: jint,
+    mip_level_count: jint,
+    base_array_layer: jint,
+    array_layer_count: jint,
+    dimension: jint,
+) -> jlong {
     let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
-        set_last_create_error("nativeCreateTextureView: bad device");
+        set_last_create_error("nativeCreateTextureViewEx: bad device");
         return 0;
     };
     match unsafe {
-        fine.create_texture_view(
+        fine.create_texture_view_ex(
             texture as *mut wgpu::Texture,
             base_mip_level.max(0) as u32,
             mip_level_count.max(0) as u32,
+            base_array_layer.max(0) as u32,
+            array_layer_count.max(0) as u32,
+            dimension.max(0) as u32,
         )
     } {
         Ok(p) => {
@@ -1080,6 +1147,89 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateTex
             0
         }
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateQuerySet(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    ty: jint,
+    count: jint,
+) -> jlong {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
+        set_last_create_error("nativeCreateQuerySet: bad device");
+        return 0;
+    };
+    match unsafe { fine.create_query_set(ty.max(0) as u32, count.max(0) as u32) } {
+        Ok(p) => {
+            clear_last_create_error();
+            p as jlong
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDestroyQuerySet(
+    _env: JNIEnv,
+    _class: JClass,
+    _device_handle: jlong,
+    query_set: jlong,
+) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        FineGpu::destroy_query_set(query_set as *mut wgpu::QuerySet);
+    }));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeResolveQuerySet(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+    query_set: jlong,
+    first_query: jint,
+    query_count: jint,
+    destination: jlong,
+    destination_offset: jlong,
+) -> jboolean {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
+        set_last_create_error("nativeResolveQuerySet: bad device");
+        return jni::sys::JNI_FALSE;
+    };
+    match unsafe {
+        fine.resolve_query_set(
+            query_set as *mut wgpu::QuerySet,
+            first_query.max(0) as u32,
+            query_count.max(0) as u32,
+            destination as *mut wgpu::Buffer,
+            destination_offset.max(0) as u64,
+        )
+    } {
+        Ok(()) => {
+            clear_last_create_error();
+            jni::sys::JNI_TRUE
+        }
+        Err(e) => {
+            set_last_create_error(&e);
+            jni::sys::JNI_FALSE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeTimestampPeriod(
+    _env: JNIEnv,
+    _class: JClass,
+    device_handle: jlong,
+) -> jni::sys::jfloat {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
+        return 0f32;
+    };
+    fine.timestamp_period_ns()
 }
 
 #[no_mangle]

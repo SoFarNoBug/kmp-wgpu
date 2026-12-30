@@ -236,6 +236,32 @@ object AndroidWgpuPlatform : WgpuPlatform {
         return h.takeIf { it != 0L }
     }
 
+    override fun createTextureEx(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+        mipLevelCount: Int,
+        depthOrArrayLayers: Int,
+        viewDimension: Int,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateTextureEx(
+                deviceHandle,
+                width,
+                height,
+                format,
+                usage,
+                mipLevelCount,
+                depthOrArrayLayers,
+                viewDimension,
+            )
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
     override fun destroyTexture(deviceHandle: WgpuHandle, texture: WgpuHandle) {
         if (texture == 0L || !isLibraryLoaded()) return
         runCatching { nativeDestroyTexture(deviceHandle, texture) }
@@ -252,6 +278,57 @@ object AndroidWgpuPlatform : WgpuPlatform {
             nativeCreateTextureView(deviceHandle, texture, baseMipLevel, mipLevelCount)
         }.getOrDefault(0L)
         return h.takeIf { it != 0L }
+    }
+
+    override fun createTextureViewEx(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+        baseArrayLayer: Int,
+        arrayLayerCount: Int,
+        dimension: Int,
+    ): WgpuHandle? {
+        if (deviceHandle == 0L || texture == 0L || !isLibraryLoaded()) return null
+        val h = runCatching {
+            nativeCreateTextureViewEx(
+                deviceHandle, texture, baseMipLevel, mipLevelCount,
+                baseArrayLayer, arrayLayerCount, dimension,
+            )
+        }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun createQuerySet(deviceHandle: WgpuHandle, type: Int, count: Int): WgpuHandle? {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return null
+        val h = runCatching { nativeCreateQuerySet(deviceHandle, type, count) }.getOrDefault(0L)
+        return h.takeIf { it != 0L }
+    }
+
+    override fun destroyQuerySet(deviceHandle: WgpuHandle, querySet: WgpuHandle) {
+        if (querySet == 0L || !isLibraryLoaded()) return
+        runCatching { nativeDestroyQuerySet(deviceHandle, querySet) }
+    }
+
+    override fun resolveQuerySet(
+        deviceHandle: WgpuHandle,
+        querySet: WgpuHandle,
+        firstQuery: Int,
+        queryCount: Int,
+        destination: WgpuHandle,
+        destinationOffset: Long,
+    ): Boolean {
+        if (deviceHandle == 0L || querySet == 0L || destination == 0L || !isLibraryLoaded()) return false
+        return runCatching {
+            nativeResolveQuerySet(
+                deviceHandle, querySet, firstQuery, queryCount, destination, destinationOffset,
+            )
+        }.getOrDefault(false)
+    }
+
+    override fun timestampPeriod(deviceHandle: WgpuHandle): Float {
+        if (deviceHandle == 0L || !isLibraryLoaded()) return 0f
+        return runCatching { nativeTimestampPeriod(deviceHandle) }.getOrDefault(0f)
     }
 
     override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {
@@ -621,6 +698,16 @@ object AndroidWgpuPlatform : WgpuPlatform {
         usage: Int,
         mipLevelCount: Int,
     ): Long
+    private external fun nativeCreateTextureEx(
+        deviceHandle: Long,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+        mipLevelCount: Int,
+        depthOrArrayLayers: Int,
+        viewDimension: Int,
+    ): Long
     private external fun nativeDestroyTexture(deviceHandle: Long, texture: Long)
     private external fun nativeCreateTextureView(
         deviceHandle: Long,
@@ -628,6 +715,26 @@ object AndroidWgpuPlatform : WgpuPlatform {
         baseMipLevel: Int,
         mipLevelCount: Int,
     ): Long
+    private external fun nativeCreateTextureViewEx(
+        deviceHandle: Long,
+        texture: Long,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+        baseArrayLayer: Int,
+        arrayLayerCount: Int,
+        dimension: Int,
+    ): Long
+    private external fun nativeCreateQuerySet(deviceHandle: Long, type: Int, count: Int): Long
+    private external fun nativeDestroyQuerySet(deviceHandle: Long, querySet: Long)
+    private external fun nativeResolveQuerySet(
+        deviceHandle: Long,
+        querySet: Long,
+        firstQuery: Int,
+        queryCount: Int,
+        destination: Long,
+        destinationOffset: Long,
+    ): Boolean
+    private external fun nativeTimestampPeriod(deviceHandle: Long): Float
     private external fun nativeDestroyTextureView(deviceHandle: Long, view: Long)
     private external fun nativeWriteTexture(
         deviceHandle: Long,

@@ -62,7 +62,7 @@ pub fn validate_required_against_adapter(
     adapter: &wgpu::Adapter,
     required_mask: u32,
 ) -> Result<wgpu::Features, String> {
-    let required = mask_to_wgpu_features(required_mask)?;
+        let required = mask_to_wgpu_features(required_mask)?;
     let af = adapter.features();
     for bit in [
         FEAT_TEXTURE_COMPRESSION_BC,
@@ -84,6 +84,18 @@ pub fn validate_required_against_adapter(
         }
     }
     Ok(required)
+}
+
+/// 若 adapter 支持则并入 `TIMESTAMP_QUERY`（不进短表；供 createQuerySet 开箱可用）。
+pub fn with_optional_timestamp_query(
+    adapter: &wgpu::Adapter,
+    required: wgpu::Features,
+) -> wgpu::Features {
+    let mut f = required;
+    if adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        f |= wgpu::Features::TIMESTAMP_QUERY;
+    }
+    f
 }
 
 fn short_table_mask_from_wgpu(af: wgpu::Features) -> u32 {

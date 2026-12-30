@@ -220,6 +220,37 @@ object JsWgpuPlatform : WgpuPlatform {
         jsVoid2(deviceHandle, "destroyTexture", texture)
     }
 
+    override fun createTextureEx(
+        deviceHandle: WgpuHandle,
+        width: Int,
+        height: Int,
+        format: Int,
+        usage: Int,
+        mipLevelCount: Int,
+        depthOrArrayLayers: Int,
+        viewDimension: Int,
+    ): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, w, h, fmt, usage, mips, layers, dim){
+                  if (!dev) return null;
+                  if (typeof dev.createTextureEx === 'function') {
+                    return dev.createTextureEx(w, h, fmt, usage, mips, layers, dim);
+                  }
+                  if (typeof dev.createTexture !== 'function') return null;
+                  return dev.createTexture(w, h, fmt, usage, mips);
+                })
+                """,
+            ).unsafeCast<(Any?, Int, Int, Int, Int, Int, Int, Int) -> Any?>()(
+                deviceHandle, width, height, format, usage, mipLevelCount,
+                depthOrArrayLayers, viewDimension,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     override fun createTextureView(
         deviceHandle: WgpuHandle,
         texture: WgpuHandle,
@@ -243,6 +274,84 @@ object JsWgpuPlatform : WgpuPlatform {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    override fun createTextureViewEx(
+        deviceHandle: WgpuHandle,
+        texture: WgpuHandle,
+        baseMipLevel: Int,
+        mipLevelCount: Int,
+        baseArrayLayer: Int,
+        arrayLayerCount: Int,
+        dimension: Int,
+    ): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, tex, baseMip, mipCount, baseLayer, layerCount, dim){
+                  if (!dev) return null;
+                  if (typeof dev.createTextureViewEx === 'function') {
+                    return dev.createTextureViewEx(tex, baseMip, mipCount, baseLayer, layerCount, dim);
+                  }
+                  if (typeof dev.createTextureView !== 'function') return null;
+                  return dev.createTextureView(tex, baseMip, mipCount);
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, Int, Int, Int, Int, Int) -> Any?>()(
+                deviceHandle, texture, baseMipLevel, mipLevelCount,
+                baseArrayLayer, arrayLayerCount, dimension,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun createQuerySet(deviceHandle: WgpuHandle, type: Int, count: Int): WgpuHandle? {
+        return try {
+            js(
+                """
+                (function(dev, ty, count){
+                  if (!dev || typeof dev.createQuerySet !== 'function') return null;
+                  return dev.createQuerySet(ty, count);
+                })
+                """,
+            ).unsafeCast<(Any?, Int, Int) -> Any?>()(deviceHandle, type, count)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun destroyQuerySet(deviceHandle: WgpuHandle, querySet: WgpuHandle) {
+        jsVoid2(deviceHandle, "destroyQuerySet", querySet)
+    }
+
+    override fun resolveQuerySet(
+        deviceHandle: WgpuHandle,
+        querySet: WgpuHandle,
+        firstQuery: Int,
+        queryCount: Int,
+        destination: WgpuHandle,
+        destinationOffset: Long,
+    ): Boolean {
+        return try {
+            js(
+                """
+                (function(dev, qs, first, count, dest, off){
+                  if (!dev || typeof dev.resolveQuerySet !== 'function') return false;
+                  return !!dev.resolveQuerySet(qs, first, count, dest, Number(off));
+                })
+                """,
+            ).unsafeCast<(Any?, Any?, Int, Int, Any?, Long) -> Boolean>()(
+                deviceHandle, querySet, firstQuery, queryCount, destination, destinationOffset,
+            )
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    override fun timestampPeriod(deviceHandle: WgpuHandle): Float {
+        // H5 wasm 缺导出时保持 0；上层按 NaN 诚实失败。
+        return 0f
     }
 
     override fun destroyTextureView(deviceHandle: WgpuHandle, view: WgpuHandle) {

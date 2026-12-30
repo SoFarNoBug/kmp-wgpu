@@ -103,8 +103,10 @@ impl FullscreenSessionCore {
             adapter_limits.clone()
         };
 
-        let required_features =
-            device_caps::validate_required_against_adapter(&adapter, required_mask)?;
+        let required_features = device_caps::with_optional_timestamp_query(
+            &adapter,
+            device_caps::validate_required_against_adapter(&adapter, required_mask)?,
+        );
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {

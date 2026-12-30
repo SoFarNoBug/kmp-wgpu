@@ -333,6 +333,33 @@ impl KmpWgpuSession {
         Ok(p as u64 as f64)
     }
 
+    /// ADR 0010：带 depthOrArrayLayers + viewDimension（cube / 2d-array）。
+    #[wasm_bindgen(js_name = createTextureEx)]
+    pub fn create_texture_ex(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage: u32,
+        mip_level_count: u32,
+        depth_or_array_layers: u32,
+        view_dimension: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner.fine().create_texture_ex(
+                width,
+                height,
+                format,
+                usage,
+                mip_level_count.max(1),
+                depth_or_array_layers.max(1),
+                view_dimension,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
     #[wasm_bindgen(js_name = destroyTexture)]
     pub fn destroy_texture(&self, texture: f64) {
         let _ = self;
@@ -353,6 +380,31 @@ impl KmpWgpuSession {
                 texture as u64 as *mut wgpu::Texture,
                 base_mip_level,
                 mip_level_count,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    /// ADR 0010：mip + array layer + view dimension。
+    #[wasm_bindgen(js_name = createTextureViewEx)]
+    pub fn create_texture_view_ex(
+        &self,
+        texture: f64,
+        base_mip_level: u32,
+        mip_level_count: u32,
+        base_array_layer: u32,
+        array_layer_count: u32,
+        dimension: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner.fine().create_texture_view_ex(
+                texture as u64 as *mut wgpu::Texture,
+                base_mip_level,
+                mip_level_count,
+                base_array_layer,
+                array_layer_count,
+                dimension,
             )
         }
         .map_err(|e| JsValue::from_str(&e))?;
@@ -666,6 +718,33 @@ impl OffscreenDeviceSession {
         Ok(p as u64 as f64)
     }
 
+    /// ADR 0010：带 depthOrArrayLayers + viewDimension（cube / 2d-array）。
+    #[wasm_bindgen(js_name = createTextureEx)]
+    pub fn create_texture_ex(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        usage: u32,
+        mip_level_count: u32,
+        depth_or_array_layers: u32,
+        view_dimension: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner.create_texture_ex(
+                width,
+                height,
+                format,
+                usage,
+                mip_level_count.max(1),
+                depth_or_array_layers.max(1),
+                view_dimension,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
     #[wasm_bindgen(js_name = destroyTexture)]
     pub fn destroy_texture(&self, texture: f64) {
         unsafe {
@@ -685,6 +764,31 @@ impl OffscreenDeviceSession {
                 texture as u64 as *mut wgpu::Texture,
                 base_mip_level,
                 mip_level_count,
+            )
+        }
+        .map_err(|e| JsValue::from_str(&e))?;
+        Ok(p as u64 as f64)
+    }
+
+    /// ADR 0010：mip + array layer + view dimension。
+    #[wasm_bindgen(js_name = createTextureViewEx)]
+    pub fn create_texture_view_ex(
+        &self,
+        texture: f64,
+        base_mip_level: u32,
+        mip_level_count: u32,
+        base_array_layer: u32,
+        array_layer_count: u32,
+        dimension: u32,
+    ) -> Result<f64, JsValue> {
+        let p = unsafe {
+            self.inner.create_texture_view_ex(
+                texture as u64 as *mut wgpu::Texture,
+                base_mip_level,
+                mip_level_count,
+                base_array_layer,
+                array_layer_count,
+                dimension,
             )
         }
         .map_err(|e| JsValue::from_str(&e))?;

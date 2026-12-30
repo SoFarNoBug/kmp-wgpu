@@ -342,6 +342,47 @@ pub extern "C" fn kmp_wgpu_device_create_texture(
     result.unwrap_or(0)
 }
 
+/// ADR 0010：带 depth_or_array_layers + view_dimension（0=2D, 1=CUBE, 2=2D_ARRAY）。
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_texture_ex(
+    device: u64,
+    width: u32,
+    height: u32,
+    format: u32,
+    usage: u32,
+    mip_level_count: u32,
+    depth_or_array_layers: u32,
+    view_dimension: u32,
+) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { fine(device) }) else {
+            set_err("create_texture_ex: bad device");
+            return 0u64;
+        };
+        match unsafe {
+            s.create_texture_ex(
+                width,
+                height,
+                format,
+                usage,
+                mip_level_count,
+                depth_or_array_layers,
+                view_dimension,
+            )
+        } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_device_destroy_texture(_device: u64, texture: u64) {
     let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
@@ -356,21 +397,120 @@ pub extern "C" fn kmp_wgpu_device_create_texture_view(
     base_mip_level: u32,
     mip_level_count: u32,
 ) -> u64 {
+    kmp_wgpu_device_create_texture_view_ex(
+        device,
+        texture,
+        base_mip_level,
+        mip_level_count,
+        0,
+        0,
+        crate::fine_api_ops::TEX_DIM_2D,
+    )
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_texture_view_ex(
+    device: u64,
+    texture: u64,
+    base_mip_level: u32,
+    mip_level_count: u32,
+    base_array_layer: u32,
+    array_layer_count: u32,
+    dimension: u32,
+) -> u64 {
     let result = catch_unwind(AssertUnwindSafe(|| {
         let Some(s) = (unsafe { fine(device) }) else {
-            set_err("create_texture_view: bad device");
+            set_err("create_texture_view_ex: bad device");
             return 0u64;
         };
         match unsafe {
-            s.create_texture_view(
+            s.create_texture_view_ex(
                 texture as *mut wgpu::Texture,
                 base_mip_level,
                 mip_level_count,
+                base_array_layer,
+                array_layer_count,
+                dimension,
             )
         } {
             Ok(p) => {
                 clear_err();
                 p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_create_query_set(device: u64, ty: u32, count: u32) -> u64 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { fine(device) }) else {
+            set_err("create_query_set: bad device");
+            return 0u64;
+        };
+        match unsafe { s.create_query_set(ty, count) } {
+            Ok(p) => {
+                clear_err();
+                p as u64
+            }
+            Err(e) => {
+                set_err(e);
+                0
+            }
+        }
+    }));
+    result.unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_destroy_query_set(_device: u64, query_set: u64) {
+    let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+        crate::compute_readback::FineGpu::destroy_query_set(query_set as *mut wgpu::QuerySet);
+    }));
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_timestamp_period(device: u64) -> f32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { fine(device) }) else {
+            return 0f32;
+        };
+        s.timestamp_period_ns()
+    }));
+    result.unwrap_or(0f32)
+}
+
+#[no_mangle]
+pub extern "C" fn kmp_wgpu_device_resolve_query_set(
+    device: u64,
+    query_set: u64,
+    first_query: u32,
+    query_count: u32,
+    destination: u64,
+    destination_offset: u64,
+) -> u32 {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Some(s) = (unsafe { fine(device) }) else {
+            set_err("resolve_query_set: bad device");
+            return 0u32;
+        };
+        match unsafe {
+            s.resolve_query_set(
+                query_set as *mut wgpu::QuerySet,
+                first_query,
+                query_count,
+                destination as *mut wgpu::Buffer,
+                destination_offset,
+            )
+        } {
+            Ok(()) => {
+                clear_err();
+                1
             }
             Err(e) => {
                 set_err(e);
