@@ -6,7 +6,8 @@ abstract class IdlObject internal constructor(
     override val idlKind: String,
     labelValue: String = "",
 ) : IdlNativeHandle {
-    open val label: String get() = labelValue
+    private val _label: String = labelValue
+    open val label: String get() = _label
 }
 
 class WGSLLanguageFeatures(private val items: Set<String> = emptySet()) : Set<String> by items
