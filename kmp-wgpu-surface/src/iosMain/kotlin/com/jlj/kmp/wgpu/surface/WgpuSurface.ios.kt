@@ -2,49 +2,80 @@
 
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Feature
-import com.jlj.kmp.wgpu.SurfaceDevice
-import com.jlj.kmp.wgpu.WgpuRuntime
-import com.jlj.kmp.wgpu.featureBits
-import com.jlj.kmp.wgpu.iosPlatform
-import com.jlj.kmp.wgpu.idl.GPU
-import com.jlj.kmp.wgpu.idl.GPUCanvasContext
-import com.jlj.kmp.wgpu.idl.createCanvasContext
+import com.jlj.kmp.wgpu.GPU
+import com.jlj.kmp.wgpu.GPUCanvasAlphaMode
+import com.jlj.kmp.wgpu.GPUCanvasConfiguration
+import com.jlj.kmp.wgpu.GPUCanvasContext
+import com.jlj.kmp.wgpu.GPUTextureUsage
+import com.jlj.kmp.wgpu.GpuException
+import com.jlj.kmp.wgpu.blockedMessage
+import com.jlj.kmp.wgpu.isAvailable
+import com.jlj.kmp.wgpu.nativeCanvasContext
+import com.jlj.kmp.wgpu.preferredFormat
+import com.jlj.kmp.wgpu.nativeCanvasFromMetalLayer
 import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.ExperimentalForeignApi
 
-/**
- * @CreateDate: 2026/11/16
- * @Author: jlj
- * @Description: iOS CAMetalLayer* → Device + GpuSurface。
- */
-
+/** iOS window entry points + sugar factories for the 0.9 IDL runtime (CAMetalLayer*). */
 object IosSurfaces {
-    fun create(
-        metalLayer: COpaquePointer?,
-        width: Int,
-        height: Int,
-        requiredFeatures: Set<Feature>,
-    ): GpuSurface? {
-        WgpuRuntime.createInstance()
-        val device = iosPlatform().createSurfaceDeviceFromMetalLayer(
-            metalLayer,
-            width,
-            height,
-            featureBits(requiredFeatures),
-        ) ?: return null
-        return GpuSurface(
-            surfaceDevice = device,
-            initialConfig = SurfaceConfiguration(width.coerceAtLeast(1), height.coerceAtLeast(1)),
-        )
+    private var lastError: String = ""
+
+    fun lastCreateError(): String = lastError
+
+    fun createCanvasContext(metalLayer: COpaquePointer?, width: Int, height: Int): GPUCanvasContext {
+        if (!GPU.isAvailable()) {
+            throw GpuException("createCanvasContext 失败: 0.9 运行时不可用（${GPU.blockedMessage()}）")
+        }
+        if (metalLayer == null) throw GpuException("createCanvasContext 失败: metalLayer 为空（传入 CAMetalLayer*）")
+        val w = width.coerceAtLeast(1)
+        val h = height.coerceAtLeast(1)
+        val handle = nativeCanvasFromMetalLayer(metalLayer, w, h)
+        if (handle == 0L) {
+            throw GpuException("createCanvasContext 失败: 无法从 CAMetalLayer 创建画布（${w}x$h）")
+        }
+        return nativeCanvasContext(handle, w, h)
     }
 
-    /** 0.9: bind a CAMetalLayer as a [GPUCanvasContext] for the IDL runtime. */
-    fun createCanvasContext(metalLayer: COpaquePointer?, width: Int, height: Int): GPUCanvasContext =
-        GPU.createCanvasContext(metalLayer, width, height)
+    suspend fun createFullscreenPass(metalLayer: COpaquePointer?, width: Int, height: Int): FullscreenPass? =
+        createSugar {
+            val ctx = createCanvasContext(metalLayer, width, height)
+            val device = createSugarDevice("createFullscreenPass")
+            val fmt = ctx.preferredFormat(device)
+            ctx.configure(
+                GPUCanvasConfiguration(
+                    device = device,
+                    format = fmt,
+                    usage = GPUTextureUsage.RENDER_ATTACHMENT,
+                    alphaMode = GPUCanvasAlphaMode.OPAQUE,
+                ),
+            )
+            FullscreenPass(ctx, device, fmt)
+        }
 
-    fun lastCreateError(): String = iosPlatform().lastCreateError()
+    suspend fun createModelPass(metalLayer: COpaquePointer?, width: Int, height: Int): ModelPass? =
+        createSugar {
+            val ctx = createCanvasContext(metalLayer, width, height)
+            val device = createSugarDevice("createModelPass")
+            val fmt = ctx.preferredFormat(device)
+            ctx.configure(
+                GPUCanvasConfiguration(
+                    device = device,
+                    format = fmt,
+                    usage = GPUTextureUsage.RENDER_ATTACHMENT,
+                    alphaMode = GPUCanvasAlphaMode.OPAQUE,
+                ),
+            )
+            ModelPass(ModelPassCore(ctx, device, fmt))
+        }
+
+    private inline fun <T> createSugar(block: () -> T): T? = try {
+        lastError = ""
+        block()
+    } catch (t: Throwable) {
+        lastError = t.message ?: t.toString()
+        null
+    }
 }
 
-internal actual fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int) {
-    iosPlatform().resize(surfaceDevice.handle, width, height)
-}
+suspend fun ModelPass.Companion.create(metalLayer: COpaquePointer?, width: Int, height: Int): ModelPass? =
+    IosSurfaces.createModelPass(metalLayer, width, height)

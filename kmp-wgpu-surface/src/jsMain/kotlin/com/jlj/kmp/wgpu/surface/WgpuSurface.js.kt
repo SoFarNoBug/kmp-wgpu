@@ -1,86 +1,77 @@
 package com.jlj.kmp.wgpu.surface
 
-import com.jlj.kmp.wgpu.Feature
-import com.jlj.kmp.wgpu.SurfaceDevice
-import com.jlj.kmp.wgpu.WgpuRuntime
-import com.jlj.kmp.wgpu.featureBits
-import com.jlj.kmp.wgpu.jsPlatform
+import com.jlj.kmp.wgpu.GPU
+import com.jlj.kmp.wgpu.GPUCanvasAlphaMode
+import com.jlj.kmp.wgpu.GPUCanvasConfiguration
+import com.jlj.kmp.wgpu.GPUCanvasContext
+import com.jlj.kmp.wgpu.GPUTextureUsage
+import com.jlj.kmp.wgpu.GpuException
+import com.jlj.kmp.wgpu.blockedMessage
+import com.jlj.kmp.wgpu.isAvailable
+import com.jlj.kmp.wgpu.nativeCanvasContext
+import com.jlj.kmp.wgpu.preferredFormat
 import org.w3c.dom.HTMLCanvasElement
 
-/**
- * @CreateDate: 2026/11/16
- * @Author: jlj
- * @Description: H5 canvas → Device + GpuSurface（异步 createSession）。
- */
-
+/** H5 entry points + sugar factories for the 0.9 IDL wasm runtime (canvas element). */
 object JsSurfaces {
-    fun create(
-        canvas: HTMLCanvasElement,
-        width: Int,
-        height: Int,
-        requiredFeatures: Set<Feature>,
-        onSuccess: (GpuSurface) -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        if (!WgpuRuntime.isAvailable()) {
-            onError(WgpuRuntime.blockedMessage())
-            return
+    private var lastError: String = ""
+
+    fun lastCreateError(): String = lastError
+
+    fun createCanvasContext(canvas: HTMLCanvasElement, width: Int, height: Int): GPUCanvasContext {
+        if (!GPU.isAvailable()) {
+            throw GpuException("createCanvasContext 失败: 0.9 wasm 运行时不可用（${GPU.blockedMessage()}）")
         }
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
-        val mask = featureBits(requiredFeatures)
-        val ok = { session: dynamic, _: String ->
-            val device = SurfaceDevice.wrap(session as Any, jsPlatform())
-            onSuccess(
-                GpuSurface(
-                    surfaceDevice = device,
-                    initialConfig = SurfaceConfiguration(w, h),
+        val handle = js("(function(c,w,h){ return (window.__kmpWgpu && window.__kmpWgpu.idlCanvasCreate) ? window.__kmpWgpu.idlCanvasCreate(c,w,h) : 0; })")
+            .unsafeCast<(HTMLCanvasElement, Int, Int) -> Double>()(canvas, w, h).toLong()
+        if (handle == 0L) {
+            throw GpuException("createCanvasContext 失败: 无法从 canvas 创建画布（检查 canvas 已挂载，尺寸 ${w}x$h）")
+        }
+        return nativeCanvasContext(handle, w, h)
+    }
+
+    suspend fun createFullscreenPass(canvas: HTMLCanvasElement, width: Int, height: Int): FullscreenPass? =
+        createSugar {
+            val ctx = createCanvasContext(canvas, width, height)
+            val device = createSugarDevice("createFullscreenPass")
+            val fmt = ctx.preferredFormat(device)
+            ctx.configure(
+                GPUCanvasConfiguration(
+                    device = device,
+                    format = fmt,
+                    usage = GPUTextureUsage.RENDER_ATTACHMENT,
+                    alphaMode = GPUCanvasAlphaMode.OPAQUE,
                 ),
             )
+            FullscreenPass(ctx, device, fmt)
         }
-        val err = { message: String -> onError(message) }
-        js(
-            """
-            (function(canvas, w, h, mask, ok, err) {
-              var rt = window.__kmpWgpu;
-              if (!rt || typeof rt.createSession !== 'function') {
-                err('kmp-wgpu-native createSession missing');
-                return;
-              }
-              canvas.width = Math.max(1, w | 0);
-              canvas.height = Math.max(1, h | 0);
-              Promise.resolve(rt.createSession(canvas, mask)).then(
-                function(session) {
-                  var backend = 'wgpu-m0';
-                  try {
-                    if (session && typeof session.backendId === 'function') {
-                      backend = String(session.backendId() || backend);
-                    }
-                  } catch (e) {}
-                  ok(session, backend);
-                },
-                function(e) {
-                  var msg = (e && e.message) ? e.message : String(e);
-                  err(msg);
-                }
-              );
-            })
-            """,
-        ).unsafeCast<
-            (
-                HTMLCanvasElement,
-                Int,
-                Int,
-                Int,
-                (dynamic, String) -> Unit,
-                (String) -> Unit,
-            ) -> Unit,
-            >()(canvas, w, h, mask, ok, err)
+
+    suspend fun createModelPass(canvas: HTMLCanvasElement, width: Int, height: Int): ModelPass? =
+        createSugar {
+            val ctx = createCanvasContext(canvas, width, height)
+            val device = createSugarDevice("createModelPass")
+            val fmt = ctx.preferredFormat(device)
+            ctx.configure(
+                GPUCanvasConfiguration(
+                    device = device,
+                    format = fmt,
+                    usage = GPUTextureUsage.RENDER_ATTACHMENT,
+                    alphaMode = GPUCanvasAlphaMode.OPAQUE,
+                ),
+            )
+            ModelPass(ModelPassCore(ctx, device, fmt))
+        }
+
+    private inline fun <T> createSugar(block: () -> T): T? = try {
+        lastError = ""
+        block()
+    } catch (t: Throwable) {
+        lastError = t.message ?: t.toString()
+        null
     }
 }
 
-internal actual fun resizePlatform(surfaceDevice: SurfaceDevice, width: Int, height: Int) {
-    js(
-        "(function(s,w,h){ if (s && typeof s.resize === 'function') s.resize(w,h); })",
-    ).unsafeCast<(Any?, Int, Int) -> Unit>()(surfaceDevice.handle, width.coerceAtLeast(1), height.coerceAtLeast(1))
-}
+suspend fun ModelPass.Companion.create(canvas: HTMLCanvasElement, width: Int, height: Int): ModelPass? =
+    JsSurfaces.createModelPass(canvas, width, height)
