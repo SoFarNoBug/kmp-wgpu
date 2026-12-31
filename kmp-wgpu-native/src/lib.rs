@@ -5,6 +5,11 @@
 
 #![allow(dead_code)]
 
+mod idl_codec;
+
+#[cfg(feature = "wgpu_backend")]
+mod idl_features;
+
 #[cfg(feature = "wgpu_backend")]
 mod shaders;
 
