@@ -9,7 +9,8 @@
 - [ADD] Kotlin 0.9 IDL 公开面（`com.jlj.kmp.wgpu.idl`）：生成枚举/字典 + `GPU`/`GPUAdapter`/`GPUDevice`/`GPUBuffer`/`GPUTexture`… 资源与管线类、`FeatureSet`（枚举+字符串双视图）、完整 `GPUSupportedLimits` 属性、错误作用域、计算/渲染通道命令、四端 `IdlNativeBridge`（H5 当前诚实报错）
 - [BREAK] Native ABI → **4**（`kmp_wgpu_abi_version = 4`）
 - [NOTE] 已重编入库四端 native 产物：Android jniLibs / iOS xcframework / 鸿蒙 dist+ohpm+ohosApp / npm wasm；`GPUSupportedLimits` 部分字段按 wgpu 30 可得值填充
-- [NOTE] 仍未接线：`GPUCanvasContext` 原生画布、RenderBundleEncoder/executeBundles、设备丢失与未捕获错误回调、`setImmediates` 计算通道、`GPUExternalTexture`（上游 wgpu 30 不支持，诚实失败）、`GPUPipelineBase.getBindGroupLayout` 默认布局回查；旧 0.8 API 暂保留兼容层，`kmp-scene-3d` 未迁移
+- [ADD] RenderBundleEncoder / executeBundles（wgpu RenderBundle；宿主端到端测试通过；wgpu 30 bundle 内调试标记为 no-op、setImmediates 不支持诚实报错）
+- [NOTE] 仍未接线：`GPUCanvasContext` 原生画布、设备丢失与未捕获错误回调、`setImmediates` 计算通道、`GPUExternalTexture`（上游 wgpu 30 不支持，诚实失败）、`GPUPipelineBase.getBindGroupLayout` 默认布局回查；旧 0.8 API 暂保留兼容层，`kmp-scene-3d` 未迁移
 - [NOTE] 旧 0.8 ops v6 命令包与 0.9 IDL TLV 运行时并存；0.7/0.8 渠道包不单独发，0.9 渠道包待上述缺口闭环后另行确认
 
 

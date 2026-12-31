@@ -332,8 +332,8 @@
           "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createRenderBundleEncoder": {
-          "status": "⚠️",
-          "note": "⚠️ 未接线（RenderBundle 运行时待补）"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（wgpu RenderBundleEncoder）"
         },
         "createQuerySet": {
           "status": "⚠️",
@@ -774,7 +774,7 @@
         },
         "executeBundles": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "0.9 IDL 运行时（execute_bundles）"
         },
         "end": {
           "status": "✅",
@@ -880,60 +880,60 @@
       "note": "",
       "members": {
         "finish": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "label": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "pushDebugGroup": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "popDebugGroup": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "insertDebugMarker": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "setBindGroup": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "setImmediates": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "setPipeline": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "setIndexBuffer": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "setVertexBuffer": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "draw": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "drawIndexed": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "drawIndirect": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         },
         "drawIndexedIndirect": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（RenderBundle 录制）"
         }
       }
     },

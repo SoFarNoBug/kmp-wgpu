@@ -90,6 +90,12 @@ pub const OP_RP_END_OCCLUSION_QUERY: u32 = 111;
 pub const OP_RP_EXECUTE_BUNDLES: u32 = 112;
 pub const OP_PASS_SET_IMMEDIATES: u32 = 113;
 
+pub const OP_BUNDLE_CREATE: u32 = 90;
+pub const OP_BUNDLE_FINISH: u32 = 91;
+pub const OP_BUNDLE_SET_PIPELINE: u32 = 120;
+pub const OP_BUNDLE_SET_BIND_GROUP: u32 = 121;
+pub const OP_BUNDLE_DEBUG: u32 = 122;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Adapter,
@@ -107,6 +113,8 @@ enum Kind {
     QuerySet,
     Encoder,
     CommandBuffer,
+    RenderBundleEncoder,
+    RenderBundle,
 }
 
 static KINDS: Mutex<Option<HashMap<u64, Kind>>> = Mutex::new(None);
@@ -164,6 +172,17 @@ struct IdlEncoder {
     cmds: Vec<EncCmd>,
     open_compute: Option<ComputePassData>,
     open_render: Option<RenderPassData>,
+}
+
+struct IdlRenderBundleEncoder {
+    device: u64,
+    label: String,
+    color_formats: Vec<Option<wgpu::TextureFormat>>,
+    depth_format: Option<wgpu::TextureFormat>,
+    depth_read_only: bool,
+    stencil_read_only: bool,
+    sample_count: u32,
+    cmds: Vec<RenderCmdData>,
 }
 
 #[derive(Default)]
@@ -1262,6 +1281,183 @@ fn op_encoder_create(args: &Val) -> Result<Vec<u8>, String> {
     }))
 }
 
+
+fn parse_color_formats(v: Option<&Val>) -> Result<Vec<Option<wgpu::TextureFormat>>, String> {
+    let mut out = Vec::new();
+    if let Some(list) = v.and_then(|x| x.as_list()) {
+        for item in list {
+            match item {
+                Val::Null => out.push(None),
+                other => out.push(Some(cv::texture_format(other.as_str().ok_or("colorFormats: expected string")?)?)),
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn op_bundle_create(args: &Val) -> Result<Vec<u8>, String> {
+    let device_h = args.handle_field("device").ok_or("createRenderBundleEncoder: missing device")?;
+    let _ = unsafe { get::<IdlDevice>(device_h, Kind::Device)? };
+    let desc = args.field("descriptor").ok_or("createRenderBundleEncoder: missing descriptor")?;
+    let color_formats = parse_color_formats(desc.field("colorFormats"))?;
+    let depth_format = match desc.str_field("depthStencilFormat") {
+        Some(f) => Some(cv::texture_format(f)?),
+        None => None,
+    };
+    let sample_count = desc.u32_field("sampleCount").unwrap_or(1);
+    let depth_read_only = desc.bool_field("depthReadOnly").unwrap_or(false);
+    let stencil_read_only = desc.bool_field("stencilReadOnly").unwrap_or(false);
+    let label = desc.str_field("label").unwrap_or("kmp-wgpu-bundle").to_string();
+    let be = IdlRenderBundleEncoder {
+        device: device_h,
+        label,
+        color_formats,
+        depth_format,
+        depth_read_only,
+        stencil_read_only,
+        sample_count,
+        cmds: Vec::new(),
+    };
+    let id = register(Box::new(be), Kind::RenderBundleEncoder);
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.kv_handle("encoder", id);
+    }))
+}
+
+fn replay_bundle_commands<'a>(be: &mut wgpu::RenderBundleEncoder<'a>, cmds: &[RenderCmdData]) -> Result<(), String> {
+    for cmd in cmds {
+        match cmd {
+            RenderCmdData::SetPipeline(h) => {
+                let p = unsafe { get::<wgpu::RenderPipeline>(*h, Kind::RenderPipeline)? };
+                be.set_pipeline(p);
+            }
+            RenderCmdData::SetBindGroup { index, group, offsets } => {
+                let bg = match group {
+                    Some(h) => Some(unsafe { get::<wgpu::BindGroup>(*h, Kind::BindGroup)? }),
+                    None => None,
+                };
+                be.set_bind_group(*index, bg, offsets);
+            }
+            RenderCmdData::SetVertexBuffer { slot, buffer, offset, size } => match buffer {
+                Some(h) => {
+                    let b = unsafe { get::<wgpu::Buffer>(*h, Kind::Buffer)? };
+                    let end = size.map(|s| offset + s).unwrap_or(b.size());
+                    be.set_vertex_buffer(*slot, b.slice(*offset..end));
+                }
+                None => be.set_vertex_buffer(*slot, None::<wgpu::BufferSlice<'_>>),
+            },
+            RenderCmdData::SetIndexBuffer { buffer, format, offset, size } => {
+                let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
+                let end = size.map(|s| offset + s).unwrap_or(b.size());
+                be.set_index_buffer(b.slice(*offset..end), *format);
+            }
+            RenderCmdData::Draw { vertex_count, instance_count, first_vertex, first_instance } => {
+                be.draw(*first_vertex..*first_vertex + *vertex_count, *first_instance..*first_instance + *instance_count);
+            }
+            RenderCmdData::DrawIndexed { index_count, instance_count, first_index, base_vertex, first_instance } => {
+                be.draw_indexed(
+                    *first_index..*first_index + *index_count,
+                    *base_vertex,
+                    *first_instance..*first_instance + *instance_count,
+                );
+            }
+            RenderCmdData::DrawIndirect { buffer, offset } => {
+                let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
+                be.draw_indirect(b, *offset);
+            }
+            RenderCmdData::DrawIndexedIndirect { buffer, offset } => {
+                let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
+                be.draw_indexed_indirect(b, *offset);
+            }
+            RenderCmdData::PushDebugGroup(_) | RenderCmdData::PopDebugGroup | RenderCmdData::InsertDebugMarker(_) => {
+                // wgpu 30 RenderBundleEncoder has no debug marker methods; accept as no-op.
+            }
+            RenderCmdData::SetImmediates { .. } => {
+                return Err("setImmediates is not supported on render bundles in wgpu 30".into());
+            }
+            _ => return Err("render bundle cannot contain this command".into()),
+        }
+    }
+    Ok(())
+}
+
+fn op_bundle_finish(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("encoder").ok_or("finish: missing bundle encoder")?;
+    let mut be_data = unsafe { take::<IdlRenderBundleEncoder>(h, Kind::RenderBundleEncoder)? };
+    let dev = unsafe { get::<IdlDevice>(be_data.device, Kind::Device)? };
+    let depth_stencil = be_data.depth_format.map(|f| wgpu::RenderBundleDepthStencil {
+        format: f,
+        depth_read_only: be_data.depth_read_only,
+        stencil_read_only: be_data.stencil_read_only,
+    });
+    let desc = wgpu::RenderBundleEncoderDescriptor {
+        label: Some(&be_data.label),
+        color_formats: &be_data.color_formats,
+        depth_stencil,
+        sample_count: be_data.sample_count,
+        multiview: None,
+    };
+    let mut enc = dev.device.create_render_bundle_encoder(&desc);
+    replay_bundle_commands(&mut enc, &be_data.cmds)?;
+    let bundle = enc.finish(&wgpu::RenderBundleDescriptor { label: Some("kmp-wgpu-bundle") });
+    drop(be_data.cmds);
+    let id = register(Box::new(bundle), Kind::RenderBundle);
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.kv_handle("bundle", id);
+    }))
+}
+
+fn with_render_cmds<R>(h: u64, op: &str, f: impl FnOnce(&mut Vec<RenderCmdData>) -> R) -> Result<R, String> {
+    let k = with_kinds(|m| m.get(&h).copied());
+    match k {
+        Some(Kind::Encoder) => {
+            let enc = unsafe { get_mut::<IdlEncoder>(h, Kind::Encoder)? };
+            let rp = enc.open_render.as_mut().ok_or_else(|| format!("{op}: no open render pass"))?;
+            Ok(f(&mut rp.cmds))
+        }
+        Some(Kind::RenderBundleEncoder) => {
+            let be = unsafe { get_mut::<IdlRenderBundleEncoder>(h, Kind::RenderBundleEncoder)? };
+            Ok(f(&mut be.cmds))
+        }
+        _ => Err(format!("{op}: bad render encoder handle")),
+    }
+}
+
+fn op_bundle_set_pipeline(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("encoder").ok_or("setPipeline: missing encoder")?;
+    let pipe = args.handle_field("pipeline").ok_or("setPipeline: missing pipeline")?;
+    with_render_cmds(h, "setPipeline", |cmds| cmds.push(RenderCmdData::SetPipeline(pipe)))?;
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_bundle_set_bind_group(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("encoder").ok_or("setBindGroup: missing encoder")?;
+    let index = args.u32_field("index").ok_or("setBindGroup: index")?;
+    let group = args.handle_field("bindGroup");
+    let mut offsets = Vec::new();
+    if let Some(list) = args.field("dynamicOffsets").and_then(|v| v.as_list()) {
+        for o in list {
+            offsets.push(o.as_u32().unwrap_or(0));
+        }
+    }
+    with_render_cmds(h, "setBindGroup", |cmds| cmds.push(RenderCmdData::SetBindGroup { index, group, offsets }))?;
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_bundle_debug(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("encoder").ok_or("debug: missing encoder")?;
+    let kind = args.u32_field("kind").unwrap_or(0);
+    let label = args.str_field("label").unwrap_or("").to_string();
+    with_render_cmds(h, "debug", |cmds| match kind {
+        0 => cmds.push(RenderCmdData::PushDebugGroup(label)),
+        1 => cmds.push(RenderCmdData::PopDebugGroup),
+        _ => cmds.push(RenderCmdData::InsertDebugMarker(label)),
+    })?;
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
 fn parse_timestamp_writes(v: Option<&Val>) -> Result<Option<TimestampWritesData>, String> {
     let Some(v) = v else { return Ok(None) };
     if let Val::Null = v { return Ok(None); }
@@ -1450,6 +1646,10 @@ fn replay_compute_pass(ce: &mut wgpu::CommandEncoder, pass: &ComputePassData) ->
 fn op_pass_set_pipeline(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setPipeline: missing encoder")?;
     let pipe_h = args.handle_field("pipeline").ok_or("setPipeline: missing pipeline")?;
+    if with_kinds(|m| m.get(&enc_h).copied()) == Some(Kind::RenderBundleEncoder) {
+        route_or_fail(enc_h, "setPipeline", RenderCmdData::SetPipeline(pipe_h))?;
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
     let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     push_pipeline_pass(enc, pipe_h)?;
     Ok(ok_response(|w| w.begin_dict(0)))
@@ -1457,7 +1657,6 @@ fn op_pass_set_pipeline(args: &Val) -> Result<Vec<u8>, String> {
 
 fn op_pass_set_bind_group(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setBindGroup: missing encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     let index = args.u32_field("index").ok_or("setBindGroup: index")?;
     let group = args.handle_field("bindGroup");
     let mut offsets = Vec::new();
@@ -1466,6 +1665,11 @@ fn op_pass_set_bind_group(args: &Val) -> Result<Vec<u8>, String> {
             offsets.push(o.as_u32().unwrap_or(0));
         }
     }
+    if with_kinds(|m| m.get(&enc_h).copied()) == Some(Kind::RenderBundleEncoder) {
+        route_or_fail(enc_h, "setBindGroup", RenderCmdData::SetBindGroup { index, group, offsets })?;
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     if let Some(pass) = enc.open_compute.as_mut() {
         pass.cmds.push(ComputeCmd::SetBindGroup { index, group, dynamic_offsets: offsets });
         return Ok(ok_response(|w| w.begin_dict(0)));
@@ -1498,8 +1702,17 @@ fn op_pass_dispatch_indirect(args: &Val) -> Result<Vec<u8>, String> {
 
 fn op_pass_debug(args: &Val, kind: u8) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("debug: missing encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     let label = args.str_field("label").unwrap_or("").to_string();
+    let cmd = match kind {
+        0 => RenderCmdData::PushDebugGroup(label.clone()),
+        1 => RenderCmdData::PopDebugGroup,
+        _ => RenderCmdData::InsertDebugMarker(label.clone()),
+    };
+    if with_kinds(|m| m.get(&enc_h).copied()) == Some(Kind::RenderBundleEncoder) {
+        route_or_fail(enc_h, "debug", cmd)?;
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     if let Some(pass) = enc.open_compute.as_mut() {
         match kind {
             0 => pass.cmds.push(ComputeCmd::PushDebugGroup(label)),
@@ -1509,11 +1722,7 @@ fn op_pass_debug(args: &Val, kind: u8) -> Result<Vec<u8>, String> {
         return Ok(ok_response(|w| w.begin_dict(0)));
     }
     let rp = open_render_mut(enc, "debug")?;
-    match kind {
-        0 => rp.cmds.push(RenderCmdData::PushDebugGroup(label)),
-        1 => rp.cmds.push(RenderCmdData::PopDebugGroup),
-        _ => rp.cmds.push(RenderCmdData::InsertDebugMarker(label)),
-    }
+    rp.cmds.push(cmd);
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -2006,9 +2215,11 @@ fn replay_render_pass(ce: &mut wgpu::CommandEncoder, pass: &RenderPassData) -> R
             RenderCmdData::BeginOcclusionQuery(i) => rp.begin_occlusion_query(*i),
             RenderCmdData::EndOcclusionQuery => rp.end_occlusion_query(),
             RenderCmdData::ExecuteBundles(list) => {
-                if !list.is_empty() {
-                    return Err("render bundles not wired in runtime yet".into());
+                let mut bundles = Vec::with_capacity(list.len());
+                for h in list {
+                    bundles.push(unsafe { get::<wgpu::RenderBundle>(*h, Kind::RenderBundle)? });
                 }
+                rp.execute_bundles(bundles);
             }
             RenderCmdData::SetImmediates { offset, data } => rp.set_immediates(*offset, data),
             RenderCmdData::PushDebugGroup(s) => rp.push_debug_group(s),
@@ -2034,72 +2245,62 @@ fn push_pipeline_pass(enc: &mut IdlEncoder, pipe: u64) -> Result<(), String> {
     Ok(())
 }
 
+fn route_or_fail(h: u64, op: &str, cmd: RenderCmdData) -> Result<(), String> {
+    with_render_cmds(h, op, |cmds| cmds.push(cmd)).map(|_| ())
+}
+
 fn op_rp_set_viewport(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setViewport: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "setViewport")?;
-    rp.cmds.push(RenderCmdData::SetViewport {
+    let cmd = RenderCmdData::SetViewport {
         x: args.f64_field("x").unwrap_or(0.0) as f32,
         y: args.f64_field("y").unwrap_or(0.0) as f32,
         w: args.f64_field("width").unwrap_or(0.0) as f32,
         h: args.f64_field("height").unwrap_or(0.0) as f32,
         min_depth: args.f64_field("minDepth").unwrap_or(0.0) as f32,
         max_depth: args.f64_field("maxDepth").unwrap_or(1.0) as f32,
-    });
+    };
+    with_render_cmds(enc_h, "setViewport", |cmds| cmds.push(cmd))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_set_scissor(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setScissorRect: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "setScissorRect")?;
-    rp.cmds.push(RenderCmdData::SetScissorRect {
+    let cmd = RenderCmdData::SetScissorRect {
         x: args.u32_field("x").unwrap_or(0),
         y: args.u32_field("y").unwrap_or(0),
         w: args.u32_field("width").unwrap_or(0),
         h: args.u32_field("height").unwrap_or(0),
-    });
+    };
+    with_render_cmds(enc_h, "setScissorRect", |cmds| cmds.push(cmd))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_set_vertex_buffer(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setVertexBuffer: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "setVertexBuffer")?;
-    rp.cmds.push(RenderCmdData::SetVertexBuffer {
+    let cmd = RenderCmdData::SetVertexBuffer {
         slot: args.u32_field("slot").ok_or("setVertexBuffer: slot")?,
         buffer: args.handle_field("buffer"),
         offset: args.u64_field("offset").unwrap_or(0),
         size: args.u64_field("size"),
-    });
+    };
+    with_render_cmds(enc_h, "setVertexBuffer", |cmds| cmds.push(cmd))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_set_index_buffer(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setIndexBuffer: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "setIndexBuffer")?;
-    rp.cmds.push(RenderCmdData::SetIndexBuffer {
+    let cmd = RenderCmdData::SetIndexBuffer {
         buffer: args.handle_field("buffer").ok_or("setIndexBuffer: buffer")?,
         format: cv::index_format(args.str_field("indexFormat").unwrap_or("uint16"))?,
         offset: args.u64_field("offset").unwrap_or(0),
         size: args.u64_field("size"),
-    });
+    };
+    with_render_cmds(enc_h, "setIndexBuffer", |cmds| cmds.push(cmd))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_draw(args: &Val, indexed: bool, indirect: bool) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("draw: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "draw")?;
     let cmd = if indirect {
         let buffer = args.handle_field("indirectBuffer").ok_or("draw: indirectBuffer")?;
         let offset = args.u64_field("indirectOffset").unwrap_or(0);
-        if indexed {
-            RenderCmdData::DrawIndexedIndirect { buffer, offset }
-        } else {
-            RenderCmdData::DrawIndirect { buffer, offset }
-        }
+        if indexed { RenderCmdData::DrawIndexedIndirect { buffer, offset } } else { RenderCmdData::DrawIndirect { buffer, offset } }
     } else if indexed {
         RenderCmdData::DrawIndexed {
             index_count: args.u32_field("indexCount").unwrap_or(0),
@@ -2116,60 +2317,48 @@ fn op_rp_draw(args: &Val, indexed: bool, indirect: bool) -> Result<Vec<u8>, Stri
             first_instance: args.u32_field("firstInstance").unwrap_or(0),
         }
     };
-    rp.cmds.push(cmd);
+    with_render_cmds(enc_h, "draw", |cmds| cmds.push(cmd))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_set_blend_constant(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setBlendConstant: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "setBlendConstant")?;
     let c = parse_color(args.field("color"));
-    rp.cmds.push(RenderCmdData::SetBlendConstant(wgpu::Color { r: c[0], g: c[1], b: c[2], a: c[3] }));
+    with_render_cmds(enc_h, "setBlendConstant", |cmds| cmds.push(RenderCmdData::SetBlendConstant(wgpu::Color { r: c[0], g: c[1], b: c[2], a: c[3] })))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_set_stencil_reference(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setStencilReference: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "setStencilReference")?;
-    rp.cmds.push(RenderCmdData::SetStencilReference(args.u32_field("reference").unwrap_or(0)));
+    let r = args.u32_field("reference").unwrap_or(0);
+    with_render_cmds(enc_h, "setStencilReference", |cmds| cmds.push(RenderCmdData::SetStencilReference(r)))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_occlusion(args: &Val, begin: bool) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("occlusion: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "occlusion")?;
-    if begin {
-        rp.cmds.push(RenderCmdData::BeginOcclusionQuery(args.u32_field("queryIndex").unwrap_or(0)));
-    } else {
-        rp.cmds.push(RenderCmdData::EndOcclusionQuery);
-    }
+    let cmd = if begin { RenderCmdData::BeginOcclusionQuery(args.u32_field("queryIndex").unwrap_or(0)) } else { RenderCmdData::EndOcclusionQuery };
+    with_render_cmds(enc_h, "occlusion", |cmds| cmds.push(cmd))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_rp_execute_bundles(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("executeBundles: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let rp = open_render_mut(enc, "executeBundles")?;
     let bundles = args.field("bundles").map(|v| v.as_handles()).unwrap_or_default();
-    rp.cmds.push(RenderCmdData::ExecuteBundles(bundles));
+    with_render_cmds(enc_h, "executeBundles", |cmds| cmds.push(RenderCmdData::ExecuteBundles(bundles)))?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
-
 fn op_pass_set_immediates(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setImmediates: encoder")?;
-    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     let offset = args.u32_field("rangeOffset").unwrap_or(0);
     let data = args.field("data").and_then(|v| v.as_bytes()).ok_or("setImmediates: data")?.to_vec();
-    if let Some(rp) = enc.open_render.as_mut() {
-        rp.cmds.push(RenderCmdData::SetImmediates { offset, data });
+    let k = with_kinds(|m| m.get(&enc_h).copied());
+    if k == Some(Kind::RenderBundleEncoder) {
+        with_render_cmds(enc_h, "setImmediates", |cmds| cmds.push(RenderCmdData::SetImmediates { offset, data }))?;
         return Ok(ok_response(|w| w.begin_dict(0)));
     }
-    Err("setImmediates: only implemented for render pass in this slice".into())
+    if let Some(enc) = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder) }?.open_render.as_mut() {
+        enc.cmds.push(RenderCmdData::SetImmediates { offset, data });
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    Err("setImmediates: no open render pass".into())
 }
-
 fn op_encoder_copy_buffer_to_buffer(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("copyBufferToBuffer: missing encoder")?;
     let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
@@ -2330,6 +2519,11 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_RP_END_OCCLUSION_QUERY => op_rp_occlusion(&val, false),
             OP_RP_EXECUTE_BUNDLES => op_rp_execute_bundles(&val),
             OP_PASS_SET_IMMEDIATES => op_pass_set_immediates(&val),
+            OP_BUNDLE_CREATE => op_bundle_create(&val),
+            OP_BUNDLE_FINISH => op_bundle_finish(&val),
+            OP_BUNDLE_SET_PIPELINE => op_bundle_set_pipeline(&val),
+            OP_BUNDLE_SET_BIND_GROUP => op_bundle_set_bind_group(&val),
+            OP_BUNDLE_DEBUG => op_bundle_debug(&val),
             other => Err(format!("unknown IDL op {other}")),
         }
     })();
@@ -2814,6 +3008,154 @@ fn fs() -> @location(0) vec4f {
         // empty stack fails cleanly
         let r = decode(&call_raw(OP_POP_ERROR_SCOPE, &dict_val(vec![("device", handle_val(device))]))).unwrap();
         assert!(r.str_field("err").is_some());
+    }
+
+    #[test]
+    fn render_bundle_execute_on_host() {
+        let adapter = unwrap_ok(&call_raw(OP_REQUEST_ADAPTER, &dict_val(vec![])))
+            .handle_field("adapter").unwrap();
+        let device = unwrap_ok(&call_raw(
+            OP_ADAPTER_REQUEST_DEVICE,
+            &dict_val(vec![("adapter", handle_val(adapter))]),
+        ))
+        .handle_field("device").unwrap();
+        let texture = unwrap_ok(&call_raw(
+            OP_CREATE_TEXTURE,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", dict_val(vec![
+                    ("size", dict_val(vec![("width", int_val(4)), ("height", int_val(4))])),
+                    ("format", str_val("rgba8unorm")),
+                    ("usage", int_val(0x11)),
+                ])),
+            ]),
+        )).handle_field("texture").unwrap();
+        let view = unwrap_ok(&call_raw(
+            OP_CREATE_TEXTURE_VIEW,
+            &dict_val(vec![("device", handle_val(device)), ("texture", handle_val(texture))]),
+        )).handle_field("view").unwrap();
+        let readback = unwrap_ok(&call_raw(
+            OP_CREATE_BUFFER,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", dict_val(vec![("size", int_val(1024)), ("usage", int_val(9))])),
+            ]),
+        )).handle_field("buffer").unwrap();
+        let wgsl = r#"
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    var p = array<vec2f,3>(vec2f(-1.,-1.), vec2f(3.,-1.), vec2f(-1.,3.));
+    return vec4f(p[i], 0., 1.);
+}
+@fragment fn fs() -> @location(0) vec4f { return vec4f(0., 0., 1., 1.); }
+"#;
+        let module = unwrap_ok(&call_raw(
+            OP_CREATE_SHADER_MODULE,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", dict_val(vec![("code", str_val(wgsl))])),
+            ]),
+        )).handle_field("module").unwrap();
+        let target = dict_val(vec![("format", str_val("rgba8unorm"))]);
+        let pl = dict_val(vec![
+            ("vertex", dict_val(vec![("module", handle_val(module)), ("entryPoint", str_val("vs"))])),
+            ("primitive", dict_val(vec![("topology", str_val("triangle-list"))])),
+            ("fragment", dict_val(vec![
+                ("module", handle_val(module)),
+                ("entryPoint", str_val("fs")),
+                ("targets", list_val(vec![target])),
+            ])),
+        ]);
+        let pipe = unwrap_ok(&call_raw(
+            OP_CREATE_RENDER_PIPELINE,
+            &dict_val(vec![("device", handle_val(device)), ("descriptor", pl)]),
+        )).handle_field("pipeline").unwrap();
+
+        // bundle encoder
+        let benc = unwrap_ok(&call_raw(
+            OP_BUNDLE_CREATE,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", dict_val(vec![
+                    ("colorFormats", list_val(vec![str_val("rgba8unorm")])),
+                    ("sampleCount", int_val(1)),
+                ])),
+            ]),
+        )).handle_field("encoder").unwrap();
+        unwrap_ok(&call_raw(
+            OP_PASS_SET_PIPELINE,
+            &dict_val(vec![("encoder", handle_val(benc)), ("pipeline", handle_val(pipe))]),
+        ));
+        unwrap_ok(&call_raw(
+            OP_RP_DRAW,
+            &dict_val(vec![("encoder", handle_val(benc)), ("vertexCount", int_val(3))]),
+        ));
+        let bundle = unwrap_ok(&call_raw(
+            OP_BUNDLE_FINISH,
+            &dict_val(vec![("encoder", handle_val(benc))]),
+        )).handle_field("bundle").unwrap();
+
+        // render pass executes bundle
+        let enc = unwrap_ok(&call_raw(OP_ENCODER_CREATE, &dict_val(vec![("device", handle_val(device))])))
+            .handle_field("encoder").unwrap();
+        let mut cw = Writer::new();
+        cw.begin_dict(4);
+        cw.key("r"); cw.float(0.0);
+        cw.key("g"); cw.float(0.0);
+        cw.key("b"); cw.float(0.0);
+        cw.key("a"); cw.float(1.0);
+        let ca = dict_val(vec![
+            ("view", dict_val(vec![("kind", str_val("texture_view")), ("handle", handle_val(view))])),
+            ("loadOp", str_val("clear")),
+            ("storeOp", str_val("store")),
+            ("clearValue", cw.into_bytes()),
+        ]);
+        unwrap_ok(&call_raw(
+            OP_ENCODER_BEGIN_RENDER_PASS,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("descriptor", dict_val(vec![("colorAttachments", list_val(vec![ca]))])),
+            ]),
+        ));
+        unwrap_ok(&call_raw(
+            OP_RP_EXECUTE_BUNDLES,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("bundles", list_val(vec![handle_val(bundle)])),
+            ]),
+        ));
+        unwrap_ok(&call_raw(OP_PASS_END, &dict_val(vec![("encoder", handle_val(enc))])));
+        unwrap_ok(&call_raw(
+            OP_ENCODER_COPY_TEXTURE_TO_BUFFER,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("source", dict_val(vec![("texture", handle_val(texture))])),
+                ("destination", dict_val(vec![
+                    ("buffer", handle_val(readback)),
+                    ("bytesPerRow", int_val(256)),
+                    ("rowsPerImage", int_val(4)),
+                ])),
+                ("copySize", list_val(vec![int_val(4), int_val(4), int_val(1)])),
+            ]),
+        ));
+        let cb = unwrap_ok(&call_raw(OP_ENCODER_FINISH, &dict_val(vec![("encoder", handle_val(enc))])))
+            .handle_field("commandBuffer").unwrap();
+        unwrap_ok(&call_raw(
+            OP_QUEUE_SUBMIT,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("commandBuffers", list_val(vec![handle_val(cb)])),
+            ]),
+        ));
+        let bytes = unwrap_ok(&call_raw(
+            OP_BUFFER_MAP_READ,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("buffer", handle_val(readback)),
+                ("mode", int_val(1)),
+            ]),
+        ));
+        let b = bytes.field("bytes").and_then(|v| v.as_bytes()).unwrap();
+        assert_eq!(&b[0..4], &[0, 0, 255, 255]);
     }
 
     #[test]

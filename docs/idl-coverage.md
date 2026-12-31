@@ -108,7 +108,7 @@
 | `createComputePipelineAsync(GPUComputePipelineDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 | `createRenderPipelineAsync(GPURenderPipelineDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 | `createCommandEncoder(GPUCommandEncoderDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createRenderBundleEncoder(GPURenderBundleEncoderDescriptor descriptor)` | ⚠️ | ⚠️ 未接线（RenderBundle 运行时待补） |
+| `createRenderBundleEncoder(GPURenderBundleEncoderDescriptor descriptor)` | ✅ | 0.9 IDL 运行时（wgpu RenderBundleEncoder） |
 | `createQuerySet(GPUQuerySetDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 | `attribute lost: Promise<GPUDeviceLostInfo>` | ⚠️ | ⚠️ 设备丢失监听未接线 |
 | `pushErrorScope(GPUErrorFilter filter)` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
@@ -308,7 +308,7 @@
 | `setStencilReference(GPUStencilValue reference)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `beginOcclusionQuery(GPUSize32 queryIndex)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `endOcclusionQuery()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `executeBundles(sequence<GPURenderBundle> bundles)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `executeBundles(sequence<GPURenderBundle> bundles)` | ✅ | 0.9 IDL 运行时（execute_bundles） |
 | `end()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `pushDebugGroup(USVString groupLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
@@ -347,21 +347,21 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `finish(GPURenderBundleDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `attribute label: USVString` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `pushDebugGroup(USVString groupLabel)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `popDebugGroup()` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `insertDebugMarker(USVString markerLabel)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, sequence<GPUBufferDynamicOffset> dynamicOffsets)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, Uint32Array dynamicOffsetsData, GPUSize64 dynamicOffsetsDataStart, GPUSize32 dynamicOffsetsDataLength)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `setImmediates(GPUSize32 rangeOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 dataSize)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `setPipeline(GPURenderPipeline pipeline)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `setIndexBuffer(GPUBuffer buffer, GPUIndexFormat indexFormat, GPUSize64 offset, GPUSize64 size)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `setVertexBuffer(GPUIndex32 slot, GPUBuffer? buffer, GPUSize64 offset, GPUSize64 size)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `draw(GPUSize32 vertexCount, GPUSize32 instanceCount, GPUSize32 firstVertex, GPUSize32 firstInstance)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `drawIndexed(GPUSize32 indexCount, GPUSize32 instanceCount, GPUSize32 firstIndex, GPUSignedOffset32 baseVertex, GPUSize32 firstInstance)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `drawIndirect(GPUBuffer indirectBuffer, GPUSize64 indirectOffset)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `drawIndexedIndirect(GPUBuffer indirectBuffer, GPUSize64 indirectOffset)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
+| `finish(GPURenderBundleDescriptor descriptor)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `pushDebugGroup(USVString groupLabel)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `popDebugGroup()` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `insertDebugMarker(USVString markerLabel)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, sequence<GPUBufferDynamicOffset> dynamicOffsets)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, Uint32Array dynamicOffsetsData, GPUSize64 dynamicOffsetsDataStart, GPUSize32 dynamicOffsetsDataLength)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `setImmediates(GPUSize32 rangeOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 dataSize)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `setPipeline(GPURenderPipeline pipeline)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `setIndexBuffer(GPUBuffer buffer, GPUIndexFormat indexFormat, GPUSize64 offset, GPUSize64 size)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `setVertexBuffer(GPUIndex32 slot, GPUBuffer? buffer, GPUSize64 offset, GPUSize64 size)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `draw(GPUSize32 vertexCount, GPUSize32 instanceCount, GPUSize32 firstVertex, GPUSize32 firstInstance)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `drawIndexed(GPUSize32 indexCount, GPUSize32 instanceCount, GPUSize32 firstIndex, GPUSignedOffset32 baseVertex, GPUSize32 firstInstance)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `drawIndirect(GPUBuffer indirectBuffer, GPUSize64 indirectOffset)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `drawIndexedIndirect(GPUBuffer indirectBuffer, GPUSize64 indirectOffset)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
 
 ## GPUQueue
 
