@@ -845,9 +845,9 @@ class GPUComputePassEncoder internal constructor(
             if (dataSize != null) { field("dataSize"); i64Value(dataSize) }
         }
     }
-    fun pushDebugGroup(groupLabel: String) = debug(99, groupLabel)
-    fun popDebugGroup() = debug(100, "")
-    fun insertDebugMarker(markerLabel: String) = debug(101, markerLabel)
+    fun pushDebugGroup(groupLabel: String) = debug(85, groupLabel)
+    fun popDebugGroup() = debug(86, "")
+    fun insertDebugMarker(markerLabel: String) = debug(87, markerLabel)
     private fun debug(opcode: Int, label: String) {
         idlCall(opcode) {
             beginDict(2)
@@ -1006,9 +1006,9 @@ class GPURenderPassEncoder internal constructor(
             if (dataSize != null) { field("dataSize"); i64Value(dataSize) }
         }
     }
-    fun pushDebugGroup(groupLabel: String) = debug(99, groupLabel)
-    fun popDebugGroup() = debug(100, "")
-    fun insertDebugMarker(markerLabel: String) = debug(101, markerLabel)
+    fun pushDebugGroup(groupLabel: String) = debug(85, groupLabel)
+    fun popDebugGroup() = debug(86, "")
+    fun insertDebugMarker(markerLabel: String) = debug(87, markerLabel)
     private fun debug(opcode: Int, label: String) {
         idlCall(opcode) {
             beginDict(2)
