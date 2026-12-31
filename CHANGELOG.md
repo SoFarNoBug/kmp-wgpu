@@ -2,7 +2,22 @@
 
 ## Unreleased
 
-### 0.9.0 — WebGPU 1.0 IDL 对齐（分支 `feat/wgpu-0.9-webgpu-idl`，实现中）
+### 0.9.0 — 公开面收口 + AI 友好改造（分支 `feat/wgpu-0.9-webgpu-idl`，本地提交、未发渠道）
+
+- [BREAK] 删除全部旧 0.8 公开 API（`WgpuTypes`/`DeviceApi`/`PresentDeviceApi`/`GenerateMipmap` 及旧平台 `Wgpu*`/旧样例/根 `sample/`），不设 `@Deprecated`；标准公开面包名由 `com.jlj.kmp.wgpu.idl` **迁回 `com.jlj.kmp.wgpu`**；版本号 `0.9.0`
+- [BREAK] 异步只留 `suspend`：删除公开 `*Async(onDone)` / `*Sync` / `*Blocking`；`GPU.requestAdapter()` 返回 `GPUAdapter?`；`GPUBuffer.mapAsync()` 返回 `Unit`，数据经 `getMappedRange()`（副本）
+- [BREAK] 公开异常 `GpuException`（消息「操作 失败: 原生错误（怎么改）」）；新增非标准扩展文件 `GpuExtensions.kt`（`textureCopyBytesPerRow`、`GPUDevice.timestampPeriodNs`、`GPU.isAvailable()`、`GPU.blockedMessage()`、`GPUCanvasContext.preferredFormat/resizeCanvas`、`nativeCanvasContext`）
+- [CHANGE] `GPUCommandEncoder` 改为 Kotlin 侧录命令、`finish()` 走新原生 `OP_BATCH=300` 一次提交整帧（pass encoder 与 encoder 共用录制器）
+- [CHANGE] `kmp-wgpu-surface` 重划：只留平台入口 `*Surfaces.createCanvasContext` + 三个糖；删除 `GpuSurface`/`SurfaceConfiguration`/`SurfaceTexture`/`PresentQueue`/`SurfaceDevice`/`resizePlatform` 与旧样例；`GPU.createCanvasContext` 删除（仅保留 surface 入口）
+- [CHANGE] 三个糖改接 0.9 实现（不再有旧 Rust 后端）：`ComputeReadback` 改 `suspend` 创建与计算；`FullscreenPass`/`ModelPass` 为 Kotlin 公共实现（全屏三角 + 片元 WGSL / 网格+baseColor+GGX 光照），`*Surfaces.createFullscreenPass` / `createModelPass` / `ModelPass.create` 参数与返回不变、仅加 `suspend`（见 ADR 0012 §B）
+- [ADD] 0.9 原生扩展 op：`202` 画布首选格式、`205` 画布 resize；设备创建响应新增 `timestampPeriodNs`
+- [ADD] **H5 补齐**：`idl_runtime` 编入 wasm32（`BROWSER_WEBGPU | GL`），新增 `wasm_ops.rs` 异步门面（1/2/12/28/51/63）与导出 `kmp_wgpu_idl_call` / `kmp_wgpu_idl_call_async` / `kmp_wgpu_idl_canvas_create_web`；JS 桥改真可用 + Promise（依赖页面 `window.__kmpWgpu` 契约）
+- [ADD] Rust 收口：删除旧 `primitives`/`fullscreen_pass`/`model_pass`/`compute_readback`/`session`/`ios_c_api`/`ohos_c_api`/`device_caps`/`fine_api_ops`/`handle_kind`/`offscreen_fine_c`/`error_bridge`/`shaders`；`idl_runtime` 按对象族拆为 `idl_runtime/` 模块；`android_jni.rs` 只留 `nativeIdlCall` + `nativeIdlCanvasCreate`（符号迁到 surface 类）；C 头文件精简
+- [ADD] 生成器升级：包名 `com.jlj.kmp.wgpu`；生成物拆 `GpuEnums.kt` / `GpuDescriptors.kt` / `GpuDescriptorWriters.kt`；自动产出 `docs/api-reference.md`
+- [ADD] AI 友好：根 `AGENTS.md`、`docs/ai-cookbook.md`（每个代码块绑定样例）、`com.jlj.kmp.wgpu.samples` 九组样例 + `SmokeRunner`（`WG_SMOKE` 行）、总自检 `tools/check.sh`、机检 `tools/check-ai-hygiene.mjs`
+- [TEST] Rust 宿主测试 19/19（含 OP_BATCH 顺序执行/错误序号）；wasm32 `cargo check` 通过；四端 Kotlin 编译通过
+
+### 0.9.0 — WebGPU 1.0 IDL 对齐实现记录（已并入上面收口条目）
 
 - [ADD] 固定官方 `docs/idl/webgpu.idl`（W3C CRD 2026-11-16）+ `tools/idlgen` 零依赖生成器（枚举 / 字典 / TLV 编解码 / 覆盖账本；账本缺项构建失败）
 - [ADD] Rust 通用 IDL TLV 运行时（`idl_runtime.rs`）：requestAdapter/requestDevice、Buffer/Texture/Sampler/Shader/CompilationInfo、BGL/BindGroup/PipelineLayout、ComputePipeline / RenderPipeline（blend/多 target/MSAA/模板/深度偏移/顶点布局）、QuerySet、Queue、CommandEncoder + ComputePass / RenderPass 全命令、错误作用域；`kmp_wgpu_idl_call/free` C ABI、Android `nativeIdlCall` JNI、wasm 入口
