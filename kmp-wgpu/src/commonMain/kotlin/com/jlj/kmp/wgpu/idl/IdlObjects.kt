@@ -463,12 +463,32 @@ class GPUPipelineLayout internal constructor(
 class GPUComputePipeline internal constructor(
     internal val device: GPUDevice,
     h: Long,
-) : IdlObject(h, "compute_pipeline")
+) : IdlObject(h, "compute_pipeline") {
+    fun getBindGroupLayout(index: Int): GPUBindGroupLayout {
+        val ok = idlCall(44) {
+            beginDict(2)
+            putHandleField("pipeline", handle)
+            field("index"); i64Value(index.toLong())
+        }
+        val lh = ok.handle("layout") ?: throw IdlException("getBindGroupLayout: missing layout")
+        return GPUBindGroupLayout(device, lh)
+    }
+}
 
 class GPURenderPipeline internal constructor(
     internal val device: GPUDevice,
     h: Long,
-) : IdlObject(h, "render_pipeline")
+) : IdlObject(h, "render_pipeline") {
+    fun getBindGroupLayout(index: Int): GPUBindGroupLayout {
+        val ok = idlCall(44) {
+            beginDict(2)
+            putHandleField("pipeline", handle)
+            field("index"); i64Value(index.toLong())
+        }
+        val lh = ok.handle("layout") ?: throw IdlException("getBindGroupLayout: missing layout")
+        return GPUBindGroupLayout(device, lh)
+    }
+}
 
 class GPUQuerySet internal constructor(
     internal val device: GPUDevice,
@@ -710,7 +730,14 @@ class GPUComputePassEncoder internal constructor(
         }
     }
     fun setImmediates(rangeOffset: Int, data: ByteArray, dataOffset: Long = 0, dataSize: Long? = null) {
-        throw IdlException("setImmediates is not wired on compute pass in this runtime build")
+        idlCall(113) {
+            beginDict(4)
+            putHandleField("encoder", encoderHandle)
+            field("rangeOffset"); i64Value(rangeOffset.toLong())
+            field("data"); bytesValue(data)
+            field("dataOffset"); i64Value(dataOffset)
+            if (dataSize != null) { field("dataSize"); i64Value(dataSize) }
+        }
     }
     fun pushDebugGroup(groupLabel: String) = debug(99, groupLabel)
     fun popDebugGroup() = debug(100, "")

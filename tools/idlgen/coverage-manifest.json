@@ -569,8 +569,8 @@
       "note": "",
       "members": {
         "getBindGroupLayout": {
-          "status": "⚠️",
-          "note": "⚠️ 默认布局回查未接线（显式布局路径可用）"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（wgpu get_bind_group_layout）"
         }
       }
     },
@@ -679,7 +679,7 @@
         },
         "setImmediates": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "0.9 IDL 运行时（计算/渲染通道已接线；bundle 内不支持如实报错）"
         }
       }
     },
@@ -740,8 +740,8 @@
           "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setImmediates": {
-          "status": "⚠️",
-          "note": "⚠️ 计算通道 setImmediates 未接线"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（wgpu set_immediates）"
         }
       }
     },

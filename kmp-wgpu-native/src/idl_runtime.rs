@@ -47,6 +47,7 @@ pub const OP_DESTROY_RENDER_PIPELINE: u32 = 39;
 pub const OP_CREATE_QUERY_SET: u32 = 40;
 pub const OP_DESTROY_QUERY_SET: u32 = 41;
 pub const OP_IMPORT_EXTERNAL_TEXTURE: u32 = 42;
+pub const OP_PIPELINE_GET_BGL: u32 = 44;
 pub const OP_PUSH_ERROR_SCOPE: u32 = 50;
 pub const OP_POP_ERROR_SCOPE: u32 = 51;
 
@@ -174,6 +175,16 @@ struct IdlEncoder {
     open_render: Option<RenderPassData>,
 }
 
+struct IdlComputePipeline {
+    pipeline: wgpu::ComputePipeline,
+    device: u64,
+}
+
+struct IdlRenderPipeline {
+    pipeline: wgpu::RenderPipeline,
+    device: u64,
+}
+
 struct IdlRenderBundleEncoder {
     device: u64,
     label: String,
@@ -246,6 +257,7 @@ enum ComputeCmd {
     },
     Dispatch(u32, u32, u32),
     DispatchIndirect { buffer: u64, offset: u64 },
+    SetImmediates { offset: u32, data: Vec<u8> },
     PushDebugGroup(String),
     PopDebugGroup,
     InsertDebugMarker(String),
@@ -378,7 +390,7 @@ fn err_response(msg: &str) -> Vec<u8> {
 }
 
 fn write_limits(w: &mut Writer, limits: &wgpu::Limits) {
-    w.begin_dict(18);
+    w.begin_dict(36);
     w.kv_u64("maxTextureDimension1D", limits.max_texture_dimension_1d as u64);
     w.kv_u64("maxTextureDimension2D", limits.max_texture_dimension_2d as u64);
     w.kv_u64("maxTextureDimension3D", limits.max_texture_dimension_3d as u64);
@@ -392,11 +404,29 @@ fn write_limits(w: &mut Writer, limits: &wgpu::Limits) {
     w.kv_u64("maxSampledTexturesPerShaderStage", limits.max_sampled_textures_per_shader_stage as u64);
     w.kv_u64("maxSamplersPerShaderStage", limits.max_samplers_per_shader_stage as u64);
     w.kv_u64("maxStorageBuffersPerShaderStage", limits.max_storage_buffers_per_shader_stage as u64);
+    w.kv_u64("maxStorageBuffersInVertexStage", limits.max_storage_buffers_per_shader_stage as u64);
+    w.kv_u64("maxStorageBuffersInFragmentStage", limits.max_storage_buffers_per_shader_stage as u64);
     w.kv_u64("maxStorageTexturesPerShaderStage", limits.max_storage_textures_per_shader_stage as u64);
+    w.kv_u64("maxStorageTexturesInVertexStage", limits.max_storage_textures_per_shader_stage as u64);
+    w.kv_u64("maxStorageTexturesInFragmentStage", limits.max_storage_textures_per_shader_stage as u64);
     w.kv_u64("maxUniformBuffersPerShaderStage", limits.max_uniform_buffers_per_shader_stage as u64);
     w.kv_u64("maxUniformBufferBindingSize", limits.max_uniform_buffer_binding_size as u64);
     w.kv_u64("maxStorageBufferBindingSize", limits.max_storage_buffer_binding_size as u64);
+    w.kv_u64("minUniformBufferOffsetAlignment", limits.min_uniform_buffer_offset_alignment as u64);
+    w.kv_u64("minStorageBufferOffsetAlignment", limits.min_storage_buffer_offset_alignment as u64);
+    w.kv_u64("maxVertexBuffers", limits.max_vertex_buffers as u64);
     w.kv_u64("maxBufferSize", limits.max_buffer_size as u64);
+    w.kv_u64("maxVertexAttributes", limits.max_vertex_attributes as u64);
+    w.kv_u64("maxVertexBufferArrayStride", limits.max_vertex_buffer_array_stride as u64);
+    w.kv_u64("maxInterStageShaderVariables", limits.max_inter_stage_shader_variables as u64);
+    w.kv_u64("maxColorAttachments", limits.max_color_attachments as u64);
+    w.kv_u64("maxColorAttachmentBytesPerSample", limits.max_color_attachment_bytes_per_sample as u64);
+    w.kv_u64("maxComputeWorkgroupStorageSize", limits.max_compute_workgroup_storage_size as u64);
+    w.kv_u64("maxComputeInvocationsPerWorkgroup", limits.max_compute_invocations_per_workgroup as u64);
+    w.kv_u64("maxComputeWorkgroupSizeX", limits.max_compute_workgroup_size_x as u64);
+    w.kv_u64("maxComputeWorkgroupSizeY", limits.max_compute_workgroup_size_y as u64);
+    w.kv_u64("maxComputeWorkgroupSizeZ", limits.max_compute_workgroup_size_z as u64);
+    w.kv_u64("maxComputeWorkgroupsPerDimension", limits.max_compute_workgroups_per_dimension as u64);
 }
 
 fn write_info(w: &mut Writer, info: &wgpu::AdapterInfo, backend: &str) {
@@ -620,6 +650,30 @@ fn op_device_destroy(args: &Val) -> Result<Vec<u8>, String> {
     let dev = unsafe { take::<IdlDevice>(h, Kind::Device)? };
     drop(dev);
     Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+
+fn op_pipeline_get_bgl(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("pipeline").ok_or("getBindGroupLayout: missing pipeline")?;
+    let index = args.u32_field("index").ok_or("getBindGroupLayout: index")?;
+    let kind = with_kinds(|m| m.get(&h).copied());
+    let (layout, device_h) = match kind {
+        Some(Kind::ComputePipeline) => {
+            let p = unsafe { get::<IdlComputePipeline>(h, Kind::ComputePipeline)? };
+            (p.pipeline.get_bind_group_layout(index), p.device)
+        }
+        Some(Kind::RenderPipeline) => {
+            let p = unsafe { get::<IdlRenderPipeline>(h, Kind::RenderPipeline)? };
+            (p.pipeline.get_bind_group_layout(index), p.device)
+        }
+        _ => return Err("getBindGroupLayout: bad pipeline handle".into()),
+    };
+    let _ = device_h;
+    let id = register(Box::new(layout), Kind::Bgl);
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.kv_handle("layout", id);
+    }))
 }
 
 fn op_push_error_scope(args: &Val) -> Result<Vec<u8>, String> {
@@ -1158,7 +1212,7 @@ fn op_create_compute_pipeline(args: &Val) -> Result<Vec<u8>, String> {
         },
         cache: None,
     });
-    let id = register(Box::new(pipeline), Kind::ComputePipeline);
+    let id = register(Box::new(IdlComputePipeline { pipeline, device: device_h }), Kind::ComputePipeline);
     Ok(ok_response(|w| {
         w.begin_dict(1);
         w.kv_handle("pipeline", id);
@@ -1167,7 +1221,7 @@ fn op_create_compute_pipeline(args: &Val) -> Result<Vec<u8>, String> {
 
 fn op_destroy_compute_pipeline(args: &Val) -> Result<Vec<u8>, String> {
     let h = args.handle_field("pipeline").ok_or("destroyComputePipeline: missing pipeline")?;
-    let _ = unsafe { take::<wgpu::ComputePipeline>(h, Kind::ComputePipeline)? };
+    let _ = unsafe { take::<IdlComputePipeline>(h, Kind::ComputePipeline)? };
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -1329,8 +1383,8 @@ fn replay_bundle_commands<'a>(be: &mut wgpu::RenderBundleEncoder<'a>, cmds: &[Re
     for cmd in cmds {
         match cmd {
             RenderCmdData::SetPipeline(h) => {
-                let p = unsafe { get::<wgpu::RenderPipeline>(*h, Kind::RenderPipeline)? };
-                be.set_pipeline(p);
+                let p = unsafe { get::<IdlRenderPipeline>(*h, Kind::RenderPipeline)? };
+                be.set_pipeline(&p.pipeline);
             }
             RenderCmdData::SetBindGroup { index, group, offsets } => {
                 let bg = match group {
@@ -1618,8 +1672,8 @@ fn replay_compute_pass(ce: &mut wgpu::CommandEncoder, pass: &ComputePassData) ->
     for c in &pass.cmds {
         match c {
             ComputeCmd::SetPipeline(h) => {
-                let pipe = unsafe { get::<wgpu::ComputePipeline>(*h, Kind::ComputePipeline)? };
-                p.set_pipeline(pipe);
+                let pipe = unsafe { get::<IdlComputePipeline>(*h, Kind::ComputePipeline)? };
+                p.set_pipeline(&pipe.pipeline);
             }
             ComputeCmd::SetBindGroup { index, group, dynamic_offsets } => {
                 let bg = match group {
@@ -1632,6 +1686,9 @@ fn replay_compute_pass(ce: &mut wgpu::CommandEncoder, pass: &ComputePassData) ->
             ComputeCmd::DispatchIndirect { buffer, offset } => {
                 let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
                 p.dispatch_workgroups_indirect(b, *offset);
+            }
+            ComputeCmd::SetImmediates { offset, data } => {
+                p.set_immediates(*offset, data);
             }
             ComputeCmd::PushDebugGroup(s) => p.push_debug_group(s),
             ComputeCmd::PopDebugGroup => p.pop_debug_group(),
@@ -1961,7 +2018,7 @@ fn op_create_render_pipeline(args: &Val) -> Result<Vec<u8>, String> {
             cache: None,
         })
     };
-    let id = register(Box::new(pipeline), Kind::RenderPipeline);
+    let id = register(Box::new(IdlRenderPipeline { pipeline, device: device_h }), Kind::RenderPipeline);
     Ok(ok_response(|w| {
         w.begin_dict(1);
         w.kv_handle("pipeline", id);
@@ -1970,7 +2027,7 @@ fn op_create_render_pipeline(args: &Val) -> Result<Vec<u8>, String> {
 
 fn op_destroy_render_pipeline(args: &Val) -> Result<Vec<u8>, String> {
     let h = args.handle_field("pipeline").ok_or("destroyRenderPipeline: missing pipeline")?;
-    let _ = unsafe { take::<wgpu::RenderPipeline>(h, Kind::RenderPipeline)? };
+    let _ = unsafe { take::<IdlRenderPipeline>(h, Kind::RenderPipeline)? };
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -2163,8 +2220,8 @@ fn replay_render_pass(ce: &mut wgpu::CommandEncoder, pass: &RenderPassData) -> R
     for cmd in &pass.cmds {
         match cmd {
             RenderCmdData::SetPipeline(h) => {
-                let p = unsafe { get::<wgpu::RenderPipeline>(*h, Kind::RenderPipeline)? };
-                rp.set_pipeline(p);
+                let p = unsafe { get::<IdlRenderPipeline>(*h, Kind::RenderPipeline)? };
+                rp.set_pipeline(&p.pipeline);
             }
             RenderCmdData::SetBindGroup { index, group, offsets } => {
                 let bg = match group {
@@ -2357,7 +2414,12 @@ fn op_pass_set_immediates(args: &Val) -> Result<Vec<u8>, String> {
         enc.cmds.push(RenderCmdData::SetImmediates { offset, data });
         return Ok(ok_response(|w| w.begin_dict(0)));
     }
-    Err("setImmediates: no open render pass".into())
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    if let Some(cp) = enc.open_compute.as_mut() {
+        cp.cmds.push(ComputeCmd::SetImmediates { offset, data });
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    Err("setImmediates: no open pass".into())
 }
 fn op_encoder_copy_buffer_to_buffer(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("copyBufferToBuffer: missing encoder")?;
@@ -2481,6 +2543,7 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_CREATE_QUERY_SET => op_create_query_set(&val),
             OP_DESTROY_QUERY_SET => op_destroy_query_set(&val),
             OP_IMPORT_EXTERNAL_TEXTURE => op_import_external_texture(&val),
+            OP_PIPELINE_GET_BGL => op_pipeline_get_bgl(&val),
             OP_PUSH_ERROR_SCOPE => op_push_error_scope(&val),
             OP_POP_ERROR_SCOPE => op_pop_error_scope(&val),
             OP_QUEUE_WRITE_BUFFER => op_queue_write_buffer(&val),
@@ -2715,6 +2778,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             &dict_val(vec![("device", handle_val(device)), ("descriptor", cp_desc)]),
         );
         let cp = unwrap_ok(&resp).handle_field("pipeline").expect("compute pipeline");
+        let bgl_auto = unwrap_ok(&call_raw(
+            OP_PIPELINE_GET_BGL,
+            &dict_val(vec![("pipeline", handle_val(cp)), ("index", int_val(0))]),
+        ))
+        .handle_field("layout")
+        .expect("auto bind group layout");
 
         // bind group entries with buffer binding shape
         let bg_entry = |binding: i64, buf: u64, size: i64| -> Vec<u8> {

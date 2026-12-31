@@ -222,7 +222,7 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `getBindGroupLayout(unsigned long index)` | ⚠️ | ⚠️ 默认布局回查未接线（显式布局路径可用） |
+| `getBindGroupLayout(unsigned long index)` | ✅ | 0.9 IDL 运行时（wgpu get_bind_group_layout） |
 
 ## GPUComputePipeline
 > 句柄类型（由对应 create 方法产出）
@@ -272,7 +272,7 @@
 |---|---|---|
 | `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, sequence<GPUBufferDynamicOffset> dynamicOffsets)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, Uint32Array dynamicOffsetsData, GPUSize64 dynamicOffsetsDataStart, GPUSize32 dynamicOffsetsDataLength)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `setImmediates(GPUSize32 rangeOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 dataSize)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `setImmediates(GPUSize32 rangeOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 dataSize)` | ✅ | 0.9 IDL 运行时（计算/渲染通道已接线；bundle 内不支持如实报错） |
 
 ## GPUDebugCommandsMixin
 
@@ -296,7 +296,7 @@
 | `insertDebugMarker(USVString markerLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, sequence<GPUBufferDynamicOffset> dynamicOffsets)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup, Uint32Array dynamicOffsetsData, GPUSize64 dynamicOffsetsDataStart, GPUSize32 dynamicOffsetsDataLength)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `setImmediates(GPUSize32 rangeOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 dataSize)` | ⚠️ | ⚠️ 计算通道 setImmediates 未接线 |
+| `setImmediates(GPUSize32 rangeOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 dataSize)` | ✅ | 0.9 IDL 运行时（wgpu set_immediates） |
 
 ## GPURenderPassEncoder
 
