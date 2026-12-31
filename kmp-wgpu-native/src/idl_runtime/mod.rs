@@ -103,6 +103,10 @@ pub const OP_CANVAS_CONFIGURE: u32 = 200;
 pub const OP_CANVAS_UNCONFIGURE: u32 = 201;
 pub const OP_CANVAS_GET_CURRENT_TEXTURE: u32 = 203;
 pub const OP_CANVAS_PRESENT: u32 = 204;
+/// Non-standard hint for surface-capable canvas users: preferred texture format of the surface.
+pub const OP_CANVAS_PREFERRED_FORMAT: u32 = 202;
+/// Non-standard helper for sugars: update canvas size and reconfigure when configured.
+pub const OP_CANVAS_RESIZE: u32 = 205;
 
 /// Batch of encoder-scoped commands submitted in one native call (0.9, ADR 0012).
 pub const OP_BATCH: u32 = 300;
@@ -170,6 +174,7 @@ struct IdlAdapter {
 }
 
 struct IdlDevice {
+    adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
     backend: &'static str,
@@ -482,8 +487,15 @@ fn write_info(w: &mut Writer, info: &wgpu::AdapterInfo, backend: &str) {
     w.kv_str("backendId", backend);
 }
 
-fn write_caps(w: &mut Writer, features: wgpu::Features, limits: &wgpu::Limits, info: &wgpu::AdapterInfo, backend: &str) {
-    w.begin_dict(3);
+fn write_caps(
+    w: &mut Writer,
+    features: wgpu::Features,
+    limits: &wgpu::Limits,
+    info: &wgpu::AdapterInfo,
+    backend: &str,
+    timestamp_period_ns: f32,
+) {
+    w.begin_dict(4);
     w.key("features");
     let names = idl_features::available_feature_names(features);
     w.begin_list(names.len());
@@ -494,6 +506,8 @@ fn write_caps(w: &mut Writer, features: wgpu::Features, limits: &wgpu::Limits, i
     write_limits(w, limits);
     w.key("info");
     write_info(w, info, backend);
+    w.key("timestampPeriodNs");
+    w.float(timestamp_period_ns as f64);
 }
 
 #[cfg(target_os = "android")]
@@ -703,6 +717,8 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_CANVAS_CONFIGURE => op_canvas_configure(&val),
             OP_CANVAS_UNCONFIGURE => op_canvas_unconfigure(&val),
             OP_CANVAS_GET_CURRENT_TEXTURE => op_canvas_get_current_texture(&val),
+            OP_CANVAS_PREFERRED_FORMAT => op_canvas_preferred_format(&val),
+            OP_CANVAS_RESIZE => op_canvas_resize(&val),
             OP_CANVAS_PRESENT => op_canvas_present(&val),
             OP_BATCH => op_batch(&val),
             other => Err(format!("unknown IDL op {other}")),

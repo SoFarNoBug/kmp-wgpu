@@ -155,6 +155,63 @@ pub extern "C" fn kmp_wgpu_idl_canvas_create_ohos(
     }
 }
 
+pub(super) fn op_canvas_resize(args: &Val) -> Result<Vec<u8>, String> {
+    let canvas_h = args.handle_field("canvas").ok_or("canvas.resize: missing canvas")?;
+    let w = args.u32_field("width").unwrap_or(1).max(1);
+    let h = args.u32_field("height").unwrap_or(1).max(1);
+    let canvas = unsafe { get_mut::<IdlCanvas>(canvas_h, Kind::Canvas)? };
+    canvas.width = w;
+    canvas.height = h;
+    if let (Some(dev_h), Some(fmt)) = (canvas.device, canvas.format) {
+        let dev = unsafe { get::<IdlDevice>(dev_h, Kind::Device)? };
+        let desc = wgpu::SurfaceConfiguration {
+            usage: canvas.usage,
+            format: fmt,
+            width: w,
+            height: h,
+            present_mode: wgpu::PresentMode::AutoVsync,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: wgpu::CompositeAlphaMode::Opaque,
+            view_formats: Vec::new(),
+            color_space: wgpu::SurfaceColorSpace::Srgb,
+        };
+        canvas.surface.configure(&dev.device, &desc);
+        canvas.current = None;
+    }
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+pub(super) fn op_canvas_preferred_format(args: &Val) -> Result<Vec<u8>, String> {
+    let canvas_h = args.handle_field("canvas").ok_or("canvas.preferredFormat: missing canvas")?;
+    let dev_h = args.handle_field("device").ok_or("canvas.preferredFormat: missing device")?;
+    let canvas = unsafe { get::<IdlCanvas>(canvas_h, Kind::Canvas)? };
+    let dev = unsafe { get::<IdlDevice>(dev_h, Kind::Device)? };
+    let caps = canvas.surface.get_capabilities(&dev.adapter);
+    let names: Vec<&str> = caps.formats.iter().map(|f| texture_format_idl_name(*f)).collect();
+    let preferred = names.first().copied().unwrap_or("bgra8unorm");
+    Ok(ok_response(|w| {
+        w.begin_dict(2);
+        w.kv_str("format", preferred);
+        w.key("formats");
+        w.begin_list(names.len());
+        for n in &names {
+            w.str(n);
+        }
+    }))
+}
+
+fn texture_format_idl_name(f: wgpu::TextureFormat) -> &'static str {
+    match f {
+        wgpu::TextureFormat::Bgra8Unorm => "bgra8unorm",
+        wgpu::TextureFormat::Bgra8UnormSrgb => "bgra8unorm-srgb",
+        wgpu::TextureFormat::Rgba8Unorm => "rgba8unorm",
+        wgpu::TextureFormat::Rgba8UnormSrgb => "rgba8unorm-srgb",
+        wgpu::TextureFormat::Rgb10a2Unorm => "rgb10a2unorm",
+        wgpu::TextureFormat::Rgba16Float => "rgba16float",
+        _ => "bgra8unorm",
+    }
+}
+
 pub(super) fn op_canvas_configure(args: &Val) -> Result<Vec<u8>, String> {
     let canvas_h = args.handle_field("canvas").ok_or("canvas.configure: missing canvas")?;
     let cfg = args.field("configuration").ok_or("canvas.configure: missing configuration")?;

@@ -138,8 +138,10 @@ pub(super) fn op_adapter_request_device(args: &Val) -> Result<Vec<u8>, String> {
     let actual_limits = device.limits();
     let actual_features = device.features();
     let backend = adapter.backend;
+    let timestamp_period_ns = queue.get_timestamp_period();
     let id = register(
         Box::new(IdlDevice {
+            adapter: adapter.adapter.clone(),
             device,
             queue,
             backend,
@@ -157,7 +159,7 @@ pub(super) fn op_adapter_request_device(args: &Val) -> Result<Vec<u8>, String> {
         w.begin_dict(2);
         w.kv_handle("device", id);
         w.key("caps");
-        write_caps(w, actual_features, &actual_limits, &info, backend);
+        write_caps(w, actual_features, &actual_limits, &info, backend, timestamp_period_ns);
     }))
 }
 
@@ -165,6 +167,6 @@ pub(super) fn op_device_caps(args: &Val) -> Result<Vec<u8>, String> {
     let device_h = args.handle_field("device").ok_or("deviceCaps: missing device")?;
     let dev = unsafe { get::<IdlDevice>(device_h, Kind::Device)? };
     Ok(ok_response(|w| {
-        write_caps(w, dev.features, &dev.limits, &dev.info, dev.backend)
+        write_caps(w, dev.features, &dev.limits, &dev.info, dev.backend, dev.queue.get_timestamp_period())
     }))
 }
