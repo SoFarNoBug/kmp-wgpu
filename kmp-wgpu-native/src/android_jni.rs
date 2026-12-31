@@ -46,6 +46,67 @@ fn log_e(env: &mut JNIEnv, msg: &str) {
     );
 }
 
+fn log_i(env: &mut JNIEnv, msg: &str) {
+    let Ok(tag) = env.new_string("kmp-wgpu-native") else {
+        return;
+    };
+    let Ok(text) = env.new_string(msg) else {
+        return;
+    };
+    let _ = env.call_static_method(
+        "android/util/Log",
+        "i",
+        "(Ljava/lang/String;Ljava/lang/String;)I",
+        &[JValue::Object(&tag), JValue::Object(&text)],
+    );
+}
+
+/// Android Present：分后端尝试。部分 Mali/Exynos（如 A50）在 `VULKAN|GL` 联合枚举时
+/// 会于 adapter sort 空指针 SIGSEGV；须单独枚举。顺序固定：先 Vulkan，失败再 GL。
+fn try_fullscreen_with_backends(
+    target: &AndroidSurfaceTarget,
+    w: u32,
+    h: u32,
+    required_features_mask: u32,
+    backends: wgpu::Backends,
+) -> Result<FullscreenSessionCore, String> {
+    let mut desc =
+        wgpu::InstanceDescriptor::new_with_display_handle(Box::new(AndroidDisplayOwner));
+    desc.backends = backends;
+    let instance = wgpu::Instance::new(desc);
+    let target_unsafe = unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(target, target) }
+        .map_err(|e| format!("surface_target: {e}"))?;
+    let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
+        .map_err(|e| format!("create_surface: {e}"))?;
+    pollster::block_on(FullscreenSessionCore::create_with_surface(
+        instance,
+        surface,
+        w,
+        h,
+        false,
+        required_features_mask,
+    ))
+}
+
+fn try_model_with_backends(
+    target: &AndroidSurfaceTarget,
+    w: u32,
+    h: u32,
+    backends: wgpu::Backends,
+) -> Result<ModelSessionCore, String> {
+    let mut desc =
+        wgpu::InstanceDescriptor::new_with_display_handle(Box::new(AndroidDisplayOwner));
+    desc.backends = backends;
+    let instance = wgpu::Instance::new(desc);
+    let target_unsafe = unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(target, target) }
+        .map_err(|e| format!("surface_target: {e}"))?;
+    let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
+        .map_err(|e| format!("create_surface: {e}"))?;
+    pollster::block_on(ModelSessionCore::create_with_surface(
+        instance, surface, w, h, false,
+    ))
+}
+
 struct AndroidWindowPtr(*mut ndk_sys::ANativeWindow);
 
 // Safety: ANativeWindow 与 create/destroy 配对；Session 仅在 Holm 渲染线程使用。
@@ -150,33 +211,30 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreate(
     let target = AndroidSurfaceTarget {
         window: AndroidWindowPtr(window_ptr),
     };
+    let mask = required_features_mask as u32;
 
-    // wgpu 30：Android 先走 Vulkan（与 Ohos 对齐）；GL 作回退。勿静默 GLES 冒充成功。
     // from_window 会把 display 置 None → MissingDisplayHandle；须 Instance.display + from_display_and_window。
+    // 先 Vulkan 再 GL：避免 VULKAN|GL 联合枚举在部分 Mali 上 SIGSEGV（进程级，catch_unwind 救不了）。
     let created = catch_unwind(AssertUnwindSafe(|| {
-        let mut desc =
-            wgpu::InstanceDescriptor::new_with_display_handle(Box::new(AndroidDisplayOwner));
-        desc.backends = wgpu::Backends::VULKAN | wgpu::Backends::GL;
-        let instance = wgpu::Instance::new(desc);
-        let target_unsafe =
-            unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(&target, &target) }
-                .map_err(|e| format!("surface_target: {e}"))?;
-        let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
-            .map_err(|e| format!("create_surface: {e}"))?;
-        let core = pollster::block_on(FullscreenSessionCore::create_with_surface(
-            instance,
-            surface,
-            w,
-            h,
-            false,
-            required_features_mask as u32,
-        ))?;
-        Ok::<FullscreenSessionCore, String>(core)
+        match try_fullscreen_with_backends(&target, w, h, mask, wgpu::Backends::VULKAN) {
+            Ok(core) => Ok(("VULKAN", core)),
+            Err(vk_err) => match try_fullscreen_with_backends(
+                &target,
+                w,
+                h,
+                mask,
+                wgpu::Backends::GL,
+            ) {
+                Ok(core) => Ok(("GL", core)),
+                Err(gl_err) => Err(format!("VULKAN: {vk_err}; GL: {gl_err}")),
+            },
+        }
     }));
 
     match created {
-        Ok(Ok(core)) => {
+        Ok(Ok((backend, core))) => {
             clear_last_create_error();
+            log_i(&mut env, &format!("nativeCreate ok backend={backend} {w}x{h}"));
             let h = box_session(NativeSession {
                 core,
                 window: AndroidWindowPtr(window_ptr),
@@ -1249,7 +1307,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeWriteText
     bytes_per_row: jint,
     rows_per_image: jint,
 ) -> jboolean {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeWriteTexture: bad device");
         return jni::sys::JNI_FALSE;
     };
@@ -1266,7 +1324,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeWriteText
         return jni::sys::JNI_FALSE;
     }
     match unsafe {
-        session.write_texture(
+        fine.write_texture(
             texture as *mut wgpu::Texture,
             mip_level.max(0) as u32,
             origin_x.max(0) as u32,
@@ -1297,7 +1355,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateSam
     device_handle: jlong,
     blob: jni::objects::JByteArray<'local>,
 ) -> jlong {
-    let Some(session) = (unsafe { from_offscreen(device_handle) }) else {
+    let Some(fine) = (unsafe { fine_from_handle(device_handle) }) else {
         set_last_create_error("nativeCreateSampler: bad device");
         return 0;
     };
@@ -1308,7 +1366,7 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateSam
             return 0;
         }
     };
-    match session.create_sampler(&bytes) {
+    match fine.create_sampler(&bytes) {
         Ok(p) => {
             clear_last_create_error();
             p as jlong
@@ -1513,24 +1571,22 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateMod
     };
 
     let created = catch_unwind(AssertUnwindSafe(|| {
-        let mut desc =
-            wgpu::InstanceDescriptor::new_with_display_handle(Box::new(AndroidDisplayOwner));
-        desc.backends = wgpu::Backends::VULKAN | wgpu::Backends::GL;
-        let instance = wgpu::Instance::new(desc);
-        let target_unsafe =
-            unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(&target, &target) }
-                .map_err(|e| format!("surface_target: {e}"))?;
-        let surface = unsafe { instance.create_surface_unsafe(target_unsafe) }
-            .map_err(|e| format!("create_surface: {e}"))?;
-        let core = pollster::block_on(ModelSessionCore::create_with_surface(
-            instance, surface, w, h, false,
-        ))?;
-        Ok::<ModelSessionCore, String>(core)
+        match try_model_with_backends(&target, w, h, wgpu::Backends::VULKAN) {
+            Ok(core) => Ok(("VULKAN", core)),
+            Err(vk_err) => match try_model_with_backends(&target, w, h, wgpu::Backends::GL) {
+                Ok(core) => Ok(("GL", core)),
+                Err(gl_err) => Err(format!("VULKAN: {vk_err}; GL: {gl_err}")),
+            },
+        }
     }));
 
     match created {
-        Ok(Ok(core)) => {
+        Ok(Ok((backend, core))) => {
             clear_last_create_error();
+            log_i(
+                &mut env,
+                &format!("nativeCreateModel ok backend={backend} {w}x{h}"),
+            );
             box_model(ModelNativeSession {
                 core,
                 window: AndroidWindowPtr(window_ptr),

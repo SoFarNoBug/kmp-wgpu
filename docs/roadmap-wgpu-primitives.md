@@ -1,9 +1,9 @@
 # kmp-wgpu · 原语完整化版本 Roadmap
 
 - Status: Active
-- Date: 2026-12-30
-- Tip / 发行: **0.6.1** 已发（ADR 0008）；**0.7** Engine substrate tip（ADR 0009）；**下一波 tip 0.8** Engine-HDR（ADR 0010）
-- Relates: 上层引擎 `~/Studio/kmp/kmp-scene-3d`；Holm [ADR 0013](https://github.com/SoFarNoBug/kuikly-holm/blob/master/docs/adr/0013-kmp-wgpu-primitives-under-holm.md)（Holm 产品线冻结归档）；本仓 [CHANGELOG](../CHANGELOG.md) · [guide](guide.md) · [adr/](adr/)
+- Date: 2026-12-31
+- Tip / 发行: **0.6.1** 已发（ADR 0008）；**tip 0.8** Engine-HDR Wave A（ADR 0010；含 0.7 substrate）；0.7/0.8 **渠道包未发**
+- Relates: 上层引擎 `~/Studio/kmp/kmp-scene-3d`；Holm [ADR 0013](https://github.com/SoFarNoBug/kuikly-holm/blob/master/docs/adr/0013-kmp-wgpu-primitives-under-holm.md)（Holm 产品线冻结归档）；本仓 [CHANGELOG](../CHANGELOG.md) · [guide](guide.md) · [adr/](adr/) · [device-check-list-0.8](device-check-list-0.8.md)
 
 ## 1. 目标
 
@@ -59,8 +59,8 @@
 | **0.5** | **P4 最小** | 细 Present；与糖互斥可切换 | 随 **0.6.1** |
 | **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | 随 **0.6.1** |
 | **0.6.1** | **P5 扩展** | 按表开启 `requiredFeatures`；缺则 create 失败 | **渠道包**（ADR 0008） |
-| **0.7** | **Engine substrate** | depth；Instance + instanced draw；无糖多 draw；IDL 账本骨架 | tip（ADR 0009）；渠道待重编 |
-| **0.8** | **Engine-HDR** | RGBA16F / DEPTH32 / RG11B10；T→T；cube/array layers；mip blit | **tip**（ADR 0010） |
+| **0.7** | **Engine substrate** | depth；Instance + instanced draw；无糖多 draw；IDL 账本骨架 | tip 已实现（ADR 0009）；渠道待发 |
+| **0.8** | **Engine-HDR** | RGBA16F / DEPTH32 / RG11B10；T→T；cube/array；mip blit；Query；`surfaceBackendId` | **当前 tip**（ADR 0010 · Wave A） |
 
 ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道；**0.7 起**新引擎主路径推荐 `kmp-scene-3d`，糖保留兼容。
 
@@ -98,8 +98,9 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 | 命名 | `Device` 独占细 API；Present → `SurfaceDevice`；粗块 → `ComputeReadback`；硬破改无 Deprecated |
 | 线程 | 细 API **单线程亲和** |
 | 定位 | 粗块 = 糖；新能力优先落细 API |
-| ops | 当前 Encoder **ops version=4 唯一** |
+| ops | tip Encoder **ops version=6 唯一**（0.8）；渠道 0.6.1 仍为 v4 |
 | 0.6.1 | 细 API / Present 低层必传 `requiredFeatures`；糖内部 `emptySet()`；成功 `features.containsAll(required)` |
+| Android Present | tip：**先 Vulkan，失败再 GL**（分后端单独尝试；勿 `VULKAN\|GL` 联合枚举） |
 
 ## 7. 进度板
 
@@ -114,9 +115,10 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 - [x] 细 API 线渠道包 **0.6.1**（Maven / Pod git+tag / ohpm / npm）
 - [x] 0.7 · Engine substrate（depth · Instance · ADR 0009）— tip 已实现
 - [x] 0.7 · `docs/idl-coverage.md` 骨架
-- [ ] 0.7 · 渠道包（须重编 native + Maven/npm/ohpm/Pod）
-- [ ] 0.8 · Engine-HDR Wave 0（ADR 0010）— tip 实现中
-- [ ] 0.8 · 渠道包
+- [ ] 0.7 · 渠道包（可并入 0.8 发车；须重编 native + Maven/npm/ohpm/Pod）
+- [x] 0.8 · Engine-HDR Wave 0 + Wave A 接线（ADR 0010）— **当前 tip**
+- [x] 0.8 · Android Present 分后端：先 Vulkan 再 GL；`SurfaceDevice.backendId`
+- [ ] 0.8 · 渠道包（Maven / tag / npm / ohpm / Pod）
 
 ---
 
@@ -132,3 +134,4 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 | 2026-12-19 | 0.6.1 审讯定案（ADR 0008）：必传 `requiredFeatures`；糖不透传 |
 | 2026-12-28 | 0.7 Engine substrate 审讯定案（ADR 0009）；上层引擎另仓 kmp-scene-3d |
 | 2026-12-30 | 0.8 Engine-HDR Wave 0（ADR 0010）：HDR 格式 · T→T · cube/array · mip blit |
+| 2026-12-31 | tip 抬到 **0.8** Wave A；文档全量对齐；Android Present 顺序定为先 Vulkan 再 GL |

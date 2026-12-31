@@ -2,7 +2,8 @@
 
 独立仓冒烟入口（不依赖上层业务壳）。完整接入 → [docs/guide.md](../docs/guide.md)。
 
-当前公开发水位：**细 API P0–P5（0.6.1）** + ComputeReadback / Fullscreen / Model / 细 Present。
+当前公开发水位：**细 API P0–P5（0.6.1）** + ComputeReadback / Fullscreen / Model / 细 Present。  
+**tip 0.8**（本地）：另含 depth/Instance、HDR / T→T / cube·array / Query（ops **v6**）；见 [guide](../docs/guide.md) · [device-check-list-0.8](../docs/device-check-list-0.8.md)。
 
 ## 细 API Device / Buffer（P0）
 
@@ -56,7 +57,17 @@ TextureSampleSample.runFailureMissingCopyDst()
 TextureSampleSample.runAsync { result -> result.onSuccess { /* ok */ } }
 ```
 
-主路径 writeBuffer→`copyBufferToTexture`；ops **v4**。
+主路径 writeBuffer→`copyBufferToTexture`；切片曾定 ops **v4**；**tip 为 v6**。
+
+## Depth / Instance（0.7 · tip）
+
+```kotlin
+import com.jlj.kmp.wgpu.DepthRenderSample
+import com.jlj.kmp.wgpu.InstanceDrawSample
+
+DepthRenderSample.runSync().onSuccess { /* 深度遮挡 */ }
+InstanceDrawSample.runSync().onSuccess { /* instanced draw */ }
+```
 
 ## Device caps（0.6 P5）
 
@@ -116,6 +127,8 @@ FinePresentSample.run(gpuSurface).onSuccess { /* 清屏 + 互斥 + resetDriveMod
 
 手动四步：`getCurrentTexture` → `createView` → Present encode/submit → `present`；切糖前 `resetDriveMode()`。
 
+Android Present tip：**先 Vulkan，失败再 GL**；以 `backendId()` / `SurfaceDevice.backendId` 为准。
+
 ---
 
-术语：[CONTEXT.md](../CONTEXT.md) · Roadmap：[docs/roadmap-wgpu-primitives.md](../docs/roadmap-wgpu-primitives.md)
+术语：[CONTEXT.md](../CONTEXT.md) · Roadmap：[docs/roadmap-wgpu-primitives.md](../docs/roadmap-wgpu-primitives.md) · tip 门禁：[docs/device-check-list-0.8.md](../docs/device-check-list-0.8.md)

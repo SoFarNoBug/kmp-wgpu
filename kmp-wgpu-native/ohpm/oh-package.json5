@@ -1,7 +1,7 @@
 {
   "name": "@jlj/kmp-wgpu-native",
   "version": "0.7.0",
-  "description": "HarmonyOS 原生 wgpu 运行库（.so · ABI 3）：kmp-wgpu 0.7.0 Engine substrate depth/Instance + Present / ComputeReadback / Fullscreen / ModelPass",
+  "description": "HarmonyOS 原生 wgpu 运行库（.so · ABI 3 · ops v6）：kmp-wgpu tip 0.8 Engine-HDR（含 0.7 substrate）+ Present / ComputeReadback / Fullscreen / ModelPass；渠道包待发 0.8.0",
   "main": "index.ets",
   "author": {
     "name": "jlj",

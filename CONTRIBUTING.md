@@ -14,10 +14,14 @@
 | `sample/` | 独立冒烟说明 |
 | `docs/guide.md` | 接入手册 |
 | `docs/roadmap-wgpu-primitives.md` | 原语 Roadmap SoT |
+| `docs/device-check-list-0.8.md` | tip 0.8 四端门禁 |
+| `docs/idl-coverage.md` | WebGPU IDL 覆盖账本 |
 | `docs/adr/` | 切片 ADR |
 | `CONTEXT.md` | 领域术语 |
 
 本仓是跨端 **wgpu 原语层**。不要把上层业务 Session / glTF 解析 / 特效目录塞回本仓。
+
+**当前 tip：0.8**（Engine-HDR · ops v6 · ADR 0010）。公开发渠道仍为 **0.6.1** / ABI 2，直至 0.8 发车。
 
 ## 本地构建 Native
 
@@ -46,7 +50,7 @@ ModelPass：**surface 优先非 sRGB**；baseColor **`Rgba8Unorm`**。
 
 ## 发布
 
-**公开发渠道状态**见根 [CHANGELOG.md](CHANGELOG.md)（当前 **0.6.1** / ABI 2）。发版前先打 **同版本 git tag**（CocoaPods 用 `:git` + `:tag` 拉仓内 xcframework；Trunk 只读不推新版）。
+**公开发渠道状态**见根 [CHANGELOG.md](CHANGELOG.md)（当前 **0.6.1** / ABI 2；**tip 0.8** 在 Unreleased）。发版前先打 **同版本 git tag**（CocoaPods 用 `:git` + `:tag` 拉仓内 xcframework；Trunk 只读不推新版）。发 **0.8** 前须四端 `build-*.sh` 重跑入库，并同步 npm/ohpm 版本与描述。
 
 ### Maven Central
 

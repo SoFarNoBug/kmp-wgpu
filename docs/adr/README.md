@@ -13,6 +13,6 @@
 | [0007](0007-p5-features-limits-query.md) | features / limits 查询 | 0.6 |
 | [0008](0008-p5-required-features-enable.md) | 按表开启 `requiredFeatures` | **0.6.1** |
 | [0009](0009-engine-substrate-0.7.md) | Engine substrate（depth · Instance） | **0.7** |
-| [0010](0010-engine-hdr-0.8.md) | Engine-HDR（RGBA16F · T→T · cube/array · mip blit） | **0.8（tip）** |
+| [0010](0010-engine-hdr-0.8.md) | Engine-HDR（RGBA16F · T→T · cube/array · Query · mip blit） | **0.8（当前 tip）** |
 
 ADR 正文是历史定案，**不要**为叙事刷新而改写已接受结论；产品现状以 README / guide / CHANGELOG / Roadmap 为准。

@@ -88,6 +88,10 @@ class SurfaceDevice(
             return supportedLimitsFromFlat(flat)
         }
 
+    /** 如 `wgpu-m0` / `wgpu-m0-gl`；供上层 GLES 安全回退。 */
+    val backendId: String
+        get() = platform.surfaceBackendId(handle)
+
     /** P4：acquire swap（与同 Session Fullscreen tick 互斥）。 */
     fun surfaceGetCurrentTexture(): Boolean = platform.surfaceGetCurrentTexture(handle)
 
@@ -1635,6 +1639,8 @@ interface WgpuPlatform {
     fun surfaceAvailableFeatures(surfaceHandle: WgpuHandle): Int
     fun surfaceEnabledFeatures(surfaceHandle: WgpuHandle): Int
     fun surfaceLimits(surfaceHandle: WgpuHandle): LongArray?
+    /** Present Session 后端标签；默认占位。Android/GL 为 `wgpu-m0-gl`。 */
+    fun surfaceBackendId(surfaceHandle: WgpuHandle): String = "wgpu-m0"
 }
 
 /** Present 表 TextureView 工厂（跨模块；构造器 internal）。 */

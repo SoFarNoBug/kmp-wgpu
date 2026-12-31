@@ -2,7 +2,7 @@
 
 跨端 **wgpu 原语库**（Kotlin 脸 + Rust/`wgpu`）：业务按 WebGPU 心智自由组合 GPU 工作；粗块仅为糖。与 Holm / Kuikly 无关。上层 3D 引擎另仓 `kmp-scene-3d`（不进本库）。
 
-**当前 tip 水位：** 细 API **0.7.0** Engine substrate（depth + Instance；ops **v5**；Native **ABI 3**；ADR 0009）。公开发渠道仍可能停在 **0.6.1**，直至 native 重编发车。粗块含 ComputeReadback / FullscreenPass / ModelPass。渠道见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md) / [idl-coverage](docs/idl-coverage.md)。
+**当前 tip 水位：** 细 API **0.8** Engine-HDR（RGBA16F / T→T / cube·array / Query；ops **v6**；Native **ABI 3** 加法；ADR **0010**）。**0.7** Engine substrate（depth + Instance；ADR 0009）已含于 tip。公开发渠道仍可能停在 **0.6.1**，直至 0.8 渠道包发车。粗块含 ComputeReadback / FullscreenPass / ModelPass。渠道见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md) / [idl-coverage](docs/idl-coverage.md)。
 
 ## Language
 
@@ -43,43 +43,47 @@ _Avoid_: 与 ComputePipeline 混称
 _Avoid_: FullscreenPass / ModelPass
 
 **CommandEncoder**:
-细 API 侧累计 GPU 命令清单（compute / render pass、TexelCopy* buffer/texture copy 等），提交前可分步记录。命令包：**当前 ops version=4 唯一**（含 `copyBufferToTexture`；ADR 0005）；**v3 及更早已废**。
-_Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表；长期双认旧 ops 版本；`Queue.copyBufferToTexture` 捷径
+细 API 侧累计 GPU 命令清单（compute / render pass、TexelCopy* buffer/texture copy、`copyTextureToTexture`、`writeTimestamp` 等），提交前可分步记录。命令包：**当前 ops version=6 唯一**（0.8 · ADR 0010；含 T→T / timestamp）；**v5 及更早已废**。糖：`generateMipmap`（半尺寸 1:1 blit，非滤波）。
+_Avoid_: 与 Present `tick` 混用；Fullscreen 的 recordFullscreenTick 分表；长期双认旧 ops 版本；`Queue.copyBufferToTexture` 捷径；把滤波 mipgen 当本库已交付
 
 **CommandBuffer**:
 Encoder finish 后的可提交命令包。
 _Avoid_: 未 finish 的 Encoder
 
 **TextureDescriptor**:
-创建 Texture 的近 WebGPU 描述（size / format / usage / mipLevelCount；本期 dimension 固定 2D）。
-_Avoid_: 长期保留扁平四参 createTexture 为唯一面
+创建 Texture 的近 WebGPU 描述（size / format / usage / mipLevelCount；**0.8** 起 `depthOrArrayLayers` + `viewDimension`：`D2` / `CUBE` / `D2_ARRAY`）。
+_Avoid_: 长期保留扁平四参 createTexture 为唯一面；假装滤波 mip 已生成
 
 **Texture**:
-细 API 在 `Device` 上创建的 GPU 纹理（format 仅 RGBA8Unorm / RGBA8UnormSrgb；可多级 mip；可作离屏 RT 或采样源）。
-_Avoid_: Present swap 纹理；库内 generateMipmap
+细 API 在 `Device` 上创建的 GPU 纹理。format：RGBA8 两档 + **0.7** `DEPTH24_PLUS` + **0.8** `RGBA16_FLOAT` / `DEPTH32_FLOAT` / `RG11B10_UFLOAT`；可多级 mip / cube / 2D-array；可作离屏 RT 或采样源。Native：`create_texture` 保留；阵列 / cube 走 `create_texture_ex`。
+_Avoid_: Present swap 纹理；把滤波 generateMipmap 当已交付
 
 **TextureView**:
-Texture 的视图：RenderPass color attachment 或采样绑定；可选 baseMipLevel / mipLevelCount（默认整链）。
+Texture 的视图：RenderPass color / depth 附件或采样绑定；可选 mip；**0.8** `createTextureViewEx` 可带 array layer + dimension。
 _Avoid_: 与 Present surface view 混称
 
 **Sampler**:
-纹理采样规则（近完整 SamplerDescriptor：filter / address / mipmap / lod / compare）。
+纹理采样规则（近完整 SamplerDescriptor：filter / address / mipmap / lod / compare）。**0.8** 起 BGL 可声明 `COMPARISON`；采样类型含 `DEPTH` / `UNFILTERABLE_FLOAT`。
 _Avoid_: 与 Texture 混称；Present 侧隐式采样器当细 API
 
 **TexelCopyTextureInfo** / **TexelCopyBufferInfo** / **TexelCopyBufferLayout** / **Extent3D**:
-近 WebGPU 的拷贝/上传坐标与布局对象；用于 `queue.writeTexture`、Encoder `copyTextureToBuffer` / `copyBufferToBuffer`，以及 **0.4** 的 Encoder `copyBufferToTexture`。
+近 WebGPU 的拷贝/上传坐标与布局对象；用于 `queue.writeTexture`、Encoder `copyTextureToBuffer` / `copyBufferToBuffer` / `copyBufferToTexture`，以及 **0.8** `copyTextureToTexture`。
 _Avoid_: 长期双轨「扁平 copy + IDL copy」
 
+**QuerySet**:
+**0.8** 公开：occlusion / timestamp 查询集；`resolveQuerySet`；`writeTimestamp`（需 `TIMESTAMP_QUERY`）。缺 feature 须诚实失败，上层可 `gpuMs=NaN`。
+_Avoid_: 把未实现端假装已交付；把 Query 当 HDR 主路径 blocker
+
 **RenderPipeline**:
-渲染管线：VS/FS + vertex layouts + 可选 PipelineLayout + color target format。P2 vertex **仅 Vertex** step。
-_Avoid_: FullscreenPass / ModelPass 糖；Instance step（未接）
+渲染管线：VS/FS + vertex layouts + 可选 PipelineLayout + color target；**0.7** depthStencil + `VertexStepMode.INSTANCE`；**0.8** 闸门允许 HDR 色附件与 `DEPTH32_FLOAT` depth。
+_Avoid_: FullscreenPass / ModelPass 糖
 
 **RenderPass**:
-在 CommandEncoder 上编码的渲染通道（无 depth；load Clear/Load）。可用于离屏 RT，或 **0.5** 起 Present 表上画到 swap（ADR 0006）。`copyTextureToBuffer` / `copyBufferToTexture` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
-_Avoid_: 与 Fullscreen/Model 同帧双开 Present；Compute 纹理采样 / storage texture / 库内 generateMipmap
+在 CommandEncoder 上编码的渲染通道（可选 depth；load Clear/Load）。可用于离屏 RT，或 **0.5** 起 Present 表上画到 swap（ADR 0006）。`copyTextureToBuffer` / `copyBufferToTexture` 的 `bytesPerRow` 须 256 对齐（`textureCopyBytesPerRow`）。
+_Avoid_: 与 Fullscreen/Model 同帧双开 Present；Compute 纹理采样 / storage texture 必交付；滤波 mipgen
 
 **SurfaceDevice**:
-绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。与离屏 `Device` **分表**；**0.5** 起可承载细 Present 子集（encoder/submit），不可与离屏 `Device` 混用句柄。
+绑窗口 / Surface / MetalLayer / XComponent / Canvas 的 Present Session 句柄壳。与离屏 `Device` **分表**；**0.5** 起可承载细 Present 子集（encoder/submit）；tip 可走 Present 细资源 / Query。`backendId`（及 `surfaceBackendId`）暴露运行时后端标签（如 `wgpu-m0` / `wgpu-m0-gl`）。
 _Avoid_: Device（Present）, SessionDevice；把离屏 Buffer 挂到 Present 表却当同一 Device
 
 **GpuSurface**:

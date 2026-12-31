@@ -26,10 +26,11 @@
 
 **非目标（硬）**：滤波 generateMipmap、压缩纹理、storage texture 必交付、IDL ~95%、渠道包本 ADR 不宣称已发。
 
-**Status:** accepted（tip · Wave A 接线中；发版前重编 native）
+**Status:** accepted（**当前 tip** · Wave A 可用；渠道包未发；发版前重编各端 native）
 
 ## Consequences
 
 - **破改**：Encoder ops **version=6 唯一**（Kotlin / native 同步；拒收 v5；含 `WRITE_TIMESTAMP=17`）。
-- **公开面**：`copyTextureToTexture`；`GenerateMipmap.kt`；格式常量；`createTextureEx` / `createTextureViewEx`；`createQuerySet` / `resolveQuerySet` / `writeTimestamp`。
-- **文档**：Roadmap tip **0.8**；CHANGELOG Unreleased；本 ADR。
+- **公开面**：`copyTextureToTexture`；`GenerateMipmap.kt`；格式常量；`createTextureEx` / `createTextureViewEx`；`createQuerySet` / `resolveQuerySet` / `writeTimestamp`；`SurfaceDevice.backendId`。
+- **Android Present**：分后端单独尝试，顺序 **先 Vulkan，失败再 GL**（避免 `VULKAN|GL` 联合枚举 SIGSEGV）。
+- **文档**：Roadmap / CONTEXT / guide / idl-coverage tip **0.8**；CHANGELOG Unreleased；本 ADR。

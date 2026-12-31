@@ -9,13 +9,14 @@
 3. **公开发 0.6.1 能力水位：**
    - 粗块：`ComputeReadback` · `FullscreenPass` · `ModelPass`
    - 细 API：**P0–P5 + 0.6.1**（caps 查询与按表开启 `requiredFeatures`；Native **ABI 2**）
-4. **相对 0.1.0 硬破**；Kotlin / native 须同波。本地未发改动用 `includeBuild`（见 CONTRIBUTING）。Holm 等消费方**另单**抬依赖。
+4. **tip 0.8（未发渠道）**：含 0.7 depth/Instance + Engine-HDR（ops **v6** · ABI **3** 加法；ADR 0010）。本地联调用 `includeBuild` + 重编 tip native。
+5. **相对 0.1.0 硬破**；Kotlin / native 须同波。Holm 等消费方**另单**抬依赖。
 
 ## 各端依赖清单
 
 | 端 | Maven | Native | 接完标准 |
 |---|---|---|---|
-| **Android** | `kmp-wgpu` **0.6.1**（+ Present 时 `kmp-wgpu-surface`） | `jniLibs/**/libkmp_wgpu_native.so`（arm64 · ABI 2） | 细 API / 糖 / Present；`backendId()` 可读 |
+| **Android** | `kmp-wgpu` **0.6.1**（+ Present 时 `kmp-wgpu-surface`；tip 用本地） | `jniLibs/**/libkmp_wgpu_native.so`（arm64；渠道 ABI 2 / tip ABI 3） | 细 API / 糖 / Present；`backendId()` / `SurfaceDevice.backendId` 可读；Present **先 Vulkan 再 GL** |
 | **iOS** | 同上（KN / KMP framework） | Pod `KmpWgpuNative` **`:git` + `:tag => '0.6.1'`** | `IosSurfaces` + Metal；开 **xcworkspace** |
 | **鸿蒙** | 同上（ohosArm64） | ohpm `@jlj/kmp-wgpu-native@0.6.1` | XComponent → `OHNativeWindow` → `OhosSurfaces` / `ModelPass` |
 | **H5** | 同上（JS） | npm `@sofarnobug/kmp-wgpu-native@0.6.1` | `JsSurfaces` / `ModelPass`；细 API / 糖 **仅 Async**；Model **仅 WebGPU** |
@@ -221,16 +222,29 @@ staging.mapRead() // H5：mapReadAsync
 
 ## API · 0.7 Engine substrate（ADR 0009）
 
-- Ops **version=5 唯一**（拒收 v4）；Native **ABI 3**。
-- 细 Present：业务自建与 swap 同尺寸 depth 纹理后挂 `beginRenderPass`；冒烟见 `DepthInstancePresentSample`（surface 多帧 Fine；深度遮挡以离屏 `DepthRenderSample` 为准——Present Session 暂不能 createBuffer/Texture）。
+- 已含于 tip；历史切片 ops 曾为 **v5** / Native **ABI 3**。
+- Depth：`TextureFormat.DEPTH24_PLUS`；`DepthStencilState`；`beginRenderPass(..., depthStencilView=)`。
+- Instance：`VertexStepMode.INSTANCE`；`draw` / `drawIndexed` 的 `instanceCount`。
+- 冒烟：`DepthRenderSample` · `InstanceDrawSample` · `DepthInstancePresentSample`。
 - 新引擎主路径 → 另仓 **`kmp-scene-3d`**；`ModelPass`/`FullscreenPass` 糖保留兼容。
-- IDL 账本骨架 → [idl-coverage.md](idl-coverage.md)。
+
+---
+
+## API · 0.8 Engine-HDR（ADR 0010 · 当前 tip）
+
+- Ops **version=6 唯一**（拒收 v5）；Native **ABI 3** 加法（`create_texture_ex` / `create_texture_view_ex` / Query；旧 `create_texture` 保留）。
+- 格式：`RGBA16_FLOAT` / `DEPTH32_FLOAT` / `RG11B10_UFLOAT`；管线闸门允许 HDR 色 + DEPTH32 depthStencil。
+- 纹理维：`TextureDescriptor.depthOrArrayLayers` + `viewDimension`（`D2` / `CUBE` / `D2_ARRAY`）；`createTextureEx` / `createTextureViewEx`。
+- Encoder：`copyTextureToTexture`；`generateMipmap`（半尺寸 1:1 blit，**非滤波**）；`writeTimestamp`（需 `TIMESTAMP_QUERY`）。
+- Query：`Device` / `SurfaceDevice` 的 `createQuerySet` / `resolveQuerySet`；`timestampPeriod`。
+- Present：`SurfaceDevice.backendId`（平台 `surfaceBackendId`）。Android：**先 Vulkan，失败再 GL**（分后端单独尝试）。
+- IDL 账本 → [idl-coverage.md](idl-coverage.md)；门禁 → [device-check-list-0.8.md](device-check-list-0.8.md)。
 
 ---
 
 ## API · 细 API 纹理采样（P3）与 B→T（0.4）
 
-离屏采样（ADR 0004）。**Encoder ops 当前 version=5 唯一**（0.7；含 `copyBufferToTexture`）。无库内 generateMipmap。
+离屏采样（ADR 0004）。**tip Encoder ops 当前 version=6 唯一**（0.8；含 `copyBufferToTexture` / `copyTextureToTexture`）。`generateMipmap` 见上节（半尺寸 blit）。
 
 ```kotlin
 // 主路径（0.4）：writeBuffer → copyBufferToTexture
@@ -253,10 +267,10 @@ enc.copyBufferToTexture(
 | 规则 | 说明 |
 |---|---|
 | API | **`CommandEncoder.copyBufferToTexture`**；**无** `Queue.copyBufferToTexture` |
-| ops | **version=4 唯一**（拒收 v3 及更早） |
+| ops | 切片曾定 **v4**；**tip 为 v6**（拒收更早） |
 | Bind | 分槽 TextureView + Sampler；BGL 嵌套 + visibility 必填 |
 | 冒烟 | `TextureSampleSample`（主路径 B→T + `runWriteTexturePath` + 故意失败） |
-| 非目标（本切片） | Present 上采样、T→T、storage texture、compute 采样 |
+| 非目标（P3 切片当时） | Present 上采样、storage texture、compute 采样；T→T / mip 见 **0.8** |
 
 ---
 
@@ -412,11 +426,12 @@ class FullscreenPass(val gpuSurface: GpuSurface) {
 
 ```kotlin
 pass.backendId()
+surfaceDevice.backendId   // tip 0.8 Present
 WgpuRuntime.isAvailable()
 WgpuRuntime.blockedMessage()
 ```
 
-不要假设 Android=Vulkan、鸿蒙=Vulkan。
+不要假设 Android=Vulkan、鸿蒙=Vulkan。Android Present tip：**先试 Vulkan，失败再 GL**。
 
 ---
 
@@ -426,6 +441,7 @@ WgpuRuntime.blockedMessage()
 |---|---|---|
 | 只加 Maven、忘 native | create 失败 / UnsatisfiedLinkError | 补 `.so` / Pod / ohpm / wasm |
 | 0.6.1 Kotlin 配 0.1 native / 旧 Pod | 缺符号 / ABI 错乱 | 四端同波 0.6.1；iOS 用 `:git`+`:tag` |
+| tip 0.8 Kotlin 配渠道 0.6.1 native | 缺 `create_texture_ex` / ops v6 拒收 | tip 须同波重编 native / `includeBuild` |
 | H5 用同步 API | 不可用 | 一律 `*Async` |
 | Android 主线程大 compute | 卡顿 / ANR | 短样本同步；大负载 Async |
 | 回调里直接改 UI | 线程错误 | `onDone` 可能不在调用线程 |
@@ -435,7 +451,7 @@ WgpuRuntime.blockedMessage()
 | ModelPass 塞 glb/PNG 字节 | 无此 API | 上层解码后再喂 |
 | Model 比 GLES 偏暗 | 色域错 | 非 sRGB surface + `Rgba8Unorm`；重编 native |
 | H5 Model 无 WebGPU | create 失败 | 诚实失败；勿用 WebGL 冒充 |
-| Encoder 仍发包 v3 | 拒收 | ops **v4** |
+| Encoder 仍发包旧 version | 拒收 | tip ops **v6**（渠道 0.6.1 为 v4） |
 | iOS 开裸 `xcodeproj` | 链不上 | 开 **xcworkspace** |
 | 改了 Rust 只编 Kotlin | 旧 `.so` 行为 | 重跑 `build-*.sh` |
 | 只要 Kuikly 页内岛 | 接错层 | 用 [Holm](https://github.com/SoFarNoBug/KuiklyHolm)（其 wgpu 轨再依赖本库） |
@@ -449,6 +465,8 @@ WgpuRuntime.blockedMessage()
 | [`kmp-wgpu-surface/`](../kmp-wgpu-surface/) | Present |
 | [`kmp-wgpu-native/`](../kmp-wgpu-native/) | Rust · 各端产物 |
 | [roadmap](roadmap-wgpu-primitives.md) | 切片 SoT |
+| [device-check-list-0.8](device-check-list-0.8.md) | tip 0.8 门禁 |
+| [idl-coverage](idl-coverage.md) | IDL 账本 |
 | [adr/](adr/) | ADR 索引 |
 | 根 [README](../README.md) | 路人 |
 | [CONTRIBUTING](../CONTRIBUTING.md) | 维护 / 发版 |

@@ -718,6 +718,8 @@ object OhosWgpuPlatform : WgpuPlatform {
         }.ifBlank { "wgpu-m0" }
     }
 
+    override fun surfaceBackendId(surfaceHandle: WgpuHandle): String = backendId(surfaceHandle)
+
     fun lastErrorCode(handle: WgpuHandle): String {
         if (handle == 0L) return ""
         return readCStringBuf { buf, len ->

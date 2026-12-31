@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### 0.8 · Engine-HDR（ADR 0010 · Wave A 可用）
+### 0.8 · Engine-HDR（ADR 0010 · Wave A tip 可用）
 
 - [BREAK] Encoder ops **version=6 唯一**（增 `COPY_TEXTURE_TO_TEXTURE=16` / `WRITE_TIMESTAMP=17`；拒收 v5）
 - [ADD] `TextureFormat.RGBA16_FLOAT` / `DEPTH32_FLOAT` / `RG11B10_UFLOAT`；管线闸门允许 HDR 色 + DEPTH32 depthStencil
@@ -12,16 +12,18 @@
 - [ADD] `BufferUsage.QUERY_RESOLVE`；`SurfaceDevice.createQuerySet` / `resolveQuerySet`；Present `mapRead`；`timestampPeriod` / `timestampPeriodNs`
 - [ADD] `CommandEncoder.copyTextureToTexture`；`generateMipmap`（半尺寸 1:1 blit，非滤波）
 - [ADD] `QuerySet` / `Device.createQuerySet` / `resolveQuerySet` / `CommandEncoder.writeTimestamp`（需 `TIMESTAMP_QUERY`；缺 feature 抛错，上层可 NaN）
-- [NOTE] 发版前须重跑 `kmp-wgpu-native/build-*.sh` 并入库各端产物；H5 wasm 胶水若无 Query/ViewEx 导出则该端能力仍 BLOCKED
+- [ADD] `SurfaceDevice.backendId` / `WgpuPlatform.surfaceBackendId`（Present 后端标签，供上层 GLES 安全回退）
+- [MODIFY] Android Present：**分后端单独尝试**，顺序固定 **先 Vulkan，失败再 GL**（勿 `VULKAN|GL` 联合枚举；部分 Mali 联合枚举会 SIGSEGV）
+- [NOTE] tip 文档水位已抬到 **0.8**；渠道包（Maven/npm/ohpm/Pod）仍未发 0.8；发版前须重跑各端 `build-*.sh` 并入库。H5 若无 Query/ViewEx 导出则该端能力仍 BLOCKED
 
-### 既有 tip
+### 既有 tip（含 0.7 substrate 与 Present 细资源）
 
 - [ADD] Present Session 细资源：`FineGpu` + `handle_kind` 分流；`SurfaceDevice.createBuffer/Texture/ShaderModule/BindGroup*/Pipeline*/writeBuffer`（与离屏同形子集）
 - [ADD] Android JNI / iOS·Ohos C：Present handle 可走 create_*（勿误 `from_headless`）
 - [MODIFY] `Buffer`/`Texture`/`ShaderModule`/`BindGroup*`/`PipelineLayout`/`RenderPipeline` 归属改为 `FineGpuOwner`（离屏兼容 `device` getter）
 - [MODIFY] H5 wasm glue 入库 SoT 仅 `kmp-wgpu-native/npm/`；删除 `kmp-wgpu/src/jsMain/resources/kmp-wgpu-native/` 重复副本；`build-wasm.sh/.ps1` 默认只写 npm（可选 `HOLM_H5_RES`）
 - [MODIFY] `.gitattributes`：`kmp_wgpu_native.js` 标 `linguist-generated`（语言条不计生成胶水）
-- [NOTE] Android native 已重编入库 jniLibs（tip）；iOS/Ohos/wasm 发版前仍须 `build-*.sh`
+- [NOTE] Android native tip 已重编入库 jniLibs；iOS/Ohos/wasm 发版前仍须 `build-*.sh`
 
 ## 0.7.0 — 2026-12-28
 

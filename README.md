@@ -36,7 +36,7 @@ kmp-wgpu / kmp-wgpu-surface
     ▼
 kmp_wgpu_native（Rust + wgpu 30）
     │
-    ├─ Android ──► Vulkan 或 GLES（视驱动 / 机型）
+    ├─ Android ──► 先 Vulkan，失败再 GLES（分后端尝试）
     ├─ iOS ──────► Metal
     ├─ 鸿蒙 ─────► 当前主路径 GLES（EGL + XComponent）
     └─ H5 ───────► WebGPU，否则 WebGL2（Fullscreen；Model 仅 WebGPU）
@@ -44,7 +44,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 
 ---
 
-## 本库交到哪一步？（tip 0.7 · 公开发或仍 0.6.1）
+## 本库交到哪一步？（tip 0.8 · 公开发或仍 0.6.1）
 
 | 场景 | 状态 | 说明 |
 |---|---|---|
@@ -52,7 +52,8 @@ kmp_wgpu_native（Rust + wgpu 30）
 | 细 Present（getCurrentTexture → encode → present） | **已有** | 0.5 · ADR 0006；与糖互斥可切换 |
 | `availableFeatures` / `limits`（超限诚实失败） | **已有** | 0.6 · ADR 0007 |
 | 按表开启 `requiredFeatures` | **已有** | 0.6.1 · ADR 0008；糖不透传 |
-| **depth + Instance（引擎地板）** | **tip 0.7** | ADR 0009；ops v5 · ABI 3；Sample 见 guide |
+| depth + Instance（引擎地板） | **已有（tip）** | 0.7 · ADR 0009；含于 tip |
+| **Engine-HDR（中间缓冲 / cube / Query）** | **tip 0.8** | ADR 0010；ops **v6** · ABI 3 加法；见 guide |
 | 全屏片元 / 网格 Present / 无窗口回读糖 | **已有** | FullscreenPass · ModelPass · ComputeReadback |
 | 上层 3D 引擎 | **另仓** | [`kmp-scene-3d`](../kmp-scene-3d) |
 | `optionalFeatures` / 真 Adapter / IDL~95% | **规划中** | 另波；账本 [idl-coverage.md](docs/idl-coverage.md) |
@@ -69,7 +70,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 
 | 端 | 本仓常见情况 | 备注 |
 |---|---|---|
-| **Android** | Vulkan 或 OpenGL ES | 开启 `VULKAN \| GL`；真机常优先 Vulkan |
+| **Android** | Vulkan 或 OpenGL ES | **分后端尝试**：先 Vulkan，失败再 GL（勿联合枚举）；以 `backendId()` / `SurfaceDevice.backendId` 为准 |
 | **iOS** | Metal | 绑 `CAMetalLayer` |
 | **鸿蒙** | OpenGL ES（EGL + XComponent） | Mate 60 Pro 实测 GLES3；Vulkan 建 surface 常失败 → 回退 GLES |
 | **H5** | WebGPU，否则 WebGL2 | ModelPass **仅 WebGPU**；无则 create 失败 |
@@ -87,7 +88,7 @@ kmp_wgpu_native（Rust + wgpu 30）
 |---|---|---|
 | **kmp-wgpu** | `…:kmp-wgpu:0.6.1` | 细 API Device…caps / `requiredFeatures`；ComputeReadback 糖 |
 | **kmp-wgpu-surface** | `…:kmp-wgpu-surface:0.6.1` | `*Surfaces`、FullscreenPass、ModelPass、细 Present |
-| **kmp-wgpu-native** | 按端 `.so` / Pod / ohpm / npm | Rust 运行时 ABI 2（Fullscreen / Model **分表**） |
+| **kmp-wgpu-native** | 按端 `.so` / Pod / ohpm / npm | Rust 运行时：渠道 **ABI 2（0.6.1）**；tip **ABI 3**（Fullscreen / Model **分表**） |
 
 ```kotlin
 repositories { mavenCentral() }
@@ -189,7 +190,9 @@ println(pass.backendId())
 
 ---
 
-## 能力矩阵（0.6.1）
+## 能力矩阵
+
+**公开发 0.6.1**（下表）；**tip 0.8** 另含 depth/Instance、HDR 格式、T→T、cube/array、Query、`generateMipmap`（半尺寸 blit）——须本地 `includeBuild` / tip native，渠道包待发。
 
 | | Android | iOS | 鸿蒙 | H5 |
 |---|---|---|---|---|
@@ -198,6 +201,7 @@ println(pass.backendId())
 | FullscreenPass | ✅ | ✅ | ✅ | ✅ |
 | 细 Present（0.5） | ✅ | ✅ | ✅ | ✅ |
 | ModelPass | ✅ | ✅ | ✅ | ✅（仅 WebGPU） |
+| tip 0.7–0.8（depth / HDR / Query…） | tip | tip | tip | tip（部分导出待齐） |
 | 缺 native | 失败可见 | 失败可见 | 失败可见 | 失败可见 |
 
 ---
@@ -214,7 +218,7 @@ A. **0.6.1** 是细 API 线首发渠道包（含 ModelPass · ABI 2）。**0.1.0
 A. **不能。** 分表创建。色域：优先非 sRGB surface；baseColor `Rgba8Unorm`。
 
 **Q. 鸿蒙 / Android 是不是一定 Vulkan？**  
-A. **以 `backendId()` 为准。** 鸿蒙主路径常为 GLES；Android 可能 Vulkan 或 GLES。
+A. **以 `backendId()` / `SurfaceDevice.backendId` 为准。** 鸿蒙主路径常为 GLES；Android Present **先试 Vulkan，失败再 GL**（分后端，非联合枚举）。
 
 ---
 
@@ -228,6 +232,7 @@ A. **以 `backendId()` 为准。** 鸿蒙主路径常为 GLES；Android 可能 V
 | [`sample/`](sample/) | 冒烟入口 |
 | [docs/guide.md](docs/guide.md) | 接入手册 |
 | [docs/roadmap-wgpu-primitives.md](docs/roadmap-wgpu-primitives.md) | 原语 Roadmap |
+| [docs/device-check-list-0.8.md](docs/device-check-list-0.8.md) | tip 0.8 四端门禁 |
 | [docs/adr/](docs/adr/) | 切片 ADR |
 | [CHANGELOG.md](CHANGELOG.md) | 版本与渠道 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 构建 / 发版 |

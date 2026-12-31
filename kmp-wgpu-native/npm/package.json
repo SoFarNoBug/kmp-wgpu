@@ -1,7 +1,7 @@
 {
   "name": "@sofarnobug/kmp-wgpu-native",
   "version": "0.7.0",
-  "description": "Browser wasm glue for kmp-wgpu 0.7.0 (ABI 3 · ops v5): fine Device API + depth/Instance, Present, ComputeReadback / Fullscreen / ModelPass",
+  "description": "Browser wasm glue for kmp-wgpu tip 0.8 (ABI 3 · ops v6 · Engine-HDR): fine Device API + depth/Instance/HDR/Query, Present, ComputeReadback / Fullscreen / ModelPass. Channel package version may still lag until 0.8.0 publish.",
   "main": "kmp_wgpu_native.js",
   "files": [
     "kmp_wgpu_native.js",
