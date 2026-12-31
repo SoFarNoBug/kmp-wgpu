@@ -34,6 +34,8 @@ pub(super) fn op_destroy_buffer(args: &Val) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn op_buffer_map_read(args: &Val) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    { return Err("mapAsync: use kmp_wgpu_idl_call_async on wasm32".into()); }
     let device_h = args.handle_field("device").ok_or("mapRead: missing device")?;
     let dev = unsafe { get::<IdlDevice>(device_h, Kind::Device)? };
     let buf_h = args.handle_field("buffer").ok_or("mapRead: missing buffer")?;
@@ -46,8 +48,8 @@ pub(super) fn op_buffer_map_read(args: &Val) -> Result<Vec<u8>, String> {
     buf.slice(offset..end).map_async(mode, move |res| {
         let _ = tx.send(res.map_err(|e| format!("mapAsync failed: {e}")));
     });
-    let res = pollster::block_on(async {
-        let _ = dev.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+    let res = block_on_native(async {
+        poll_wait(dev);
         rx.recv().map_err(|_| "mapAsync callback dropped".to_string())?
     });
     if let Err(e) = res {
@@ -247,9 +249,11 @@ pub(super) fn op_destroy_shader_module(args: &Val) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn op_shader_get_compilation_info(args: &Val) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    { return Err("getCompilationInfo: use kmp_wgpu_idl_call_async on wasm32".into()); }
     let h = args.handle_field("module").ok_or("getCompilationInfo: missing module")?;
     let module = unsafe { get::<wgpu::ShaderModule>(h, Kind::ShaderModule)? };
-    let info = pollster::block_on(module.get_compilation_info());
+    let info = block_on_native(module.get_compilation_info());
     Ok(ok_response(|w| {
         w.begin_dict(1);
         w.key("messages");

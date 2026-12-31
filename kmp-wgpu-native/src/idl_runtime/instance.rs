@@ -4,13 +4,15 @@ use crate::idl_convert as cv;
 use crate::idl_features;
 
 pub(super) fn op_request_adapter(args: &Val) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    { return Err("requestAdapter: use kmp_wgpu_idl_call_async on wasm32".into()); }
     let instance = idl_instance();
     let power = match args.str_field("powerPreference") {
         Some(p) => cv::power_preference(p)?,
         None => wgpu::PowerPreference::HighPerformance,
     };
     let fallback = args.bool_field("forceFallbackAdapter").unwrap_or(false);
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+    let adapter = block_on_native(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: power,
         compatible_surface: None,
         force_fallback_adapter: fallback,
@@ -94,6 +96,8 @@ pub(super) fn apply_required_limits(limits: &mut wgpu::Limits, val: Option<&Val>
 }
 
 pub(super) fn op_adapter_request_device(args: &Val) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    { return Err("requestDevice: use kmp_wgpu_idl_call_async on wasm32".into()); }
     let adapter_h = args.handle_field("adapter").ok_or("requestDevice: missing adapter")?;
     let adapter = unsafe { get::<IdlAdapter>(adapter_h, Kind::Adapter)? };
     let mut required_names: Vec<String> = Vec::new();
@@ -107,7 +111,7 @@ pub(super) fn op_adapter_request_device(args: &Val) -> Result<Vec<u8>, String> {
     let required = idl_features::resolve_required_features(adapter.adapter.features(), &required_names)?;
     let mut limits = adapter.adapter.limits();
     apply_required_limits(&mut limits, args.field("requiredLimits"))?;
-    let (device, queue) = pollster::block_on(adapter.adapter.request_device(&wgpu::DeviceDescriptor {
+    let (device, queue) = block_on_native(adapter.adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("kmp-wgpu-idl-device"),
         required_features: required,
         required_limits: limits.clone(),

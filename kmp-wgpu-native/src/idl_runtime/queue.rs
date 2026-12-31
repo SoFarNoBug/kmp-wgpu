@@ -62,13 +62,15 @@ pub(super) fn op_queue_submit(args: &Val) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn op_queue_on_submitted_work_done(args: &Val) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    { return Err("onSubmittedWorkDone: use kmp_wgpu_idl_call_async on wasm32".into()); }
     let device_h = args.handle_field("device").ok_or("onSubmittedWorkDone: missing device")?;
     let dev = unsafe { get::<IdlDevice>(device_h, Kind::Device)? };
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     dev.queue.on_submitted_work_done(move || {
         let _ = tx.send(());
     });
-    let _ = dev.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+    poll_wait(dev);
     let _ = rx.recv();
     Ok(ok_response(|w| w.begin_dict(0)))
 }

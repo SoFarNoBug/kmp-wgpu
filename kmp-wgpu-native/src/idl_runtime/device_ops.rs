@@ -7,7 +7,7 @@ pub(super) fn op_device_destroy(args: &Val) -> Result<Vec<u8>, String> {
     let h = args.handle_field("device").ok_or("destroy: missing device")?;
     let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
     dev.device.destroy();
-    let _ = dev.device.poll(wgpu::PollType::Poll);
+    poll_once(dev);
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -39,7 +39,7 @@ pub(super) fn op_pipeline_get_bgl(args: &Val) -> Result<Vec<u8>, String> {
 pub(super) fn op_device_poll_lost(args: &Val) -> Result<Vec<u8>, String> {
     let h = args.handle_field("device").ok_or("pollLost: missing device")?;
     let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
-    let _ = dev.device.poll(wgpu::PollType::Poll);
+    poll_once(dev);
     let info = dev.lost_info.lock().unwrap_or_else(|e| e.into_inner()).clone();
     Ok(ok_response(|w| {
         w.begin_dict(1);
@@ -58,7 +58,7 @@ pub(super) fn op_device_poll_lost(args: &Val) -> Result<Vec<u8>, String> {
 pub(super) fn op_device_take_uncaptured(args: &Val) -> Result<Vec<u8>, String> {
     let h = args.handle_field("device").ok_or("takeUncaptured: missing device")?;
     let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
-    let _ = dev.device.poll(wgpu::PollType::Poll);
+    poll_once(dev);
     let first = {
         let mut q = dev.uncaptured.lock().unwrap_or_else(|e| e.into_inner());
         if q.is_empty() { None } else { Some(q.remove(0)) }
@@ -92,6 +92,8 @@ pub(super) fn op_push_error_scope(args: &Val) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn op_pop_error_scope(args: &Val) -> Result<Vec<u8>, String> {
+    #[cfg(target_arch = "wasm32")]
+    { return Err("popErrorScope: use kmp_wgpu_idl_call_async on wasm32".into()); }
     let h = args.handle_field("device").ok_or("popErrorScope: missing device")?;
     let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
     let guard = dev
@@ -100,8 +102,8 @@ pub(super) fn op_pop_error_scope(args: &Val) -> Result<Vec<u8>, String> {
         .pop()
         .ok_or("popErrorScope: error scope stack is empty")?;
     let fut = guard.pop();
-    let _ = dev.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
-    let err = pollster::block_on(fut);
+    poll_wait(dev);
+    let err = block_on_native(fut);
     Ok(ok_response(|w| {
         w.begin_dict(1);
         w.key("error");

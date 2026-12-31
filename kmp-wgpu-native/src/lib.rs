@@ -14,7 +14,7 @@ mod idl_convert;
 #[cfg(feature = "wgpu_backend")]
 mod idl_features;
 
-#[cfg(all(feature = "wgpu_backend", not(target_arch = "wasm32")))]
+#[cfg(feature = "wgpu_backend")]
 mod idl_runtime;
 
 #[cfg(all(target_os = "android", feature = "wgpu_backend"))]

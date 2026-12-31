@@ -597,10 +597,58 @@ fn wgpu_error_parts(e: &wgpu::Error) -> (&'static str, String) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static IDL_INSTANCE: std::sync::OnceLock<wgpu::Instance> = std::sync::OnceLock::new();
 
-fn idl_instance() -> &'static wgpu::Instance {
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn idl_instance() -> &'static wgpu::Instance {
     IDL_INSTANCE.get_or_init(new_headless_instance)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn idl_instance() -> &'static wgpu::Instance {
+    use std::cell::RefCell;
+    thread_local! {
+        static INSTANCE: RefCell<Option<&'static wgpu::Instance>> = const { RefCell::new(None) };
+    }
+    INSTANCE.with(|cell| {
+        let mut b = cell.borrow_mut();
+        if b.is_none() {
+            *b = Some(Box::leak(Box::new(new_headless_instance())));
+        }
+        b.unwrap()
+    })
+}
+
+/// Native blocking helper for WebGPU Promise operations. On wasm32 this is unreachable:
+/// the bridge must call `kmp_wgpu_idl_call_async` for the async ops (1, 2, 12, 28, 51, 63).
+#[inline]
+pub(super) fn block_on_native<F: std::future::Future>(f: F) -> F::Output {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        pollster::block_on(f)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        drop(f);
+        panic!("blocking future on wasm32 is unsupported; use kmp_wgpu_idl_call_async")
+    }
+}
+
+#[inline]
+pub(super) fn poll_once(dev: &IdlDevice) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = dev.device.poll(wgpu::PollType::Poll);
+    #[cfg(target_arch = "wasm32")]
+    let _ = dev;
+}
+
+#[inline]
+pub(super) fn poll_wait(dev: &IdlDevice) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = dev.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+    #[cfg(target_arch = "wasm32")]
+    let _ = dev;
 }
 
 mod instance;
@@ -609,6 +657,8 @@ mod device_ops;
 mod resources;
 mod queue;
 mod batch;
+#[cfg(target_arch = "wasm32")]
+mod wasm_ops;
 mod bundle;
 mod encoder;
 mod compute_pass;
@@ -777,6 +827,21 @@ pub extern "C" fn kmp_wgpu_idl_free(ptr: *mut u8, len: u32) {
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn kmp_wgpu_idl_call(op: u32, args: &[u8]) -> Vec<u8> {
-    call_raw(op, args)
+pub fn kmp_wgpu_idl_call(op: u32, args: Vec<u8>) -> Vec<u8> {
+    call_raw(op, &args)
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub async fn kmp_wgpu_idl_call_async(op: u32, args: Vec<u8>) -> Vec<u8> {
+    wasm_ops::call_async(op, args).await
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn kmp_wgpu_idl_canvas_create_web(canvas: web_sys::HtmlCanvasElement, width: u32, height: u32) -> u64 {
+    match wasm_ops::register_canvas_from_web(canvas, width, height) {
+        Ok(h) => h,
+        Err(_) => 0,
+    }
 }
