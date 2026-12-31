@@ -40,6 +40,8 @@ pub const OP_CREATE_BIND_GROUP: u32 = 34;
 pub const OP_DESTROY_BIND_GROUP: u32 = 35;
 pub const OP_CREATE_COMPUTE_PIPELINE: u32 = 36;
 pub const OP_DESTROY_COMPUTE_PIPELINE: u32 = 37;
+pub const OP_CREATE_RENDER_PIPELINE: u32 = 38;
+pub const OP_DESTROY_RENDER_PIPELINE: u32 = 39;
 pub const OP_CREATE_QUERY_SET: u32 = 40;
 pub const OP_DESTROY_QUERY_SET: u32 = 41;
 pub const OP_IMPORT_EXTERNAL_TEXTURE: u32 = 42;
@@ -69,6 +71,21 @@ pub const OP_PASS_PUSH_DEBUG_GROUP: u32 = 85;
 pub const OP_PASS_POP_DEBUG_GROUP: u32 = 86;
 pub const OP_PASS_INSERT_DEBUG_MARKER: u32 = 87;
 
+pub const OP_RP_SET_VIEWPORT: u32 = 100;
+pub const OP_RP_SET_SCISSOR_RECT: u32 = 101;
+pub const OP_RP_SET_VERTEX_BUFFER: u32 = 102;
+pub const OP_RP_SET_INDEX_BUFFER: u32 = 103;
+pub const OP_RP_DRAW: u32 = 104;
+pub const OP_RP_DRAW_INDEXED: u32 = 105;
+pub const OP_RP_DRAW_INDIRECT: u32 = 106;
+pub const OP_RP_DRAW_INDEXED_INDIRECT: u32 = 107;
+pub const OP_RP_SET_BLEND_CONSTANT: u32 = 108;
+pub const OP_RP_SET_STENCIL_REFERENCE: u32 = 109;
+pub const OP_RP_BEGIN_OCCLUSION_QUERY: u32 = 110;
+pub const OP_RP_END_OCCLUSION_QUERY: u32 = 111;
+pub const OP_RP_EXECUTE_BUNDLES: u32 = 112;
+pub const OP_PASS_SET_IMMEDIATES: u32 = 113;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Adapter,
@@ -82,6 +99,7 @@ enum Kind {
     PipelineLayout,
     BindGroup,
     ComputePipeline,
+    RenderPipeline,
     QuerySet,
     Encoder,
     CommandBuffer,
@@ -140,6 +158,7 @@ struct IdlEncoder {
     device: u64,
     cmds: Vec<EncCmd>,
     open_compute: Option<ComputePassData>,
+    open_render: Option<RenderPassData>,
 }
 
 #[derive(Default)]
@@ -209,13 +228,56 @@ enum ComputeCmd {
     End,
 }
 
-struct RenderCmd {
-    kind: u8,
+struct RenderPassData {
+    color_attachments: Vec<ColorAttData>,
+    depth_stencil: Option<DepthStencilAttData>,
+    occlusion_query_set: Option<u64>,
+    timestamp_writes: Option<TimestampWritesData>,
+    cmds: Vec<RenderCmdData>,
 }
 
-struct RenderPassData {
-    desc: Val,
-    cmds: Vec<RenderCmd>,
+struct ColorAttData {
+    view: u64,
+    resolve_view: Option<u64>,
+    depth_slice: Option<u32>,
+    clear: Option<[f64; 4]>, // None = load
+    discard: bool,
+}
+
+struct DepthStencilAttData {
+    view: u64,
+    /// (is_clear, clear_value, store)
+    depth: Option<(bool, f32, bool)>,
+    /// (is_clear, clear_value, store)
+    stencil: Option<(bool, u32, bool)>,
+}
+
+struct BufferBindingData {
+    buffer: u64,
+    offset: u64,
+    size: Option<u64>,
+}
+
+enum RenderCmdData {
+    SetPipeline(u64),
+    SetBindGroup { index: u32, group: Option<u64>, offsets: Vec<u32> },
+    SetVertexBuffer { slot: u32, buffer: Option<u64>, offset: u64, size: Option<u64> },
+    SetIndexBuffer { buffer: u64, format: wgpu::IndexFormat, offset: u64, size: Option<u64> },
+    Draw { vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32 },
+    DrawIndexed { index_count: u32, instance_count: u32, first_index: u32, base_vertex: i32, first_instance: u32 },
+    DrawIndirect { buffer: u64, offset: u64 },
+    DrawIndexedIndirect { buffer: u64, offset: u64 },
+    SetViewport { x: f32, y: f32, w: f32, h: f32, min_depth: f32, max_depth: f32 },
+    SetScissorRect { x: u32, y: u32, w: u32, h: u32 },
+    SetBlendConstant(wgpu::Color),
+    SetStencilReference(u32),
+    BeginOcclusionQuery(u32),
+    EndOcclusionQuery,
+    ExecuteBundles(Vec<u64>),
+    SetImmediates { offset: u32, data: Vec<u8> },
+    PushDebugGroup(String),
+    PopDebugGroup,
+    InsertDebugMarker(String),
 }
 
 #[derive(Clone)]
@@ -1134,7 +1196,7 @@ fn op_queue_on_submitted_work_done(args: &Val) -> Result<Vec<u8>, String> {
 fn op_encoder_create(args: &Val) -> Result<Vec<u8>, String> {
     let device_h = args.handle_field("device").ok_or("createCommandEncoder: missing device")?;
     let _ = unsafe { get::<IdlDevice>(device_h, Kind::Device)? };
-    let enc = IdlEncoder { device: device_h, cmds: Vec::new(), open_compute: None };
+    let enc = IdlEncoder { device: device_h, cmds: Vec::new(), open_compute: None, open_render: None };
     let id = register(Box::new(enc), Kind::Encoder);
     Ok(ok_response(|w| {
         w.begin_dict(1);
@@ -1155,11 +1217,8 @@ fn parse_timestamp_writes(v: Option<&Val>) -> Result<Option<TimestampWritesData>
 fn op_encoder_begin_compute_pass(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("beginComputePass: missing encoder")?;
     let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    if enc.open_compute.is_some() || !enc.cmds.is_empty() && false {
-        return Err("beginComputePass: pass already open".into());
-    }
-    if enc.open_compute.is_some() {
-        return Err("beginComputePass: pass already open".into());
+    if enc.open_compute.is_some() || enc.open_render.is_some() {
+        return Err("beginComputePass: another pass is already open".into());
     }
     let desc = args.field("descriptor");
     let ts = desc.and_then(|d| d.field("timestampWrites")).map(Some).unwrap_or(None);
@@ -1186,8 +1245,8 @@ unsafe fn get_mut<'a, T>(h: u64, kind: Kind) -> Result<&'a mut T, String> {
 fn op_encoder_finish(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("finish: missing encoder")?;
     let mut enc = unsafe { take::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    if enc.open_compute.is_some() {
-        return Err("finish: compute pass is still open".into());
+    if enc.open_compute.is_some() || enc.open_render.is_some() {
+        return Err("finish: a pass is still open".into());
     }
     let dev = unsafe { get::<IdlDevice>(enc.device, Kind::Device)? };
     let mut ce = dev.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kmp-wgpu-idl") });
@@ -1196,7 +1255,9 @@ fn op_encoder_finish(args: &Val) -> Result<Vec<u8>, String> {
             EncCmd::BeginComputePass(pass) => {
                 replay_compute_pass(&mut ce, &pass)?;
             }
-            EncCmd::BeginRenderPass(_) => return Err("render pass replay not wired".into()),
+            EncCmd::BeginRenderPass(pass) => {
+                replay_render_pass(&mut ce, &pass)?;
+            }
             EncCmd::CopyBufferToBuffer { src, src_offset, dst, dst_offset, size } => {
                 let s = unsafe { get::<wgpu::Buffer>(src, Kind::Buffer)? };
                 let d = unsafe { get::<wgpu::Buffer>(dst, Kind::Buffer)? };
@@ -1332,8 +1393,7 @@ fn op_pass_set_pipeline(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("setPipeline: missing encoder")?;
     let pipe_h = args.handle_field("pipeline").ok_or("setPipeline: missing pipeline")?;
     let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let pass = enc.open_compute.as_mut().ok_or("setPipeline: no open compute pass")?;
-    pass.cmds.push(ComputeCmd::SetPipeline(pipe_h));
+    push_pipeline_pass(enc, pipe_h)?;
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -1348,8 +1408,12 @@ fn op_pass_set_bind_group(args: &Val) -> Result<Vec<u8>, String> {
             offsets.push(o.as_u32().unwrap_or(0));
         }
     }
-    let pass = enc.open_compute.as_mut().ok_or("setBindGroup: no open compute pass")?;
-    pass.cmds.push(ComputeCmd::SetBindGroup { index, group, dynamic_offsets: offsets });
+    if let Some(pass) = enc.open_compute.as_mut() {
+        pass.cmds.push(ComputeCmd::SetBindGroup { index, group, dynamic_offsets: offsets });
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    let rp = open_render_mut(enc, "setBindGroup")?;
+    rp.cmds.push(RenderCmdData::SetBindGroup { index, group, offsets });
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -1378,11 +1442,19 @@ fn op_pass_debug(args: &Val, kind: u8) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("debug: missing encoder")?;
     let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
     let label = args.str_field("label").unwrap_or("").to_string();
-    let pass = enc.open_compute.as_mut().ok_or("debug: no open compute pass")?;
+    if let Some(pass) = enc.open_compute.as_mut() {
+        match kind {
+            0 => pass.cmds.push(ComputeCmd::PushDebugGroup(label)),
+            1 => pass.cmds.push(ComputeCmd::PopDebugGroup),
+            _ => pass.cmds.push(ComputeCmd::InsertDebugMarker(label)),
+        }
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    let rp = open_render_mut(enc, "debug")?;
     match kind {
-        0 => pass.cmds.push(ComputeCmd::PushDebugGroup(label)),
-        1 => pass.cmds.push(ComputeCmd::PopDebugGroup),
-        _ => pass.cmds.push(ComputeCmd::InsertDebugMarker(label)),
+        0 => rp.cmds.push(RenderCmdData::PushDebugGroup(label)),
+        1 => rp.cmds.push(RenderCmdData::PopDebugGroup),
+        _ => rp.cmds.push(RenderCmdData::InsertDebugMarker(label)),
     }
     Ok(ok_response(|w| w.begin_dict(0)))
 }
@@ -1390,9 +1462,654 @@ fn op_pass_debug(args: &Val, kind: u8) -> Result<Vec<u8>, String> {
 fn op_pass_end(args: &Val) -> Result<Vec<u8>, String> {
     let enc_h = args.handle_field("encoder").ok_or("end: missing encoder")?;
     let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
-    let pass = enc.open_compute.take().ok_or("end: no open compute pass")?;
-    enc.cmds.push(EncCmd::BeginComputePass(pass));
+    if let Some(pass) = enc.open_compute.take() {
+        enc.cmds.push(EncCmd::BeginComputePass(pass));
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    if let Some(pass) = enc.open_render.take() {
+        enc.cmds.push(EncCmd::BeginRenderPass(pass));
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    Err("end: no pass is open".into())
+}
+
+
+fn parse_color(v: Option<&Val>) -> [f64; 4] {
+    match v {
+        Some(val) => {
+            if let Some(list) = val.as_list() {
+                let mut out = [0.0; 4];
+                for (i, item) in list.iter().take(4).enumerate() {
+                    out[i] = item.as_f64().unwrap_or(0.0);
+                }
+                out
+            } else {
+                [
+                    val.f64_field("r").unwrap_or(0.0),
+                    val.f64_field("g").unwrap_or(0.0),
+                    val.f64_field("b").unwrap_or(0.0),
+                    val.f64_field("a").unwrap_or(1.0),
+                ]
+            }
+        }
+        None => [0.0, 0.0, 0.0, 0.0],
+    }
+}
+
+fn parse_blend_component(v: &Val) -> Result<wgpu::BlendComponent, String> {
+    Ok(wgpu::BlendComponent {
+        src_factor: cv::blend_factor(v.str_field("srcFactor").unwrap_or("one"))?,
+        dst_factor: cv::blend_factor(v.str_field("dstFactor").unwrap_or("zero"))?,
+        operation: cv::blend_operation(v.str_field("operation").unwrap_or("add"))?,
+    })
+}
+
+fn parse_color_target(v: &Val) -> Result<wgpu::ColorTargetState, String> {
+    let format = cv::texture_format(v.str_field("format").ok_or("color target: missing format")?)?;
+    let blend = if let Some(b) = v.field("blend") {
+        let color = parse_blend_component(b.field("color").ok_or("blend: missing color")?)?;
+        let alpha = parse_blend_component(b.field("alpha").ok_or("blend: missing alpha")?)?;
+        Some(wgpu::BlendState { color, alpha })
+    } else {
+        None
+    };
+    let write_mask = wgpu::ColorWrites::from_bits_truncate(v.u32_field("writeMask").unwrap_or(0xF));
+    Ok(wgpu::ColorTargetState { format, blend, write_mask })
+}
+
+fn parse_stencil_face(v: Option<&Val>) -> Result<wgpu::StencilFaceState, String> {
+    let Some(v) = v else { return Ok(wgpu::StencilFaceState::IGNORE) };
+    if let Val::Null = v { return Ok(wgpu::StencilFaceState::IGNORE); }
+    Ok(wgpu::StencilFaceState {
+        compare: cv::compare_function(v.str_field("compare").unwrap_or("always"))?,
+        fail_op: cv::stencil_operation(v.str_field("failOp").unwrap_or("keep"))?,
+        depth_fail_op: cv::stencil_operation(v.str_field("depthFailOp").unwrap_or("keep"))?,
+        pass_op: cv::stencil_operation(v.str_field("passOp").unwrap_or("keep"))?,
+    })
+}
+
+fn parse_depth_stencil(v: &Val) -> Result<wgpu::DepthStencilState, String> {
+    let format = cv::texture_format(v.str_field("format").ok_or("depthStencil: missing format")?)?;
+    let depth_write_enabled = v.bool_field("depthWriteEnabled");
+    let depth_compare = match v.str_field("depthCompare") {
+        Some(s) => Some(cv::compare_function(s)?),
+        None => None,
+    };
+    let front = parse_stencil_face(v.field("stencilFront"))?;
+    let back = parse_stencil_face(v.field("stencilBack"))?;
+    let read_mask = v.u32_field("stencilReadMask").unwrap_or(0xFFFF_FFFF);
+    let write_mask = v.u32_field("stencilWriteMask").unwrap_or(0xFFFF_FFFF);
+    let bias = wgpu::DepthBiasState {
+        constant: v.u32_field("depthBias").unwrap_or(0) as i32,
+        slope_scale: v.f64_field("depthBiasSlopeScale").unwrap_or(0.0) as f32,
+        clamp: v.f64_field("depthBiasClamp").unwrap_or(0.0) as f32,
+    };
+    Ok(wgpu::DepthStencilState {
+        format,
+        depth_write_enabled,
+        depth_compare,
+        stencil: wgpu::StencilState { front, back, read_mask, write_mask },
+        bias,
+    })
+}
+
+fn parse_constants_owned(stage: &Val) -> Vec<(String, f64)> {
+    let mut out = Vec::new();
+    if let Some(Val::Dict(entries)) = stage.field("constants") {
+        for (k, v) in entries {
+            if let Some(f) = v.as_f64() {
+                out.push((k.clone(), f));
+            }
+        }
+    }
+    out
+}
+
+fn parse_entry_point(v: Option<&str>) -> Option<&str> {
+    v.filter(|s| !s.is_empty())
+}
+
+fn op_create_render_pipeline(args: &Val) -> Result<Vec<u8>, String> {
+    let device_h = args.handle_field("device").ok_or("createRenderPipeline: missing device")?;
+    let dev = unsafe { get::<IdlDevice>(device_h, Kind::Device)? };
+    let desc = args.field("descriptor").ok_or("createRenderPipeline: missing descriptor")?;
+    let layout = match desc.field("layout") {
+        Some(Val::Handle(h)) => Some(unsafe { get::<wgpu::PipelineLayout>(*h, Kind::PipelineLayout)? }),
+        _ => None,
+    };
+    let vertex = desc.field("vertex").ok_or("render pipeline: missing vertex")?;
+    let v_module_h = vertex.handle_field("module").ok_or("vertex: missing module")?;
+    let v_module = unsafe { get::<wgpu::ShaderModule>(v_module_h, Kind::ShaderModule)? };
+    let v_entry = vertex.str_field("entryPoint");
+    let v_consts = parse_constants_owned(vertex);
+    let v_const_refs: Vec<(&str, f64)> = v_consts.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    // buffers
+    let mut vbuf_parsed: Vec<Option<(u64, wgpu::VertexStepMode, Vec<wgpu::VertexAttribute>)>> = Vec::new();
+    if let Some(list) = vertex.field("buffers").and_then(|v| v.as_list()) {
+        for b in list {
+            if matches!(b, Val::Null) {
+                vbuf_parsed.push(None);
+                continue;
+            }
+            let stride = b.u64_field("arrayStride").unwrap_or(0);
+            let step = cv::vertex_step_mode(b.str_field("stepMode").unwrap_or("vertex"))?;
+            let mut attrs = Vec::new();
+            if let Some(al) = b.field("attributes").and_then(|v| v.as_list()) {
+                for a in al {
+                    attrs.push(wgpu::VertexAttribute {
+                        format: cv::vertex_format(a.str_field("format").ok_or("vertex attribute: format")?)?,
+                        offset: a.u64_field("offset").unwrap_or(0),
+                        shader_location: a.u32_field("shaderLocation").unwrap_or(0),
+                    });
+                }
+            }
+            vbuf_parsed.push(Some((stride, step, attrs)));
+        }
+    }
+    let vbuf_layouts: Vec<Option<wgpu::VertexBufferLayout>> = vbuf_parsed
+        .iter()
+        .map(|p| {
+            p.as_ref().map(|(stride, step, attrs)| wgpu::VertexBufferLayout {
+                array_stride: *stride,
+                step_mode: *step,
+                attributes: attrs.as_slice(),
+            })
+        })
+        .collect();
+
+    let prim_val = desc.field("primitive");
+    let primitive = wgpu::PrimitiveState {
+        topology: cv::primitive_topology(prim_val.and_then(|p| p.str_field("topology")).unwrap_or("triangle-list"))?,
+        strip_index_format: match prim_val.and_then(|p| p.str_field("stripIndexFormat")) {
+            Some(s) => Some(cv::index_format(s)?),
+            None => None,
+        },
+        front_face: cv::front_face(prim_val.and_then(|p| p.str_field("frontFace")).unwrap_or("ccw"))?,
+        cull_mode: cv::cull_mode(prim_val.and_then(|p| p.str_field("cullMode")).unwrap_or("none"))?,
+        unclipped_depth: prim_val.and_then(|p| p.bool_field("unclippedDepth")).unwrap_or(false),
+        polygon_mode: wgpu::PolygonMode::Fill,
+        conservative: false,
+    };
+    let ms_val = desc.field("multisample");
+    let multisample = wgpu::MultisampleState {
+        count: ms_val.and_then(|m| m.u32_field("count")).unwrap_or(1),
+        mask: ms_val.and_then(|m| m.u64_field("mask")).unwrap_or(0xFFFF_FFFF) as u64,
+        alpha_to_coverage_enabled: ms_val.and_then(|m| m.bool_field("alphaToCoverageEnabled")).unwrap_or(false),
+    };
+    let depth_stencil = match desc.field("depthStencil") {
+        Some(ds) if !matches!(ds, Val::Null) => Some(parse_depth_stencil(ds)?),
+        _ => None,
+    };
+    // fragment targets
+    let frag_val = desc.field("fragment").filter(|v| !matches!(v, Val::Null));
+    let mut frag_module: Option<&wgpu::ShaderModule> = None;
+    let mut frag_entry: Option<&str> = None;
+    let mut frag_consts: Vec<(String, f64)> = Vec::new();
+    let mut frag_targets: Vec<Option<wgpu::ColorTargetState>> = Vec::new();
+    if let Some(frag) = frag_val {
+        let f_module_h = frag.handle_field("module").ok_or("fragment: missing module")?;
+        frag_module = Some(unsafe { get::<wgpu::ShaderModule>(f_module_h, Kind::ShaderModule)? });
+        frag_entry = frag.str_field("entryPoint");
+        frag_consts = parse_constants_owned(frag);
+        if let Some(list) = frag.field("targets").and_then(|v| v.as_list()) {
+            for t in list {
+                if matches!(t, Val::Null) {
+                    frag_targets.push(None);
+                } else {
+                    frag_targets.push(Some(parse_color_target(t)?));
+                }
+            }
+        }
+    }
+    let label = desc.str_field("label").unwrap_or("kmp-wgpu-render-pipeline").to_string();
+    let frag_const_refs: Vec<(&str, f64)> = frag_consts.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let pipeline = {
+        let vertex_state = wgpu::VertexState {
+            module: v_module,
+            entry_point: parse_entry_point(v_entry),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &v_const_refs,
+                ..Default::default()
+            },
+            buffers: &vbuf_layouts,
+        };
+        let fragment_state = frag_module.map(|module| wgpu::FragmentState {
+            module,
+            entry_point: parse_entry_point(frag_entry),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &frag_const_refs,
+                ..Default::default()
+            },
+            targets: frag_targets.as_slice(),
+        });
+        dev.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(&label),
+            layout,
+            vertex: vertex_state,
+            primitive,
+            depth_stencil,
+            multisample,
+            fragment: fragment_state,
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let id = register(Box::new(pipeline), Kind::RenderPipeline);
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.kv_handle("pipeline", id);
+    }))
+}
+
+fn op_destroy_render_pipeline(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("pipeline").ok_or("destroyRenderPipeline: missing pipeline")?;
+    let _ = unsafe { take::<wgpu::RenderPipeline>(h, Kind::RenderPipeline)? };
     Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn parse_view_handle(v: &Val) -> Result<u64, String> {
+    match v {
+        Val::Handle(h) => Ok(*h),
+        other => {
+            let kind = other.str_field("kind").unwrap_or("texture_view");
+            if kind != "texture_view" {
+                return Err(format!("render attachment requires a TextureView (got {kind})"));
+            }
+            other.handle_field("handle").ok_or("view missing handle".into())
+        }
+    }
+}
+
+fn parse_color_attachment(v: &Val) -> Result<ColorAttData, String> {
+    let view = parse_view_handle(v.field("view").ok_or("color attachment: missing view")?)?;
+    let resolve_view = match v.field("resolveTarget") {
+        Some(rt) if !matches!(rt, Val::Null) => Some(parse_view_handle(rt)?),
+        _ => None,
+    };
+    let load_op = v.str_field("loadOp").unwrap_or("clear");
+    let clear = match load_op {
+        "clear" => Some(parse_color(v.field("clearValue"))),
+        "load" => None,
+        other => return Err(format!("unsupported loadOp: {other}")),
+    };
+    let discard = v.str_field("storeOp").unwrap_or("store") == "discard";
+    Ok(ColorAttData {
+        view,
+        resolve_view,
+        depth_slice: v.u32_field("depthSlice"),
+        clear,
+        discard,
+    })
+}
+
+fn parse_depth_stencil_attachment(v: &Val) -> Result<DepthStencilAttData, String> {
+    let view = parse_view_handle(v.field("view").ok_or("depthStencil attachment: missing view")?)?;
+    let depth = match (v.str_field("depthLoadOp"), v.str_field("depthStoreOp")) {
+        (Some(load), Some(store)) => {
+            let is_clear = match load {
+                "clear" => true,
+                "load" => false,
+                other => return Err(format!("unsupported depthLoadOp: {other}")),
+            };
+            let store_flag = match store {
+                "store" => true,
+                "discard" => false,
+                other => return Err(format!("unsupported depthStoreOp: {other}")),
+            };
+            Some((is_clear, v.f64_field("depthClearValue").unwrap_or(1.0) as f32, store_flag))
+        }
+        (None, None) => None,
+        _ => return Err("depthLoadOp/depthStoreOp must be provided together".into()),
+    };
+    let stencil = match (v.str_field("stencilLoadOp"), v.str_field("stencilStoreOp")) {
+        (Some(load), Some(store)) => {
+            let is_clear = match load {
+                "clear" => true,
+                "load" => false,
+                other => return Err(format!("unsupported stencilLoadOp: {other}")),
+            };
+            let store_flag = match store {
+                "store" => true,
+                "discard" => false,
+                other => return Err(format!("unsupported stencilStoreOp: {other}")),
+            };
+            Some((is_clear, v.u32_field("stencilClearValue").unwrap_or(0), store_flag))
+        }
+        (None, None) => None,
+        _ => return Err("stencilLoadOp/stencilStoreOp must be provided together".into()),
+    };
+    Ok(DepthStencilAttData { view, depth, stencil })
+}
+
+fn op_encoder_begin_render_pass(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("beginRenderPass: missing encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    if enc.open_compute.is_some() || enc.open_render.is_some() {
+        return Err("beginRenderPass: another pass is already open".into());
+    }
+    let desc = args.field("descriptor").ok_or("beginRenderPass: missing descriptor")?;
+    let mut color_attachments = Vec::new();
+    if let Some(list) = desc.field("colorAttachments").and_then(|v| v.as_list()) {
+        for item in list {
+            if matches!(item, Val::Null) {
+                continue;
+            }
+            color_attachments.push(parse_color_attachment(item)?);
+        }
+    }
+    let depth_stencil = match desc.field("depthStencilAttachment") {
+        Some(ds) if !matches!(ds, Val::Null) => Some(parse_depth_stencil_attachment(ds)?),
+        _ => None,
+    };
+    let occlusion_query_set = desc.handle_field("occlusionQuerySet");
+    let timestamp_writes = parse_timestamp_writes(desc.field("timestampWrites"))?;
+    enc.open_render = Some(RenderPassData {
+        color_attachments,
+        depth_stencil,
+        occlusion_query_set,
+        timestamp_writes,
+        cmds: Vec::new(),
+    });
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.kv_handle("encoder", enc_h);
+    }))
+}
+
+fn replay_render_pass(ce: &mut wgpu::CommandEncoder, pass: &RenderPassData) -> Result<(), String> {
+    let view_refs: Vec<&wgpu::TextureView> = pass
+        .color_attachments
+        .iter()
+        .map(|a| unsafe { get::<wgpu::TextureView>(a.view, Kind::TextureView) })
+        .collect::<Result<_, _>>()?;
+    let resolve_refs: Vec<Option<&wgpu::TextureView>> = pass
+        .color_attachments
+        .iter()
+        .map(|a| match a.resolve_view {
+            Some(h) => unsafe { get::<wgpu::TextureView>(h, Kind::TextureView) }.map(Some),
+            None => Ok(None),
+        })
+        .collect::<Result<_, _>>()?;
+    let color_attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = pass
+        .color_attachments
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            Some(wgpu::RenderPassColorAttachment {
+                view: view_refs[i],
+                depth_slice: a.depth_slice,
+                resolve_target: resolve_refs[i],
+                ops: wgpu::Operations {
+                    load: match a.clear {
+                        Some(c) => wgpu::LoadOp::Clear(wgpu::Color { r: c[0], g: c[1], b: c[2], a: c[3] }),
+                        None => wgpu::LoadOp::Load,
+                    },
+                    store: if a.discard { wgpu::StoreOp::Discard } else { wgpu::StoreOp::Store },
+                },
+            })
+        })
+        .collect();
+    let depth_view = pass
+        .depth_stencil
+        .as_ref()
+        .map(|ds| unsafe { get::<wgpu::TextureView>(ds.view, Kind::TextureView) })
+        .transpose()?;
+    let ds_data = pass.depth_stencil.as_ref();
+    let depth_stencil_attachment = match (ds_data, depth_view) {
+        (Some(ds), Some(view)) => Some(wgpu::RenderPassDepthStencilAttachment {
+            view,
+            depth_ops: ds.depth.map(|(is_clear, val, store)| wgpu::Operations {
+                load: if is_clear { wgpu::LoadOp::Clear(val) } else { wgpu::LoadOp::Load },
+                store: if store { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard },
+            }),
+            stencil_ops: ds.stencil.map(|(is_clear, val, store)| wgpu::Operations {
+                load: if is_clear { wgpu::LoadOp::Clear(val) } else { wgpu::LoadOp::Load },
+                store: if store { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard },
+            }),
+        }),
+        _ => None,
+    };
+    let timestamp_writes = match &pass.timestamp_writes {
+        Some(tw) => {
+            let qs = unsafe { get::<wgpu::QuerySet>(tw.query_set, Kind::QuerySet)? };
+            Some(wgpu::RenderPassTimestampWrites {
+                query_set: qs,
+                beginning_of_pass_write_index: tw.begin,
+                end_of_pass_write_index: tw.end,
+            })
+        }
+        None => None,
+    };
+    let occlusion_query_set = match pass.occlusion_query_set {
+        Some(h) => Some(unsafe { get::<wgpu::QuerySet>(h, Kind::QuerySet)? }),
+        None => None,
+    };
+    let desc = wgpu::RenderPassDescriptor {
+        label: Some("kmp-wgpu-idl-render"),
+        color_attachments: &color_attachments,
+        depth_stencil_attachment,
+        timestamp_writes,
+        occlusion_query_set,
+        multiview_mask: None,
+    };
+    let mut rp = ce.begin_render_pass(&desc);
+    for cmd in &pass.cmds {
+        match cmd {
+            RenderCmdData::SetPipeline(h) => {
+                let p = unsafe { get::<wgpu::RenderPipeline>(*h, Kind::RenderPipeline)? };
+                rp.set_pipeline(p);
+            }
+            RenderCmdData::SetBindGroup { index, group, offsets } => {
+                let bg = match group {
+                    Some(h) => Some(unsafe { get::<wgpu::BindGroup>(*h, Kind::BindGroup)? }),
+                    None => None,
+                };
+                rp.set_bind_group(*index, bg, offsets);
+            }
+            RenderCmdData::SetVertexBuffer { slot, buffer, offset, size } => {
+                match buffer {
+                    Some(h) => {
+                        let b = unsafe { get::<wgpu::Buffer>(*h, Kind::Buffer)? };
+                        let end = size.map(|s| offset + s).unwrap_or(b.size());
+                        rp.set_vertex_buffer(*slot, b.slice(*offset..end));
+                    }
+                    None => rp.set_vertex_buffer(*slot, None::<wgpu::BufferSlice<'_>>),
+                }
+            }
+            RenderCmdData::SetIndexBuffer { buffer, format, offset, size } => {
+                let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
+                let end = size.map(|s| offset + s).unwrap_or(b.size());
+                rp.set_index_buffer(b.slice(*offset..end), *format);
+            }
+            RenderCmdData::Draw { vertex_count, instance_count, first_vertex, first_instance } => {
+                rp.draw(*first_vertex..*first_vertex + *vertex_count, *first_instance..*first_instance + *instance_count);
+            }
+            RenderCmdData::DrawIndexed { index_count, instance_count, first_index, base_vertex, first_instance } => {
+                rp.draw_indexed(
+                    *first_index..*first_index + *index_count,
+                    *base_vertex,
+                    *first_instance..*first_instance + *instance_count,
+                );
+            }
+            RenderCmdData::DrawIndirect { buffer, offset } => {
+                let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
+                rp.draw_indirect(b, *offset);
+            }
+            RenderCmdData::DrawIndexedIndirect { buffer, offset } => {
+                let b = unsafe { get::<wgpu::Buffer>(*buffer, Kind::Buffer)? };
+                rp.draw_indexed_indirect(b, *offset);
+            }
+            RenderCmdData::SetViewport { x, y, w, h, min_depth, max_depth } => {
+                rp.set_viewport(*x, *y, *w, *h, *min_depth, *max_depth);
+            }
+            RenderCmdData::SetScissorRect { x, y, w, h } => rp.set_scissor_rect(*x, *y, *w, *h),
+            RenderCmdData::SetBlendConstant(c) => rp.set_blend_constant(*c),
+            RenderCmdData::SetStencilReference(r) => rp.set_stencil_reference(*r),
+            RenderCmdData::BeginOcclusionQuery(i) => rp.begin_occlusion_query(*i),
+            RenderCmdData::EndOcclusionQuery => rp.end_occlusion_query(),
+            RenderCmdData::ExecuteBundles(list) => {
+                if !list.is_empty() {
+                    return Err("render bundles not wired in runtime yet".into());
+                }
+            }
+            RenderCmdData::SetImmediates { offset, data } => rp.set_immediates(*offset, data),
+            RenderCmdData::PushDebugGroup(s) => rp.push_debug_group(s),
+            RenderCmdData::PopDebugGroup => rp.pop_debug_group(),
+            RenderCmdData::InsertDebugMarker(s) => rp.insert_debug_marker(s),
+        }
+    }
+    drop(rp);
+    Ok(())
+}
+
+fn open_render_mut<'a>(enc: &'a mut IdlEncoder, op: &str) -> Result<&'a mut RenderPassData, String> {
+    enc.open_render.as_mut().ok_or_else(|| format!("{op}: no open render pass"))
+}
+
+fn push_pipeline_pass(enc: &mut IdlEncoder, pipe: u64) -> Result<(), String> {
+    if let Some(p) = enc.open_compute.as_mut() {
+        p.cmds.push(ComputeCmd::SetPipeline(pipe));
+        return Ok(());
+    }
+    let rp = open_render_mut(enc, "setPipeline")?;
+    rp.cmds.push(RenderCmdData::SetPipeline(pipe));
+    Ok(())
+}
+
+fn op_rp_set_viewport(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setViewport: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "setViewport")?;
+    rp.cmds.push(RenderCmdData::SetViewport {
+        x: args.f64_field("x").unwrap_or(0.0) as f32,
+        y: args.f64_field("y").unwrap_or(0.0) as f32,
+        w: args.f64_field("width").unwrap_or(0.0) as f32,
+        h: args.f64_field("height").unwrap_or(0.0) as f32,
+        min_depth: args.f64_field("minDepth").unwrap_or(0.0) as f32,
+        max_depth: args.f64_field("maxDepth").unwrap_or(1.0) as f32,
+    });
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_set_scissor(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setScissorRect: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "setScissorRect")?;
+    rp.cmds.push(RenderCmdData::SetScissorRect {
+        x: args.u32_field("x").unwrap_or(0),
+        y: args.u32_field("y").unwrap_or(0),
+        w: args.u32_field("width").unwrap_or(0),
+        h: args.u32_field("height").unwrap_or(0),
+    });
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_set_vertex_buffer(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setVertexBuffer: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "setVertexBuffer")?;
+    rp.cmds.push(RenderCmdData::SetVertexBuffer {
+        slot: args.u32_field("slot").ok_or("setVertexBuffer: slot")?,
+        buffer: args.handle_field("buffer"),
+        offset: args.u64_field("offset").unwrap_or(0),
+        size: args.u64_field("size"),
+    });
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_set_index_buffer(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setIndexBuffer: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "setIndexBuffer")?;
+    rp.cmds.push(RenderCmdData::SetIndexBuffer {
+        buffer: args.handle_field("buffer").ok_or("setIndexBuffer: buffer")?,
+        format: cv::index_format(args.str_field("indexFormat").unwrap_or("uint16"))?,
+        offset: args.u64_field("offset").unwrap_or(0),
+        size: args.u64_field("size"),
+    });
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_draw(args: &Val, indexed: bool, indirect: bool) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("draw: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "draw")?;
+    let cmd = if indirect {
+        let buffer = args.handle_field("indirectBuffer").ok_or("draw: indirectBuffer")?;
+        let offset = args.u64_field("indirectOffset").unwrap_or(0);
+        if indexed {
+            RenderCmdData::DrawIndexedIndirect { buffer, offset }
+        } else {
+            RenderCmdData::DrawIndirect { buffer, offset }
+        }
+    } else if indexed {
+        RenderCmdData::DrawIndexed {
+            index_count: args.u32_field("indexCount").unwrap_or(0),
+            instance_count: args.u32_field("instanceCount").unwrap_or(1),
+            first_index: args.u32_field("firstIndex").unwrap_or(0),
+            base_vertex: args.field("baseVertex").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+            first_instance: args.u32_field("firstInstance").unwrap_or(0),
+        }
+    } else {
+        RenderCmdData::Draw {
+            vertex_count: args.u32_field("vertexCount").unwrap_or(0),
+            instance_count: args.u32_field("instanceCount").unwrap_or(1),
+            first_vertex: args.u32_field("firstVertex").unwrap_or(0),
+            first_instance: args.u32_field("firstInstance").unwrap_or(0),
+        }
+    };
+    rp.cmds.push(cmd);
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_set_blend_constant(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setBlendConstant: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "setBlendConstant")?;
+    let c = parse_color(args.field("color"));
+    rp.cmds.push(RenderCmdData::SetBlendConstant(wgpu::Color { r: c[0], g: c[1], b: c[2], a: c[3] }));
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_set_stencil_reference(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setStencilReference: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "setStencilReference")?;
+    rp.cmds.push(RenderCmdData::SetStencilReference(args.u32_field("reference").unwrap_or(0)));
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_occlusion(args: &Val, begin: bool) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("occlusion: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "occlusion")?;
+    if begin {
+        rp.cmds.push(RenderCmdData::BeginOcclusionQuery(args.u32_field("queryIndex").unwrap_or(0)));
+    } else {
+        rp.cmds.push(RenderCmdData::EndOcclusionQuery);
+    }
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_rp_execute_bundles(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("executeBundles: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let rp = open_render_mut(enc, "executeBundles")?;
+    let bundles = args.field("bundles").map(|v| v.as_handles()).unwrap_or_default();
+    rp.cmds.push(RenderCmdData::ExecuteBundles(bundles));
+    Ok(ok_response(|w| w.begin_dict(0)))
+}
+
+fn op_pass_set_immediates(args: &Val) -> Result<Vec<u8>, String> {
+    let enc_h = args.handle_field("encoder").ok_or("setImmediates: encoder")?;
+    let enc = unsafe { get_mut::<IdlEncoder>(enc_h, Kind::Encoder)? };
+    let offset = args.u32_field("rangeOffset").unwrap_or(0);
+    let data = args.field("data").and_then(|v| v.as_bytes()).ok_or("setImmediates: data")?.to_vec();
+    if let Some(rp) = enc.open_render.as_mut() {
+        rp.cmds.push(RenderCmdData::SetImmediates { offset, data });
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    Err("setImmediates: only implemented for render pass in this slice".into())
 }
 
 fn op_encoder_copy_buffer_to_buffer(args: &Val) -> Result<Vec<u8>, String> {
@@ -1511,6 +2228,8 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_DESTROY_BIND_GROUP => op_destroy_bind_group(&val),
             OP_CREATE_COMPUTE_PIPELINE => op_create_compute_pipeline(&val),
             OP_DESTROY_COMPUTE_PIPELINE => op_destroy_compute_pipeline(&val),
+            OP_CREATE_RENDER_PIPELINE => op_create_render_pipeline(&val),
+            OP_DESTROY_RENDER_PIPELINE => op_destroy_render_pipeline(&val),
             OP_CREATE_QUERY_SET => op_create_query_set(&val),
             OP_DESTROY_QUERY_SET => op_destroy_query_set(&val),
             OP_IMPORT_EXTERNAL_TEXTURE => op_import_external_texture(&val),
@@ -1521,7 +2240,7 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_ENCODER_CREATE => op_encoder_create(&val),
             OP_ENCODER_FINISH => op_encoder_finish(&val),
             OP_ENCODER_BEGIN_COMPUTE_PASS => op_encoder_begin_compute_pass(&val),
-            OP_ENCODER_BEGIN_RENDER_PASS => op_begin_render_pass_unsupported(&val),
+            OP_ENCODER_BEGIN_RENDER_PASS => op_encoder_begin_render_pass(&val),
             OP_ENCODER_COPY_BUFFER_TO_BUFFER => op_encoder_copy_buffer_to_buffer(&val),
             OP_ENCODER_COPY_BUFFER_TO_TEXTURE => op_encoder_copy_buffer_to_texture(&val),
             OP_ENCODER_COPY_TEXTURE_TO_BUFFER => op_encoder_copy_texture_to_buffer(&val),
@@ -1536,6 +2255,20 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_PASS_PUSH_DEBUG_GROUP => op_pass_debug(&val, 0),
             OP_PASS_POP_DEBUG_GROUP => op_pass_debug(&val, 1),
             OP_PASS_INSERT_DEBUG_MARKER => op_pass_debug(&val, 2),
+            OP_RP_SET_VIEWPORT => op_rp_set_viewport(&val),
+            OP_RP_SET_SCISSOR_RECT => op_rp_set_scissor(&val),
+            OP_RP_SET_VERTEX_BUFFER => op_rp_set_vertex_buffer(&val),
+            OP_RP_SET_INDEX_BUFFER => op_rp_set_index_buffer(&val),
+            OP_RP_DRAW => op_rp_draw(&val, false, false),
+            OP_RP_DRAW_INDEXED => op_rp_draw(&val, true, false),
+            OP_RP_DRAW_INDIRECT => op_rp_draw(&val, false, true),
+            OP_RP_DRAW_INDEXED_INDIRECT => op_rp_draw(&val, true, true),
+            OP_RP_SET_BLEND_CONSTANT => op_rp_set_blend_constant(&val),
+            OP_RP_SET_STENCIL_REFERENCE => op_rp_set_stencil_reference(&val),
+            OP_RP_BEGIN_OCCLUSION_QUERY => op_rp_occlusion(&val, true),
+            OP_RP_END_OCCLUSION_QUERY => op_rp_occlusion(&val, false),
+            OP_RP_EXECUTE_BUNDLES => op_rp_execute_bundles(&val),
+            OP_PASS_SET_IMMEDIATES => op_pass_set_immediates(&val),
             other => Err(format!("unknown IDL op {other}")),
         }
     })();
@@ -1822,6 +2555,176 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     #[test]
+    fn render_triangle_pipeline_draw_on_host() {
+        let r = unwrap_ok(&call_raw(OP_REQUEST_ADAPTER, &dict_val(vec![])));
+        let adapter = r.handle_field("adapter").unwrap();
+        let device = unwrap_ok(&call_raw(
+            OP_ADAPTER_REQUEST_DEVICE,
+            &dict_val(vec![("adapter", handle_val(adapter))]),
+        ))
+        .handle_field("device")
+        .unwrap();
+        let extent = dict_val(vec![("width", int_val(4)), ("height", int_val(4))]);
+        let tex_desc = dict_val(vec![
+            ("size", extent), ("format", str_val("rgba8unorm")), ("usage", int_val(0x11)),
+        ]);
+        let texture = unwrap_ok(&call_raw(
+            OP_CREATE_TEXTURE,
+            &dict_val(vec![("device", handle_val(device)), ("descriptor", tex_desc)]),
+        ))
+        .handle_field("texture").unwrap();
+        let view = unwrap_ok(&call_raw(
+            OP_CREATE_TEXTURE_VIEW,
+            &dict_val(vec![("device", handle_val(device)), ("texture", handle_val(texture))]),
+        ))
+        .handle_field("view").unwrap();
+        let rb_desc = dict_val(vec![("size", int_val(1024)), ("usage", int_val(9))]);
+        let readback = unwrap_ok(&call_raw(
+            OP_CREATE_BUFFER,
+            &dict_val(vec![("device", handle_val(device)), ("descriptor", rb_desc)]),
+        ))
+        .handle_field("buffer").unwrap();
+
+        let wgsl = r#"
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    var pos = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+    return vec4f(pos[i], 0.0, 1.0);
+}
+@fragment
+fn fs() -> @location(0) vec4f {
+    return vec4f(0.0, 1.0, 0.0, 1.0);
+}
+"#;
+        let module = unwrap_ok(&call_raw(
+            OP_CREATE_SHADER_MODULE,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", dict_val(vec![("code", str_val(wgsl))])),
+            ]),
+        ))
+        .handle_field("module").unwrap();
+
+        let blend_comp = |op_: &str, src: &str, dst: &str| {
+            dict_val(vec![
+                ("operation", str_val(op_)),
+                ("srcFactor", str_val(src)),
+                ("dstFactor", str_val(dst)),
+            ])
+        };
+        let blend = dict_val(vec![
+            ("color", blend_comp("add", "src-alpha", "one-minus-src-alpha")),
+            ("alpha", blend_comp("add", "one", "one-minus-src-alpha")),
+        ]);
+        let target = dict_val(vec![
+            ("format", str_val("rgba8unorm")),
+            ("blend", blend),
+            ("writeMask", int_val(0xF)),
+        ]);
+        let vertex = dict_val(vec![
+            ("module", handle_val(module)),
+            ("entryPoint", str_val("vs")),
+        ]);
+        let fragment = dict_val(vec![
+            ("module", handle_val(module)),
+            ("entryPoint", str_val("fs")),
+            ("targets", list_val(vec![target])),
+        ]);
+        let primitive = dict_val(vec![
+            ("topology", str_val("triangle-list")),
+            ("frontFace", str_val("ccw")),
+            ("cullMode", str_val("none")),
+        ]);
+        let multisample = dict_val(vec![("count", int_val(1))]);
+        let pl_desc = dict_val(vec![
+            ("vertex", vertex),
+            ("primitive", primitive),
+            ("multisample", multisample),
+            ("fragment", fragment),
+        ]);
+        let pipe = unwrap_ok(&call_raw(
+            OP_CREATE_RENDER_PIPELINE,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", pl_desc),
+            ]),
+        ))
+        .handle_field("pipeline").expect("render pipeline");
+
+        let enc = unwrap_ok(&call_raw(OP_ENCODER_CREATE, &dict_val(vec![("device", handle_val(device))])))
+            .handle_field("encoder").unwrap();
+        let view_ref = dict_val(vec![("kind", str_val("texture_view")), ("handle", handle_val(view))]);
+        let mut cw = Writer::new();
+        cw.begin_dict(4);
+        cw.key("r"); cw.float(0.0);
+        cw.key("g"); cw.float(0.0);
+        cw.key("b"); cw.float(0.0);
+        cw.key("a"); cw.float(1.0);
+        let ca = dict_val(vec![
+            ("view", view_ref),
+            ("loadOp", str_val("clear")),
+            ("storeOp", str_val("store")),
+            ("clearValue", cw.into_bytes()),
+        ]);
+        unwrap_ok(&call_raw(
+            OP_ENCODER_BEGIN_RENDER_PASS,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("descriptor", dict_val(vec![("colorAttachments", list_val(vec![ca]))])),
+            ]),
+        ));
+        unwrap_ok(&call_raw(
+            OP_PASS_SET_PIPELINE,
+            &dict_val(vec![("encoder", handle_val(enc)), ("pipeline", handle_val(pipe))]),
+        ));
+        unwrap_ok(&call_raw(
+            OP_RP_DRAW,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("vertexCount", int_val(3)),
+                ("instanceCount", int_val(1)),
+                ("firstVertex", int_val(0)),
+                ("firstInstance", int_val(0)),
+            ]),
+        ));
+        unwrap_ok(&call_raw(OP_PASS_END, &dict_val(vec![("encoder", handle_val(enc))])));
+        let src = dict_val(vec![("texture", handle_val(texture))]);
+        let dst = dict_val(vec![
+            ("buffer", handle_val(readback)),
+            ("bytesPerRow", int_val(256)),
+            ("rowsPerImage", int_val(4)),
+        ]);
+        unwrap_ok(&call_raw(
+            OP_ENCODER_COPY_TEXTURE_TO_BUFFER,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("source", src),
+                ("destination", dst),
+                ("copySize", list_val(vec![int_val(4), int_val(4), int_val(1)])),
+            ]),
+        ));
+        let cb = unwrap_ok(&call_raw(OP_ENCODER_FINISH, &dict_val(vec![("encoder", handle_val(enc))])))
+            .handle_field("commandBuffer").unwrap();
+        unwrap_ok(&call_raw(
+            OP_QUEUE_SUBMIT,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("commandBuffers", list_val(vec![handle_val(cb)])),
+            ]),
+        ));
+        let bytes = unwrap_ok(&call_raw(
+            OP_BUFFER_MAP_READ,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("buffer", handle_val(readback)),
+                ("mode", int_val(1)),
+            ]),
+        ));
+        let b = bytes.field("bytes").and_then(|v| v.as_bytes()).unwrap();
+        assert_eq!(&b[0..4], &[0, 255, 0, 255]);
+    }
+
+    #[test]
     fn unknown_op_and_bad_handle_fail_cleanly() {
         let r = decode(&call_raw(999, &[])).unwrap();
         assert!(r.str_field("err").is_some());
@@ -1830,6 +2733,130 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let r = decode(&call_raw(OP_IMPORT_EXTERNAL_TEXTURE, &dict_val(vec![]))).unwrap();
         assert!(r.str_field("err").unwrap().contains("not supported"));
     }
+
+    #[test]
+    fn render_clear_and_readback_on_host() {
+        let r = unwrap_ok(&call_raw(
+            OP_REQUEST_ADAPTER,
+            &dict_val(vec![("powerPreference", str_val("high-performance"))]),
+        ));
+        let adapter = r.handle_field("adapter").unwrap();
+        let r = unwrap_ok(&call_raw(
+            OP_ADAPTER_REQUEST_DEVICE,
+            &dict_val(vec![("adapter", handle_val(adapter))]),
+        ));
+        let device = r.handle_field("device").unwrap();
+
+        // texture 4x4 RGBA8Unorm: RENDER_ATTACHMENT(0x10) | COPY_SRC(0x1)
+        let extent = dict_val(vec![
+            ("width", int_val(4)),
+            ("height", int_val(4)),
+            ("depthOrArrayLayers", int_val(1)),
+        ]);
+        let tex_desc = dict_val(vec![
+            ("size", extent),
+            ("format", str_val("rgba8unorm")),
+            ("usage", int_val(0x11 as i64)),
+        ]);
+        let r = unwrap_ok(&call_raw(
+            OP_CREATE_TEXTURE,
+            &dict_val(vec![("device", handle_val(device)), ("descriptor", tex_desc)]),
+        ));
+        let texture = r.handle_field("texture").unwrap();
+        let r = unwrap_ok(&call_raw(
+            OP_CREATE_TEXTURE_VIEW,
+            &dict_val(vec![("device", handle_val(device)), ("texture", handle_val(texture))]),
+        ));
+        let view = r.handle_field("view").unwrap();
+
+        // readback buffer: MAP_READ(1)|COPY_DST(8), 256*4 bytes
+        let rb_desc = dict_val(vec![
+            ("size", int_val(1024)),
+            ("usage", int_val(9)),
+        ]);
+        let r = unwrap_ok(&call_raw(
+            OP_CREATE_BUFFER,
+            &dict_val(vec![("device", handle_val(device)), ("descriptor", rb_desc)]),
+        ));
+        let readback = r.handle_field("buffer").unwrap();
+
+        let enc = unwrap_ok(&call_raw(
+            OP_ENCODER_CREATE,
+            &dict_val(vec![("device", handle_val(device))]),
+        ))
+        .handle_field("encoder")
+        .unwrap();
+        let view_ref = dict_val(vec![("kind", str_val("texture_view")), ("handle", handle_val(view))]);
+        let clear = dict_val(vec![
+            ("r", dict_val(vec![])),
+        ]);
+        let _ = clear;
+        let clear_val = {
+            let mut w = Writer::new();
+            w.begin_dict(4);
+            w.key("r"); w.float(1.0);
+            w.key("g"); w.float(0.25);
+            w.key("b"); w.float(0.0);
+            w.key("a"); w.float(1.0);
+            w.into_bytes()
+        };
+        let ca = dict_val(vec![
+            ("view", view_ref),
+            ("loadOp", str_val("clear")),
+            ("storeOp", str_val("store")),
+            ("clearValue", clear_val),
+        ]);
+        let rp_desc = dict_val(vec![("colorAttachments", list_val(vec![ca]))]);
+        unwrap_ok(&call_raw(
+            OP_ENCODER_BEGIN_RENDER_PASS,
+            &dict_val(vec![("encoder", handle_val(enc)), ("descriptor", rp_desc)]),
+        ));
+        unwrap_ok(&call_raw(OP_PASS_END, &dict_val(vec![("encoder", handle_val(enc))])));
+
+        // copyTextureToBuffer
+        let src = dict_val(vec![("texture", handle_val(texture))]);
+        let dst = dict_val(vec![
+            ("buffer", handle_val(readback)),
+            ("bytesPerRow", int_val(256)),
+            ("rowsPerImage", int_val(4)),
+        ]);
+        let size = list_val(vec![int_val(4), int_val(4), int_val(1)]);
+        unwrap_ok(&call_raw(
+            OP_ENCODER_COPY_TEXTURE_TO_BUFFER,
+            &dict_val(vec![
+                ("encoder", handle_val(enc)),
+                ("source", src),
+                ("destination", dst),
+                ("copySize", size),
+            ]),
+        ));
+        let cb = unwrap_ok(&call_raw(
+            OP_ENCODER_FINISH,
+            &dict_val(vec![("encoder", handle_val(enc))]),
+        ))
+        .handle_field("commandBuffer")
+        .unwrap();
+        unwrap_ok(&call_raw(
+            OP_QUEUE_SUBMIT,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("commandBuffers", list_val(vec![handle_val(cb)])),
+            ]),
+        ));
+        let r = unwrap_ok(&call_raw(
+            OP_BUFFER_MAP_READ,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("buffer", handle_val(readback)),
+                ("mode", int_val(1)),
+            ]),
+        ));
+        let bytes = r.field("bytes").and_then(|v| v.as_bytes()).unwrap();
+        assert_eq!(&bytes[0..4], &[255, 64, 0, 255]);
+        // last pixel of the first row is also cleared
+        assert_eq!(&bytes[12..16], &[255, 64, 0, 255]);
+    }
+
 }
 
 /// FFI entry: returns a heap buffer with TLV response; caller must free with `kmp_wgpu_idl_free`.
