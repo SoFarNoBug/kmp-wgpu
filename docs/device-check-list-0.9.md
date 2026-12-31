@@ -6,7 +6,7 @@
 | 四端 native 产物重编入库（ABI 4） | ✅ jniLibs + androidApp | ✅ xcframework | ✅ dist/ohpm/ohosApp | ✅ wasm 重编（0.9 IDL 运行时未编译到 wasm） |
 | Kotlin 编译 `:kmp-wgpu` | ✅ | ✅ | ✅（ohosInclude） | ✅ |
 | Kotlin 编译 `:kmp-wgpu-surface` | ✅ | ✅ | ✅（ohosInclude） | ✅ |
-| 0.9 IDL 运行时能力门禁（真机） | 未跑（adb 无设备 / 三星真机未连接） | 未跑 | ✅ 真机冒烟 8/8（HUAWEI Mate 60 Pro / ALN-AL00 / HarmonyOS 6.0.0.125 / backend=wgpu-gl） | 浏览器未跑；IDL 桥诚实报错 |
+| 0.9 IDL 运行时能力门禁（真机） | ✅ 真机冒烟 8/8（SAMSUNG SM-A505F / Android 10 / backend=wgpu-vulkan） | 未跑 | ✅ 真机冒烟 8/8（HUAWEI Mate 60 Pro / ALN-AL00 / HarmonyOS 6.0.0.125 / backend=wgpu-gl） | 浏览器未跑；IDL 桥诚实报错 |
 | 原生画布门禁（configure/getCurrentTexture/present） | 未跑真机 | 未跑真机 | 未跑真机（桥/导出已编） | 诚实报错 |
 | 0.8 旧 API 硬破清理 / `kmp-wgpu-surface` 重划 | 未做（旧 API 保留兼容） | 同左 | 同左 | 同左 |
 | `kmp-scene-3d` 迁移 | 未开始 | 未开始 | 未开始 | 未开始 |
@@ -17,12 +17,13 @@
 - IDL 生成器/账本自检：`/opt/homebrew/bin/node tools/idlgen/index.mjs`（36 interfaces / 7 mixins / 61 dictionaries / 33 enums / 5 namespaces / 25 typedefs；`docs/idl-coverage.md` 无 ❌，⚠️=3 项：`importExternalTexture`、`copyExternalImageToTexture`、`GPUCanvasContext.canvas` 宿主对象）。
 - 0.9 Kotlin 公开面样例（`com.jlj.kmp.wgpu.idl.IdlComputeSample` / `IdlFeatureSamples`）已写并随模块编译；鸿蒙真机已跑通（见下）。
 - 四端产物符号核对：Android `Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeIdlCall` / `nativeIdlCanvasCreate`；iOS `_kmp_wgpu_idl_canvas_create_metal`；Ohos `kmp_wgpu_idl_call` / `kmp_wgpu_idl_canvas_create_ohos`。
+- **安卓真机冒烟（SAMSUNG SM-A505F / Galaxy A50 / Android 10 QP1A / Exynos 9610；经临时 KuiklyScene3d Android 壳调用 `IdlComputeSample` / `IdlFeatureSamples`，还原宿主临时改动后留档）**：8/8 通过 —— compute doubling `2,4,6,8`、caps（backend=wgpu-vulkan，limits.maxTextureDimension2D=8192，subgroup 4..128）、render clear `64,128,191,255`、triangle `0,255,0,255`、render bundle `0,255,0,255`、error scope `Validation Error`、external texture 诚实失败、copyExternalImage 诚实失败；全程无崩溃。旧 Present 演示路径（KuiklyScene3d demo）同机复测：后端自动选 `backend=GL`，页面稳定不崩溃。
 - **鸿蒙真机冒烟（HUAWEI Mate 60 Pro / ALN-AL00 / HarmonyOS 6.0.0.125；经临时 KuiklyScene3d 鸿蒙壳调用 `IdlComputeSample` / `IdlFeatureSamples`，还原宿主临时改动后留档）**：8/8 通过 —— compute doubling `2,4,6,8`、caps（backend=wgpu-gl，limits.maxTextureDimension2D=8192，subgroup 4..128）、render clear `64,128,191,255`、triangle `0,255,0,255`、render bundle `0,255,0,255`、error scope `Validation Error`、external texture 诚实失败、copyExternalImage 诚实失败；全程无崩溃。
-- 真机发现并已修复的 0.9 缺陷：手写 TLV 可选字段未写 null 导致字典计数不匹配（mapRead/writeBuffer/copyBufferToBuffer/clearBuffer/setVertexBuffer/setIndexBuffer/setImmediates/requiredLimits）；`GPUPass` debug 组 op 编号错；后端标签误报 `wgpu-other`；鸿蒙原生 `wgpu` 实例改用 GLES（Vulkan 路径在华为驱动上连续创建设备时 `vkCreateBindGroupLayout` 崩溃）。
+- 真机发现并已修复的 0.9 缺陷：Android `nativeIdlCall/nativeIdlCanvasCreate` 因 Kotlin `internal` 名称修饰导致 JNI 找不到符号（改为公开 external）；老 Exynos/Mali 设备（SM-A505F/exynos9610）旧 Present 路径优先 Vulkan 会首帧崩溃，改为该平台 GL 优先（`android_prefer_gl`）；手写 TLV 可选字段未写 null 导致字典计数不匹配（mapRead/writeBuffer/copyBufferToBuffer/clearBuffer/setVertexBuffer/setIndexBuffer/setImmediates/requiredLimits）；`GPUPass` debug 组 op 编号错；后端标签误报 `wgpu-other`；鸿蒙原生 `wgpu` 实例改用 GLES（Vulkan 路径在华为驱动上连续创建设备时 `vkCreateBindGroupLayout` 崩溃）。
 
 ## 未勾绿（如实登记）
 
-- 安卓（三星）真机、iOS 真机、H5 浏览器运行门禁：未执行（当前无在线三星 adb 设备 / 无可用 iOS 真机；H5 IDL 运行时未编译）。鸿蒙真机已跑通。
+- iOS 真机、H5 浏览器运行门禁：未执行（当前无可用 iOS 真机；H5 IDL 运行时未编译）。Android 三星真机、鸿蒙真机已跑通。
 - H5 全量 IDL wasm 运行时：未编译，JS `IdlNativeBridge.available()==false` 诚实报错。
 - 旧 0.8 API 硬破删除与 `kmp-wgpu-surface` 重划：保留兼容层，未完成。
 - `kmp-scene-3d` 迁移：未开始。

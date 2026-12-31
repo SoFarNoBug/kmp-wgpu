@@ -35,4 +35,5 @@
 - ops v7 / Native ABI 4 使 0.8 及更早 native 产物不可与 0.9 Kotlin 混用；四端 `build-*.sh` 产物必须随 0.9 重编入库。
 - 覆盖率账本 `docs/idl-coverage.md` 由生成器渲染，每个接口/成员必须有机检登记（✅ 或 ⚠️+原因）；缺项构建失败。
 - 0.9 验收后，发布动作另行确认；不自动打 tag / publish。
+- **安卓老 Exynos 注记**：`SM-A505F`（exynos9610）旧 Present/ModelPass 路径下 Vulkan 会话可建但首帧崩溃，`Build.HARDWARE/BOARD` 含 exynos 时 Present/ModelPass 改 GL 优先；IDL headless 在 A50 上 Vulkan 冒烟通过。
 - **鸿蒙后端注记**：IDL 运行时在鸿蒙固定走 GLES/EGL（`new_headless_instance` 仅 `Backends::GL`）。实测华为 Mate 60 Pro 的 Vulkan 驱动在「已使用一个设备后再创建第 3 个设备」时于 `vkCreateBindGroupLayout` 原生崩溃；GLES 为生产 Present 已验证路径。Android/iOS 不受影响。

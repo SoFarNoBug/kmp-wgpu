@@ -46,6 +46,22 @@ fn log_e(env: &mut JNIEnv, msg: &str) {
     );
 }
 
+/// Some older Exynos/Mali devices (e.g. SM-A505F / exynos9610) create a Vulkan Present
+/// session successfully but crash during the first rendered frame. Prefer GLES there.
+fn android_prefer_gl(env: &mut JNIEnv) -> bool {
+    let read_build = |env: &mut JNIEnv, name: &str| -> String {
+        let Ok(obj) = env.get_static_field("android/os/Build", name, "Ljava/lang/String;") else {
+            return String::new();
+        };
+        let Ok(obj) = obj.l() else { return String::new() };
+        let js = JString::from(obj);
+        env.get_string(&js).map(|s| s.into()).unwrap_or_default()
+    };
+    let hw = read_build(env, "HARDWARE").to_lowercase();
+    let board = read_build(env, "BOARD").to_lowercase();
+    hw.contains("exynos") || board.contains("exynos") || board.contains("universal9610")
+}
+
 fn log_i(env: &mut JNIEnv, msg: &str) {
     let Ok(tag) = env.new_string("kmp-wgpu-native") else {
         return;
@@ -215,19 +231,36 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreate(
 
     // from_window 会把 display 置 None → MissingDisplayHandle；须 Instance.display + from_display_and_window。
     // 先 Vulkan 再 GL：避免 VULKAN|GL 联合枚举在部分 Mali 上 SIGSEGV（进程级，catch_unwind 救不了）。
+    let prefer_gl = android_prefer_gl(&mut env);
     let created = catch_unwind(AssertUnwindSafe(|| {
-        match try_fullscreen_with_backends(&target, w, h, mask, wgpu::Backends::VULKAN) {
-            Ok(core) => Ok(("VULKAN", core)),
-            Err(vk_err) => match try_fullscreen_with_backends(
-                &target,
-                w,
-                h,
-                mask,
-                wgpu::Backends::GL,
-            ) {
+        if prefer_gl {
+            match try_fullscreen_with_backends(&target, w, h, mask, wgpu::Backends::GL) {
                 Ok(core) => Ok(("GL", core)),
-                Err(gl_err) => Err(format!("VULKAN: {vk_err}; GL: {gl_err}")),
-            },
+                Err(gl_err) => match try_fullscreen_with_backends(
+                    &target,
+                    w,
+                    h,
+                    mask,
+                    wgpu::Backends::VULKAN,
+                ) {
+                    Ok(core) => Ok(("VULKAN", core)),
+                    Err(vk_err) => Err(format!("GL: {gl_err}; VULKAN: {vk_err}")),
+                },
+            }
+        } else {
+            match try_fullscreen_with_backends(&target, w, h, mask, wgpu::Backends::VULKAN) {
+                Ok(core) => Ok(("VULKAN", core)),
+                Err(vk_err) => match try_fullscreen_with_backends(
+                    &target,
+                    w,
+                    h,
+                    mask,
+                    wgpu::Backends::GL,
+                ) {
+                    Ok(core) => Ok(("GL", core)),
+                    Err(gl_err) => Err(format!("VULKAN: {vk_err}; GL: {gl_err}")),
+                },
+            }
         }
     }));
 
@@ -1570,13 +1603,24 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeCreateMod
         window: AndroidWindowPtr(window_ptr),
     };
 
+    let prefer_gl = android_prefer_gl(&mut env);
     let created = catch_unwind(AssertUnwindSafe(|| {
-        match try_model_with_backends(&target, w, h, wgpu::Backends::VULKAN) {
-            Ok(core) => Ok(("VULKAN", core)),
-            Err(vk_err) => match try_model_with_backends(&target, w, h, wgpu::Backends::GL) {
+        if prefer_gl {
+            match try_model_with_backends(&target, w, h, wgpu::Backends::GL) {
                 Ok(core) => Ok(("GL", core)),
-                Err(gl_err) => Err(format!("VULKAN: {vk_err}; GL: {gl_err}")),
-            },
+                Err(gl_err) => match try_model_with_backends(&target, w, h, wgpu::Backends::VULKAN) {
+                    Ok(core) => Ok(("VULKAN", core)),
+                    Err(vk_err) => Err(format!("GL: {gl_err}; VULKAN: {vk_err}")),
+                },
+            }
+        } else {
+            match try_model_with_backends(&target, w, h, wgpu::Backends::VULKAN) {
+                Ok(core) => Ok(("VULKAN", core)),
+                Err(vk_err) => match try_model_with_backends(&target, w, h, wgpu::Backends::GL) {
+                    Ok(core) => Ok(("GL", core)),
+                    Err(gl_err) => Err(format!("VULKAN: {vk_err}; GL: {gl_err}")),
+                },
+            }
         }
     }));
 
