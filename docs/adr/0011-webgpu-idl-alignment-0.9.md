@@ -1,4 +1,6 @@
 # 0.9 · WebGPU 1.0 IDL 全量对齐
+> **部分被 [ADR 0012](0012-api-surface-consolidation-and-ai-friendly-0.9.md) 取代**：包名迁回 `com.jlj.kmp.wgpu`、异步只留 `suspend`、删除旧 0.8 面并重划 surface（0012 §A、§B）。本文其余决策（IDL 对齐 / ABI 4 / ops v7 / 诚实失败）继续有效。
+
 
 在 0.8 Engine-HDR 之上，把公开面与能力一次对齐到 **WebGPU 1.0 核心 IDL**（`docs/idl/webgpu.idl`，W3C CRD 2026-11-16 固定快照），并推翻若干早期为“精选子集”做的约定。本 ADR 由 20 个 grill 决策定案。
 
