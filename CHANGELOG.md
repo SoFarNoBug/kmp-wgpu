@@ -12,7 +12,8 @@
 - [ADD] RenderBundleEncoder / executeBundles（wgpu RenderBundle；宿主端到端测试通过；wgpu 30 bundle 内调试标记为 no-op、setImmediates 不支持诚实报错）
 - [ADD] `GPUPipelineBase.getBindGroupLayout`（自动布局回查）、计算通道 `setImmediates`、`GPUSupportedLimits` 36 字段全量输出
 - [ADD] 设备丢失与未捕获错误捕获：`set_device_lost_callback` / `on_uncaptured_error`，`pollLost` / `takeUncaptured` 运行时 ops；Kotlin `GPUDevice.lost()`（非阻塞查询）、`onlost`、`onuncapturederror`（事件泵在每次 GPU 调用后投递）
-- [NOTE] 仍未接线：`GPUCanvasContext` 原生画布、`GPUExternalTexture`（上游 wgpu 30 不支持，诚实失败）；旧 0.8 API 暂保留兼容层，`kmp-scene-3d` 未迁移
+- [ADD] 原生画布接线：`GPUCanvasContext`（`configure` / `unconfigure` / `getConfiguration` / `getCurrentTexture` / `present`）+ 平台入口 `GPU.createCanvasContext`（Android `Surface` / iOS `CAMetalLayer*` / 鸿蒙 `OHNativeWindow*`；H5 诚实报错），C 导出 `kmp_wgpu_idl_canvas_create_{metal,ohos}`、JNI `nativeIdlCanvasCreate`
+- [NOTE] 仍未接线：`GPUExternalTexture`（上游 wgpu 30 限制，诚实失败）、`copyExternalImageToTexture`；旧 0.8 API 暂保留兼容层，`kmp-scene-3d` 未迁移
 - [NOTE] 旧 0.8 ops v6 命令包与 0.9 IDL TLV 运行时并存；0.7/0.8 渠道包不单独发，0.9 渠道包待上述缺口闭环后另行确认
 
 

@@ -992,23 +992,23 @@
       "members": {
         "canvas": {
           "status": "⚠️",
-          "note": "⚠️ 原生画布接线待补"
+          "note": "宿主 canvas 对象本体为 DOM 绑定细节，不建模；平台入口 GPU.createCanvasContext 绑定原生 surface"
         },
         "configure": {
-          "status": "⚠️",
-          "note": "⚠️ 原生画布接线待补（当前诚实报错）"
+          "status": "✅",
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
         },
         "unconfigure": {
-          "status": "⚠️",
-          "note": "⚠️ 原生画布接线待补"
+          "status": "✅",
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
         },
         "getConfiguration": {
-          "status": "⚠️",
-          "note": "⚠️ 原生画布接线待补"
+          "status": "✅",
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
         },
         "getCurrentTexture": {
-          "status": "⚠️",
-          "note": "⚠️ 原生画布接线待补"
+          "status": "✅",
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
         }
       }
     },

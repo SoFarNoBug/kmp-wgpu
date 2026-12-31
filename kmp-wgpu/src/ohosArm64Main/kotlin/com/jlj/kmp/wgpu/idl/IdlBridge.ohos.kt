@@ -6,6 +6,7 @@ import kotlinx.cinterop.*
 import com.jlj.kmp.wgpu.OhosWgpuPlatform
 import kmp.wgpu.native.cinterop.kmp_wgpu_idl_call
 import kmp.wgpu.native.cinterop.kmp_wgpu_idl_free
+import kmp.wgpu.native.cinterop.kmp_wgpu_idl_canvas_create_ohos
 
 internal actual object IdlNativeBridge {
     actual fun available(): Boolean = OhosWgpuPlatform.isLibraryLoaded()
@@ -28,4 +29,27 @@ internal actual object IdlNativeBridge {
             bytes
         }
     }
+}
+
+/** Create a 0.9 IDL canvas context backed by an OHNativeWindow* (ADR 0011). */
+fun GPU.createCanvasContext(
+    nativeWindow: COpaquePointer?,
+    width: Int,
+    height: Int,
+): GPUCanvasContext {
+    if (!IdlNativeBridge.available()) {
+        throw IdlException("createCanvasContext: kmp-wgpu 0.9 native runtime unavailable on Ohos (missing libkmp_wgpu_native.so)")
+    }
+    if (nativeWindow == null) throw IdlException("createCanvasContext: nativeWindow is null")
+    val w = width.coerceAtLeast(1)
+    val h = height.coerceAtLeast(1)
+    val handle = try {
+        kmp_wgpu_idl_canvas_create_ohos(nativeWindow, w.toUInt(), h.toUInt()).toLong()
+    } catch (t: Throwable) {
+        throw IdlException("createCanvasContext: native call failed: ${t.message}")
+    }
+    if (handle == 0L) {
+        throw IdlException("createCanvasContext: failed to create surface for OHNativeWindow (${w}x$h)")
+    }
+    return GPUCanvasContext(handle, w, h)
 }

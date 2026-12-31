@@ -387,11 +387,11 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute canvas: (HTMLCanvasElement or OffscreenCanvas)` | ⚠️ | ⚠️ 原生画布接线待补 |
-| `configure(GPUCanvasConfiguration configuration)` | ⚠️ | ⚠️ 原生画布接线待补（当前诚实报错） |
-| `unconfigure()` | ⚠️ | ⚠️ 原生画布接线待补 |
-| `getConfiguration()` | ⚠️ | ⚠️ 原生画布接线待补 |
-| `getCurrentTexture()` | ⚠️ | ⚠️ 原生画布接线待补 |
+| `attribute canvas: (HTMLCanvasElement or OffscreenCanvas)` | ⚠️ | 宿主 canvas 对象本体为 DOM 绑定细节，不建模；平台入口 GPU.createCanvasContext 绑定原生 surface |
+| `configure(GPUCanvasConfiguration configuration)` | ✅ | 0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错） |
+| `unconfigure()` | ✅ | 0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错） |
+| `getConfiguration()` | ✅ | 0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错） |
+| `getCurrentTexture()` | ✅ | 0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错） |
 
 ## GPUDeviceLostInfo
 

@@ -351,6 +351,10 @@ uint8_t *kmp_wgpu_idl_call(
     uint32_t *out_len);
 void kmp_wgpu_idl_free(uint8_t *ptr, uint32_t len);
 
+/* ADR 0011: create an IDL canvas handle (GPUCanvasContext native backing). 0 on failure. */
+uint64_t kmp_wgpu_idl_canvas_create_metal(void *metal_layer, uint32_t width, uint32_t height);
+uint64_t kmp_wgpu_idl_canvas_create_ohos(void *native_window, uint32_t width, uint32_t height);
+
 #ifdef __cplusplus
 }
 #endif

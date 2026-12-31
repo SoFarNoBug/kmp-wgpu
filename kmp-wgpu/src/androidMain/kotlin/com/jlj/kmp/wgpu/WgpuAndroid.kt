@@ -629,6 +629,7 @@ object AndroidWgpuPlatform : WgpuPlatform {
     }
 
     internal external fun nativeIdlCall(op: Int, args: ByteArray): ByteArray
+    internal external fun nativeIdlCanvasCreate(surface: Surface, width: Int, height: Int): Long
     private external fun nativeAbiVersion(): Int
     private external fun nativeHasWgpu(): Int
     private external fun nativeCreate(

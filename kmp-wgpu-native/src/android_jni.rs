@@ -1947,3 +1947,47 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeIdlCall<'
         .map(|a| a.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
+
+/// ADR 0011: create an IDL canvas handle bound to an `android.view.Surface`.
+/// Takes ownership of one `ANativeWindow_fromSurface` reference (released when the canvas drops).
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeIdlCanvasCreate(
+    mut env: JNIEnv,
+    _class: JClass,
+    surface: JObject,
+    width: jint,
+    height: jint,
+) -> jlong {
+    if surface.is_null() {
+        log_e(&mut env, "nativeIdlCanvasCreate: surface is null");
+        return 0;
+    }
+    let window_ptr =
+        unsafe { ndk_sys::ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
+    if window_ptr.is_null() {
+        log_e(&mut env, "nativeIdlCanvasCreate: ANativeWindow_fromSurface null");
+        return 0;
+    }
+    let w = width.max(1) as u32;
+    let h = height.max(1) as u32;
+    let r = catch_unwind(AssertUnwindSafe(|| {
+        crate::idl_runtime::register_canvas_from_android_window(
+            window_ptr as *mut std::ffi::c_void,
+            w,
+            h,
+        )
+    }));
+    match r {
+        Ok(Ok(handle)) => handle as jlong,
+        Ok(Err(e)) => {
+            log_e(&mut env, &format!("nativeIdlCanvasCreate failed: {e}"));
+            release_window(window_ptr);
+            0
+        }
+        Err(_) => {
+            log_e(&mut env, "nativeIdlCanvasCreate panic");
+            release_window(window_ptr);
+            0
+        }
+    }
+}
