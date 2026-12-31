@@ -4,8 +4,8 @@
       "note": "",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
@@ -13,148 +13,148 @@
       "note": "",
       "members": {
         "maxTextureDimension1D": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxTextureDimension2D": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxTextureDimension3D": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxTextureArrayLayers": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxBindGroups": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxBindGroupsPlusVertexBuffers": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxImmediateSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxBindingsPerBindGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxDynamicUniformBuffersPerPipelineLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxDynamicStorageBuffersPerPipelineLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxSampledTexturesPerShaderStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxSamplersPerShaderStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageBuffersPerShaderStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageBuffersInVertexStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageBuffersInFragmentStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageTexturesPerShaderStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageTexturesInVertexStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageTexturesInFragmentStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxUniformBuffersPerShaderStage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxUniformBufferBindingSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxStorageBufferBindingSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "minUniformBufferOffsetAlignment": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "minStorageBufferOffsetAlignment": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxVertexBuffers": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxBufferSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxVertexAttributes": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxVertexBufferArrayStride": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxInterStageShaderVariables": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxColorAttachments": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxColorAttachmentBytesPerSample": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxComputeWorkgroupStorageSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxComputeInvocationsPerWorkgroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxComputeWorkgroupSizeX": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxComputeWorkgroupSizeY": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxComputeWorkgroupSizeZ": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "maxComputeWorkgroupsPerDimension": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -162,8 +162,8 @@
       "note": "",
       "members": {
         "undefined": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -171,8 +171,8 @@
       "note": "",
       "members": {
         "undefined": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
@@ -180,32 +180,32 @@
       "note": "",
       "members": {
         "vendor": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "architecture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "device": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "description": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "subgroupMinSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "subgroupMaxSize": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "isFallbackAdapter": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -213,8 +213,8 @@
       "note": "",
       "members": {
         "gpu": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
@@ -222,16 +222,16 @@
       "note": "",
       "members": {
         "requestAdapter": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "getPreferredCanvasFormat": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "wgslLanguageFeatures": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -239,20 +239,20 @@
       "note": "",
       "members": {
         "features": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "limits": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "info": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "requestDevice": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -260,104 +260,104 @@
       "note": "",
       "members": {
         "features": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "limits": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "adapterInfo": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "queue": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "destroy": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createSampler": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "importExternalTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 本机 wgpu 30 不支持（DX12/Metal in-progress），按标准语义报错"
         },
         "createBindGroupLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createPipelineLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createBindGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createShaderModule": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createComputePipeline": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createRenderPipeline": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createComputePipelineAsync": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createRenderPipelineAsync": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createCommandEncoder": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "createRenderBundleEncoder": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 未接线（RenderBundle 运行时待补）"
         },
         "createQuerySet": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "lost": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 设备丢失监听未接线"
         },
         "pushErrorScope": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 错误作用域未接线"
         },
         "popErrorScope": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 错误作用域未接线"
         },
         "onuncapturederror": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 未接线"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
@@ -365,36 +365,36 @@
       "note": "",
       "members": {
         "size": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "usage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "mapState": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "mapAsync": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "getMappedRange": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "Kotlin 返回 ByteArray 副本（无 JS ArrayBuffer 原地写语义）"
         },
         "unmap": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "destroy": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -402,106 +402,106 @@
       "note": "",
       "members": {
         "createView": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "destroy": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "width": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "height": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "depthOrArrayLayers": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "mipLevelCount": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "sampleCount": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "dimension": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "format": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "usage": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "textureBindingViewDimension": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPUTextureView": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPUExternalTexture": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
     "GPUSampler": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPUBindGroupLayout": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPUBindGroup": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPUPipelineLayout": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -509,12 +509,12 @@
       "note": "",
       "members": {
         "getCompilationInfo": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -522,28 +522,28 @@
       "note": "",
       "members": {
         "message": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "type": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "lineNum": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "linePos": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "offset": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "length": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -551,8 +551,8 @@
       "note": "",
       "members": {
         "messages": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -560,8 +560,8 @@
       "note": "",
       "members": {
         "reason": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -569,43 +569,43 @@
       "note": "",
       "members": {
         "getBindGroupLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 默认布局回查未接线（显式布局路径可用）"
         }
       }
     },
     "GPUComputePipeline": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "getBindGroupLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPURenderPipeline": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "getBindGroupLayout": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
     "GPUCommandBuffer": {
-      "note": "",
+      "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -617,56 +617,56 @@
       "note": "",
       "members": {
         "beginRenderPass": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "beginComputePass": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "copyBufferToBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "copyBufferToTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "copyTextureToBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "copyTextureToTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "clearBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "resolveQuerySet": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "finish": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "pushDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "popDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "insertDebugMarker": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -674,12 +674,12 @@
       "note": "",
       "members": {
         "setBindGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setImmediates": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -687,16 +687,16 @@
       "note": "",
       "members": {
         "pushDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "popDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "insertDebugMarker": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -704,44 +704,44 @@
       "note": "",
       "members": {
         "setPipeline": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "dispatchWorkgroups": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "dispatchWorkgroupsIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "end": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "pushDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "popDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "insertDebugMarker": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setBindGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setImmediates": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 计算通道 setImmediates 未接线"
         }
       }
     },
@@ -749,88 +749,88 @@
       "note": "",
       "members": {
         "setViewport": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setScissorRect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setBlendConstant": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setStencilReference": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "beginOcclusionQuery": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "endOcclusionQuery": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "executeBundles": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "end": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "pushDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "popDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "insertDebugMarker": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setBindGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setImmediates": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setPipeline": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setIndexBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setVertexBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "draw": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "drawIndexed": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "drawIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "drawIndexedIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -838,32 +838,32 @@
       "note": "",
       "members": {
         "setPipeline": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setIndexBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "setVertexBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "draw": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "drawIndexed": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "drawIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "drawIndexedIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -871,8 +871,8 @@
       "note": "",
       "members": {
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
@@ -880,60 +880,60 @@
       "note": "",
       "members": {
         "finish": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "pushDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "popDebugGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "insertDebugMarker": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "setBindGroup": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "setImmediates": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "setPipeline": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "setIndexBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "setVertexBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "draw": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "drawIndexed": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "drawIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         },
         "drawIndexedIndirect": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     },
@@ -941,28 +941,28 @@
       "note": "",
       "members": {
         "submit": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "onSubmittedWorkDone": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "writeBuffer": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "writeTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "copyExternalImageToTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 外部图像拷贝本机不支持，按标准语义报错"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -970,20 +970,20 @@
       "note": "",
       "members": {
         "destroy": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "type": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "count": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "label": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -991,24 +991,24 @@
       "note": "",
       "members": {
         "canvas": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 原生画布接线待补"
         },
         "configure": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 原生画布接线待补（当前诚实报错）"
         },
         "unconfigure": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 原生画布接线待补"
         },
         "getConfiguration": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 原生画布接线待补"
         },
         "getCurrentTexture": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "⚠️ 原生画布接线待补"
         }
       }
     },
@@ -1016,12 +1016,12 @@
       "note": "",
       "members": {
         "reason": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         },
         "message": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -1029,8 +1029,8 @@
       "note": "",
       "members": {
         "message": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "✅",
+          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
         }
       }
     },
@@ -1050,8 +1050,8 @@
       "note": "",
       "members": {
         "error": {
-          "status": "⏳",
-          "note": "0.9 实现中"
+          "status": "⚠️",
+          "note": "API 暴露；能力/原生接线按端如实报告"
         }
       }
     }

@@ -1,7 +1,7 @@
 // Hand-written support for generated IDL types (TLV codec + union helper types).
 // Staged with the generated file; moved into kmp-wgpu/src/commonMain/kotlin/com/jlj/kmp/wgpu/ at Phase C.
 
-package com.jlj.kmp.wgpu
+package com.jlj.kmp.wgpu.idl
 
 /**
  * TLV binary container used between Kotlin and the native runtime.
@@ -254,7 +254,7 @@ fun writeGPUTextureOrView(w: IdlBinary.Writer, v: GPUTextureOrView) {
 
 fun writeGPUBindingResource(w: IdlBinary.Writer, v: GPUBindingResource) {
     when (v) {
-        is GPUBufferBinding -> writeGPUBufferBinding(w, v)
+        is GPUBufferBinding -> w.writeGPUBufferBinding(v)
         is IdlNativeHandle -> {
             w.beginDict(2)
             w.field("kind"); w.strValue(v.idlKind)
