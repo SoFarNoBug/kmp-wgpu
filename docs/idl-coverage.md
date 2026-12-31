@@ -55,7 +55,7 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `setlike<DOMString>` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
+| `setlike<DOMString>` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUAdapterInfo
 
@@ -90,31 +90,31 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute features: GPUSupportedFeatures` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `attribute limits: GPUSupportedLimits` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `attribute adapterInfo: GPUAdapterInfo` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `attribute queue: GPUQueue` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `destroy()` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createBuffer(GPUBufferDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createTexture(GPUTextureDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createSampler(GPUSamplerDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `importExternalTexture(GPUExternalTextureDescriptor descriptor)` | ⚠️ | ⚠️ 本机 wgpu 30 不支持（DX12/Metal in-progress），按标准语义报错 |
-| `createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createPipelineLayout(GPUPipelineLayoutDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createBindGroup(GPUBindGroupDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createShaderModule(GPUShaderModuleDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createComputePipeline(GPUComputePipelineDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createRenderPipeline(GPURenderPipelineDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createComputePipelineAsync(GPUComputePipelineDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createRenderPipelineAsync(GPURenderPipelineDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createCommandEncoder(GPUCommandEncoderDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `createRenderBundleEncoder(GPURenderBundleEncoderDescriptor descriptor)` | ✅ | 0.9 IDL 运行时（wgpu RenderBundleEncoder） |
-| `createQuerySet(GPUQuerySetDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `attribute lost: Promise<GPUDeviceLostInfo>` | ✅ | 0.9 IDL 运行时设备丢失捕获；Kotlin 提供 suspend lost() 非阻塞轮询 + onlost 回调 |
-| `pushErrorScope(GPUErrorFilter filter)` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
-| `popErrorScope()` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
-| `attribute onuncapturederror: EventHandler` | ✅ | 0.9 IDL 运行时未捕获错误捕获；Kotlin onuncapturederror 回调由事件泵投递 |
-| `attribute label: USVString` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
+| `attribute features: GPUSupportedFeatures` | ✅ | 0.9 IDL 运行时 |
+| `attribute limits: GPUSupportedLimits` | ✅ | 0.9 IDL 运行时 |
+| `attribute adapterInfo: GPUAdapterInfo` | ✅ | 0.9 IDL 运行时 |
+| `attribute queue: GPUQueue` | ✅ | 0.9 IDL 运行时 |
+| `destroy()` | ✅ | 0.9 IDL 运行时 |
+| `createBuffer(GPUBufferDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createTexture(GPUTextureDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createSampler(GPUSamplerDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `importExternalTexture(GPUExternalTextureDescriptor descriptor)` | ⚠️ | 本机 wgpu 30 不支持（DX12/Metal in-progress），按标准语义报错 |
+| `createBindGroupLayout(GPUBindGroupLayoutDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createPipelineLayout(GPUPipelineLayoutDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createBindGroup(GPUBindGroupDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createShaderModule(GPUShaderModuleDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createComputePipeline(GPUComputePipelineDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createRenderPipeline(GPURenderPipelineDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createComputePipelineAsync(GPUComputePipelineDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createRenderPipelineAsync(GPURenderPipelineDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createCommandEncoder(GPUCommandEncoderDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createRenderBundleEncoder(GPURenderBundleEncoderDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `createQuerySet(GPUQuerySetDescriptor descriptor)` | ✅ | 0.9 IDL 运行时 |
+| `attribute lost: Promise<GPUDeviceLostInfo>` | ✅ | 0.9 IDL 运行时 |
+| `pushErrorScope(GPUErrorFilter filter)` | ✅ | 0.9 IDL 运行时 |
+| `popErrorScope()` | ✅ | 0.9 IDL 运行时 |
+| `attribute onuncapturederror: EventHandler` | ✅ | 0.9 IDL 运行时 |
+| `attribute label: USVString` | ✅ | 0.9 IDL 运行时 |
 
 ## GPUBuffer
 
@@ -127,7 +127,7 @@
 | `getMappedRange(GPUSize64 offset, GPUSize64 size)` | ✅ | Kotlin 返回 ByteArray 副本（无 JS ArrayBuffer 原地写语义） |
 | `unmap()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `destroy()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUTexture
 
@@ -144,7 +144,7 @@
 | `attribute format: GPUTextureFormat` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `attribute usage: GPUFlagsConstant` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `attribute textureBindingViewDimension: (GPUTextureViewDimension or undefined)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUTextureView
 > 句柄类型（由对应 create 方法产出）
@@ -158,42 +158,42 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUSampler
 > 句柄类型（由对应 create 方法产出）
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUBindGroupLayout
 > 句柄类型（由对应 create 方法产出）
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUBindGroup
 > 句柄类型（由对应 create 方法产出）
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUPipelineLayout
 > 句柄类型（由对应 create 方法产出）
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUShaderModule
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
 | `getCompilationInfo()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUCompilationMessage
 
@@ -229,7 +229,7 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 | `getBindGroupLayout(unsigned long index)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 
 ## GPURenderPipeline
@@ -237,7 +237,7 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 | `getBindGroupLayout(unsigned long index)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 
 ## GPUCommandBuffer
@@ -245,7 +245,7 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUCommandEncoder
 
@@ -261,7 +261,7 @@
 | `clearBuffer(GPUBuffer buffer, GPUSize64 offset, GPUSize64 size)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `resolveQuerySet(GPUQuerySet querySet, GPUSize32 firstQuery, GPUSize32 queryCount, GPUBuffer destination, GPUSize64 destinationOffset)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `finish(GPUCommandBufferDescriptor descriptor)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 | `pushDebugGroup(USVString groupLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `popDebugGroup()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `insertDebugMarker(USVString markerLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
@@ -290,7 +290,7 @@
 | `dispatchWorkgroups(GPUSize32 workgroupCountX, GPUSize32 workgroupCountY, GPUSize32 workgroupCountZ)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `dispatchWorkgroupsIndirect(GPUBuffer indirectBuffer, GPUSize64 indirectOffset)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `end()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 | `pushDebugGroup(USVString groupLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `popDebugGroup()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `insertDebugMarker(USVString markerLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
@@ -310,7 +310,7 @@
 | `endOcclusionQuery()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `executeBundles(sequence<GPURenderBundle> bundles)` | ✅ | 0.9 IDL 运行时（execute_bundles） |
 | `end()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 | `pushDebugGroup(USVString groupLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `popDebugGroup()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `insertDebugMarker(USVString markerLabel)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
@@ -341,14 +341,14 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute label: USVString` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPURenderBundleEncoder
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
 | `finish(GPURenderBundleDescriptor descriptor)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 | `pushDebugGroup(USVString groupLabel)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
 | `popDebugGroup()` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
 | `insertDebugMarker(USVString markerLabel)` | ✅ | 0.9 IDL 运行时（RenderBundle 录制） |
@@ -372,7 +372,7 @@
 | `writeBuffer(GPUBuffer buffer, GPUSize64 bufferOffset, AllowSharedBufferSource data, GPUSize64 dataOffset, GPUSize64 size)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `writeTexture(GPUTexelCopyTextureInfo destination, AllowSharedBufferSource data, GPUTexelCopyBufferLayout dataLayout, GPUExtent3D size)` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `copyExternalImageToTexture(GPUCopyExternalImageSourceInfo source, GPUCopyExternalImageDestInfo destination, GPUExtent3D copySize)` | ⚠️ | ⚠️ 外部图像拷贝本机不支持，按标准语义报错 |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUQuerySet
 
@@ -381,7 +381,7 @@
 | `destroy()` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `attribute type: GPUQueryType` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
 | `attribute count: GPUSize32Out` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
-| `attribute label: USVString` | ✅ | 0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露） |
+| `attribute label: USVString` | ✅ | GPUObjectBase.label 由 IdlObject 基类提供 |
 
 ## GPUCanvasContext
 
@@ -428,5 +428,5 @@
 
 | 成员 | 状态 | 备注 |
 |---|---|---|
-| `attribute error: GPUError` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
+| `attribute error: GPUError` | ✅ | 错误对象暴露（事件构造为宿主细节） |
 

@@ -4,7 +4,12 @@ package com.jlj.kmp.wgpu.idl
 abstract class IdlObject internal constructor(
     final override val handle: Long,
     override val idlKind: String,
-) : IdlNativeHandle
+    labelValue: String = "",
+) : IdlNativeHandle {
+    open val label: String get() = labelValue
+}
+
+class WGSLLanguageFeatures(private val items: Set<String> = emptySet()) : Set<String> by items
 
 private fun IdlBinary.Writer.putHandleField(name: String, handle: Long) {
     field(name)
@@ -43,7 +48,7 @@ object GPU {
 
     fun getPreferredCanvasFormat(): GPUTextureFormat = GPUTextureFormat.BGRA8UNORM
 
-    val wgslLanguageFeatures: Set<String> = emptySet()
+    val wgslLanguageFeatures: WGSLLanguageFeatures = WGSLLanguageFeatures()
 }
 
 internal fun parseLimits(v: IdlVal?): GPUSupportedLimits {

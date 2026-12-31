@@ -4,8 +4,8 @@
       "note": "",
       "members": {
         "label": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -171,8 +171,8 @@
       "note": "",
       "members": {
         "undefined": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -260,104 +260,104 @@
       "note": "",
       "members": {
         "features": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "limits": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "adapterInfo": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "queue": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "destroy": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createBuffer": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createTexture": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createSampler": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "importExternalTexture": {
           "status": "⚠️",
-          "note": "⚠️ 本机 wgpu 30 不支持（DX12/Metal in-progress），按标准语义报错"
+          "note": "本机 wgpu 30 不支持（DX12/Metal in-progress），按标准语义报错"
         },
         "createBindGroupLayout": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createPipelineLayout": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createBindGroup": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createShaderModule": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createComputePipeline": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createRenderPipeline": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createComputePipelineAsync": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createRenderPipelineAsync": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createCommandEncoder": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "createRenderBundleEncoder": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（wgpu RenderBundleEncoder）"
+          "note": "0.9 IDL 运行时"
         },
         "createQuerySet": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         },
         "lost": {
           "status": "✅",
-          "note": "0.9 IDL 运行时设备丢失捕获；Kotlin 提供 suspend lost() 非阻塞轮询 + onlost 回调"
+          "note": "0.9 IDL 运行时"
         },
         "pushErrorScope": {
           "status": "✅",
-          "note": "0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope）"
+          "note": "0.9 IDL 运行时"
         },
         "popErrorScope": {
           "status": "✅",
-          "note": "0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope）"
+          "note": "0.9 IDL 运行时"
         },
         "onuncapturederror": {
           "status": "✅",
-          "note": "0.9 IDL 运行时未捕获错误捕获；Kotlin onuncapturederror 回调由事件泵投递"
+          "note": "0.9 IDL 运行时"
         },
         "label": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "0.9 IDL 运行时"
         }
       }
     },
@@ -394,7 +394,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -447,7 +447,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -464,8 +464,8 @@
       "note": "句柄类型（由对应 create 方法产出）",
       "members": {
         "label": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -474,7 +474,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -483,7 +483,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -492,7 +492,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -501,7 +501,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -514,7 +514,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -579,7 +579,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         },
         "getBindGroupLayout": {
           "status": "✅",
@@ -592,7 +592,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         },
         "getBindGroupLayout": {
           "status": "✅",
@@ -605,7 +605,7 @@
       "members": {
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -654,7 +654,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         },
         "pushDebugGroup": {
           "status": "✅",
@@ -721,7 +721,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         },
         "pushDebugGroup": {
           "status": "✅",
@@ -782,7 +782,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         },
         "pushDebugGroup": {
           "status": "✅",
@@ -871,8 +871,8 @@
       "note": "",
       "members": {
         "label": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -885,7 +885,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（RenderBundle 录制）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         },
         "pushDebugGroup": {
           "status": "✅",
@@ -962,7 +962,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -983,7 +983,7 @@
         },
         "label": {
           "status": "✅",
-          "note": "0.9 IDL 运行时（Rust wgpu 30 + Kotlin 暴露）"
+          "note": "GPUObjectBase.label 由 IdlObject 基类提供"
         }
       }
     },
@@ -1050,8 +1050,8 @@
       "note": "",
       "members": {
         "error": {
-          "status": "⚠️",
-          "note": "API 暴露；能力/原生接线按端如实报告"
+          "status": "✅",
+          "note": "错误对象暴露（事件构造为宿主细节）"
         }
       }
     }
