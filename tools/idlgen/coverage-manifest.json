@@ -1,0 +1,1060 @@
+{
+  "interfaces": {
+    "GPUObjectBase": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUSupportedLimits": {
+      "note": "",
+      "members": {
+        "maxTextureDimension1D": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxTextureDimension2D": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxTextureDimension3D": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxTextureArrayLayers": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxBindGroups": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxBindGroupsPlusVertexBuffers": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxImmediateSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxBindingsPerBindGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxDynamicUniformBuffersPerPipelineLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxDynamicStorageBuffersPerPipelineLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxSampledTexturesPerShaderStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxSamplersPerShaderStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageBuffersPerShaderStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageBuffersInVertexStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageBuffersInFragmentStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageTexturesPerShaderStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageTexturesInVertexStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageTexturesInFragmentStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxUniformBuffersPerShaderStage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxUniformBufferBindingSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxStorageBufferBindingSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "minUniformBufferOffsetAlignment": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "minStorageBufferOffsetAlignment": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxVertexBuffers": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxBufferSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxVertexAttributes": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxVertexBufferArrayStride": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxInterStageShaderVariables": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxColorAttachments": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxColorAttachmentBytesPerSample": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxComputeWorkgroupStorageSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxComputeInvocationsPerWorkgroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxComputeWorkgroupSizeX": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxComputeWorkgroupSizeY": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxComputeWorkgroupSizeZ": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "maxComputeWorkgroupsPerDimension": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUSupportedFeatures": {
+      "note": "",
+      "members": {
+        "undefined": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "WGSLLanguageFeatures": {
+      "note": "",
+      "members": {
+        "undefined": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUAdapterInfo": {
+      "note": "",
+      "members": {
+        "vendor": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "architecture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "device": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "description": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "subgroupMinSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "subgroupMaxSize": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "isFallbackAdapter": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "NavigatorGPU": {
+      "note": "",
+      "members": {
+        "gpu": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPU": {
+      "note": "",
+      "members": {
+        "requestAdapter": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "getPreferredCanvasFormat": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "wgslLanguageFeatures": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUAdapter": {
+      "note": "",
+      "members": {
+        "features": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "limits": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "info": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "requestDevice": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUDevice": {
+      "note": "",
+      "members": {
+        "features": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "limits": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "adapterInfo": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "queue": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "destroy": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createSampler": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "importExternalTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createBindGroupLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createPipelineLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createBindGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createShaderModule": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createComputePipeline": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createRenderPipeline": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createComputePipelineAsync": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createRenderPipelineAsync": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createCommandEncoder": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createRenderBundleEncoder": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "createQuerySet": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "lost": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "pushErrorScope": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "popErrorScope": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "onuncapturederror": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUBuffer": {
+      "note": "",
+      "members": {
+        "size": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "usage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "mapState": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "mapAsync": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "getMappedRange": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "unmap": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "destroy": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUTexture": {
+      "note": "",
+      "members": {
+        "createView": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "destroy": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "width": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "height": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "depthOrArrayLayers": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "mipLevelCount": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "sampleCount": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "dimension": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "format": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "usage": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "textureBindingViewDimension": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUTextureView": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUExternalTexture": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUSampler": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUBindGroupLayout": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUBindGroup": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUPipelineLayout": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUShaderModule": {
+      "note": "",
+      "members": {
+        "getCompilationInfo": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUCompilationMessage": {
+      "note": "",
+      "members": {
+        "message": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "type": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "lineNum": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "linePos": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "offset": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "length": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUCompilationInfo": {
+      "note": "",
+      "members": {
+        "messages": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUPipelineError": {
+      "note": "",
+      "members": {
+        "reason": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUPipelineBase": {
+      "note": "",
+      "members": {
+        "getBindGroupLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUComputePipeline": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "getBindGroupLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPURenderPipeline": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "getBindGroupLayout": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUCommandBuffer": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUCommandsMixin": {
+      "note": "",
+      "members": {}
+    },
+    "GPUCommandEncoder": {
+      "note": "",
+      "members": {
+        "beginRenderPass": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "beginComputePass": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "copyBufferToBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "copyBufferToTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "copyTextureToBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "copyTextureToTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "clearBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "resolveQuerySet": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "finish": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "pushDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "popDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "insertDebugMarker": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUBindingCommandsMixin": {
+      "note": "",
+      "members": {
+        "setBindGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setImmediates": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUDebugCommandsMixin": {
+      "note": "",
+      "members": {
+        "pushDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "popDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "insertDebugMarker": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUComputePassEncoder": {
+      "note": "",
+      "members": {
+        "setPipeline": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "dispatchWorkgroups": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "dispatchWorkgroupsIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "end": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "pushDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "popDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "insertDebugMarker": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setBindGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setImmediates": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPURenderPassEncoder": {
+      "note": "",
+      "members": {
+        "setViewport": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setScissorRect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setBlendConstant": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setStencilReference": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "beginOcclusionQuery": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "endOcclusionQuery": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "executeBundles": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "end": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "pushDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "popDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "insertDebugMarker": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setBindGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setImmediates": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setPipeline": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setIndexBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setVertexBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "draw": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndexed": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndexedIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPURenderCommandsMixin": {
+      "note": "",
+      "members": {
+        "setPipeline": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setIndexBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setVertexBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "draw": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndexed": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndexedIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPURenderBundle": {
+      "note": "",
+      "members": {
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPURenderBundleEncoder": {
+      "note": "",
+      "members": {
+        "finish": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "pushDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "popDebugGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "insertDebugMarker": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setBindGroup": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setImmediates": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setPipeline": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setIndexBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "setVertexBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "draw": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndexed": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "drawIndexedIndirect": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUQueue": {
+      "note": "",
+      "members": {
+        "submit": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "onSubmittedWorkDone": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "writeBuffer": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "writeTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "copyExternalImageToTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUQuerySet": {
+      "note": "",
+      "members": {
+        "destroy": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "type": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "count": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "label": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUCanvasContext": {
+      "note": "",
+      "members": {
+        "canvas": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "configure": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "unconfigure": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "getConfiguration": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "getCurrentTexture": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUDeviceLostInfo": {
+      "note": "",
+      "members": {
+        "reason": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        },
+        "message": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUError": {
+      "note": "",
+      "members": {
+        "message": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    },
+    "GPUValidationError": {
+      "note": "",
+      "members": {}
+    },
+    "GPUOutOfMemoryError": {
+      "note": "",
+      "members": {}
+    },
+    "GPUInternalError": {
+      "note": "",
+      "members": {}
+    },
+    "GPUUncapturedErrorEvent": {
+      "note": "",
+      "members": {
+        "error": {
+          "status": "⏳",
+          "note": "0.9 实现中"
+        }
+      }
+    }
+  },
+  "notes": {}
+}
