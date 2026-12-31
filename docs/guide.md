@@ -483,7 +483,13 @@ window.__kmpWgpu = {
 }
 ```
 
-2. Kotlin/JS 的 `ByteArray` 与 `wasm_bindgen` 的 `Uint8Array` 互转技巧（`toI8`/`toU8`）可直接参考 `KuiklyScene3d/h5App/src/jsMain/resources/index.html` 的完整实现。
+2. Kotlin/JS 的 `ByteArray` 与 `wasm_bindgen` 的 `Uint8Array` 互转：宿主页面按下面写法包一层即可（Kotlin `ByteArray` 在 JS 侧对外是 `Int8Array`）：
+```js
+const toU8 = (a) => (a instanceof Uint8Array) ? a : new Uint8Array(a.buffer, a.byteOffset, a.byteLength)
+const toI8 = (u8) => { const out = new Int8Array(u8.length); for (let i = 0; i < u8.length; i++) out[i] = u8[i] | 0; return out }
+idlCall: (op, a) => toI8(wasm_bindgen.kmp_wgpu_idl_call(op | 0, toU8(a))),
+idlCallAsync: (op, a) => wasm_bindgen.kmp_wgpu_idl_call_async(op | 0, toU8(a)).then(toI8),
+```
 3. 哪些 op 走异步：`1` requestAdapter、`2` requestDevice、`12` buffer mapAsync、`28` getCompilationInfo、`51` popErrorScope、`63` onSubmittedWorkDone；其余走同步 `idlCall`。
 4. 画布：`JsSurfaces.createCanvasContext(canvas, w, h)`（HTMLCanvasElement，由传入的 canvas 创建 WebGPU/GL surface）；之后同 §9 的 configure/getCurrentTexture/present 流程。
 5. wasm 后端为 `BROWSER_WEBGPU | GL`（优先 WebGPU，回退 WebGL2）；`hasWgpu()` 为 0 时 Kotlin 侧 `GPU.isAvailable()` 为 false，报 `原生运行时不可用` 并可用 `GPU.blockedMessage()` 看原因。

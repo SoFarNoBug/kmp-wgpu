@@ -65,6 +65,5 @@ val device = adapter.requestDevice()
 | 包 | `io.github.sofarnobug:kmp-wgpu` · `kmp-wgpu-surface` |
 | 原生 ABI | `4` |
 | 许可 | MIT |
-| 下游 | 3D 引擎 [kmp-scene-3d](https://github.com/SoFarNoBug/kmp-scene-3d) → UI 层 [KuiklyScene3d](https://github.com/SoFarNoBug/KuiklyScene3d) |
 
-本仓只做 **GPU 原语**：不解析 glTF/PNG，不内置场景图或特效目录；这些在上层引擎与 UI 层。
+本仓只做 **GPU 原语**：不解析 glTF/PNG，不内置场景图或特效目录；这些属于上层的渲染引擎或应用层。

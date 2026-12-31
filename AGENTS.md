@@ -16,14 +16,14 @@
 2. **异步只用 `suspend`**：不要新增公开 `*Sync`、`*Async(onDone)`、`*Blocking`；WebGPU Promise 操作的公开签名是 `suspend fun`（`requestAdapter`/`requestDevice`/`mapAsync`/`popErrorScope`/`lost`/`getCompilationInfo`/`onSubmittedWorkDone`/`create*PipelineAsync`）。
 3. **标准签名优先**：`GPU.requestAdapter()` 返回 `GPUAdapter?`；`GPUBuffer.mapAsync(...)` 返回 `Unit`，数据通过 `getMappedRange()` 读取（返回副本）；失败抛公开 `GpuException`（消息格式「操作 失败: 原生错误（怎么改）」），字段级校验错误走 `pushErrorScope`/`popErrorScope`。
 4. **画布入口只有一个**：`kmp-wgpu-surface` 的 `AndroidSurfaces` / `IosSurfaces` / `OhosSurfaces` / `JsSurfaces` 的 `createCanvasContext(...)`；不要恢复 `GPU.createCanvasContext`。
-5. **模块边界**：`kmp-wgpu` 放全部标准对象；`kmp-wgpu-surface` 只放平台窗口入口 + 三个糖（`ComputeReadback`/`FullscreenPass`/`ModelPass`）。简单任务用糖，其余用标准接口；引擎类项目（如 `kmp-scene-3d`）内部不得依赖糖。
+5. **模块边界**：`kmp-wgpu` 放全部标准对象；`kmp-wgpu-surface` 只放平台窗口入口 + 三个糖（`ComputeReadback`/`FullscreenPass`/`ModelPass`）。简单任务用糖，其余用标准接口；引擎类项目内部不得依赖糖。
 6. **编码器批量**：`GPUCommandEncoder` 在 Kotlin 侧录命令，`finish()` 一次 `OP_BATCH` 整帧提交；不要在编码器/pass 方法里逐条直接调原生。
 7. **非标准扩展集中**在 `GpuExtensions.kt`（`textureCopyBytesPerRow`、`GPUDevice.timestampPeriodNs`、`GPU.isAvailable()`、`GPU.blockedMessage()`、`GPUCanvasContext.preferredFormat/resizeCanvas`、`nativeCanvasContext`）；不要再在标准类里塞扩展。
 8. **不要手改生成物**：`GpuEnums.kt`、`GpuDescriptors.kt`、`GpuDescriptorWriters.kt`、`docs/idl-coverage.md`、`docs/api-reference.md`。改 `docs/idl/webgpu.idl`、`tools/idlgen/index.mjs` 或 `coverage-manifest.json` 后跑 `/opt/homebrew/bin/node tools/idlgen/index.mjs`。
 9. **文件大小**：手写文件目标 ≤800 行，超过 1000 行必须拆（按对象族/职责）；生成物按主题分文件。
 10. **诚实失败**：不支持的路径（`importExternalTexture`、`copyExternalImageToTexture` 等）报明确 `GpuException`，不要用别的图形栈顶替成功；不把 glTF/PNG 解码塞进本仓。
 11. **平台约束**：Android 老 Exynos 首先 GL（其余 Vulkan→GL）；鸿蒙 headless IDL 实例固定 GLES；iOS Metal；H5 走 wasm 异步门面（`kmp_wgpu_idl_call_async`），不要写同步阻塞路径。
-12. **`kmp-scene-3d` / `KuiklyScene3d` 是下游**：引擎核不直接透出 wgpu 类型；UI 层不直接依赖 wgpu。
+12. **上层边界**：消费本库的引擎核不得在公开面透出 wgpu 类型；UI 层不直接依赖 `kmp-wgpu`。
 
 ## 改完必跑
 

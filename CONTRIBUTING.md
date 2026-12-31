@@ -50,7 +50,7 @@ wgpu 30 → Android(Vulkan/GL) · iOS(Metal) · HarmonyOS(GLES) · H5(WebGPU/GL,
 | `docs/` | `guide.md`（接入）· `ai-cookbook.md`（任务模板）· `api-reference.md` / `idl-coverage.md`（生成物）· `device-check-list-0.9.md` · `adr/` |
 | `AGENTS.md` | 维护者 AI 的硬规则入口（本文件的 AI 速查版） |
 
-不要把业务 Session / glTF 解析 / 特效目录塞回本仓；那属于下游 `kmp-scene-3d` / `KuiklyScene3d`。
+不要把业务 Session / glTF 解析 / 特效目录塞回本仓；那属于上层的渲染引擎或应用层。
 
 ## 3. 构建与重编（改 Rust 必做）
 
@@ -61,18 +61,18 @@ cd kmp-wgpu-native
 ./build-android.sh   # → ../androidApp/src/main/jniLibs + ../kmp-wgpu/src/androidMain/jniLibs（同文件双份）
 ./build-ios.sh       # → dist/ios/KmpWgpuNative.xcframework（device + simulator）+ dist/Headers
 ./build-ohos.sh      # → dist/ohos + ohpm/src/main + ../ohosApp/entry/libs/arm64-v8a
-HOLM_H5_RES=../../KuiklyScene3d/h5App/src/jsMain/resources/kmp-wgpu-native ./build-wasm.sh
-                     # → npm/（SoT）并可直接同步到宿主 H5 资源目录
+HOLM_H5_RES=<宿主 H5 资源目录> ./build-wasm.sh
+                     # → npm/（SoT）并可直接同步到宿主 H5 资源目录（可选）
 ```
 
-产物同步表（改了 Rust 后按需更新，别漏下游副本）：
+产物清单（改了 Rust 后按需重编入库；宿主/消费方按各端方式取用，本仓不记录具体下游工程）：
 
-| 端 | 本仓入库路径 | 下游副本 |
+| 端 | 本仓入库路径 | 消费方取用方式 |
 |---|---|---|
-| Android | `kmp-wgpu/src/androidMain/jniLibs/arm64-v8a/libkmp_wgpu_native.so`、`androidApp/src/main/jniLibs/…` | `KuiklyScene3d/androidApp/src/main/jniLibs/…`（实际以 `kmp-wgpu` AAR 为准，示例工程自带库） |
-| iOS | `kmp-wgpu-native/dist/ios/KmpWgpuNative.xcframework` + `dist/ios/headers` | 由下游 Xcode/Gradle cinterop 引用 |
-| HarmonyOS | `kmp-wgpu-native/dist/ohos/…`、`ohpm/src/main/…`、`ohosApp/entry/libs/…` | `KuiklyScene3d/ohosApp/entry/libs/arm64-v8a/libkmp_wgpu_native.so`（被 `.gitignore` 忽略，需手动拷） |
-| H5 | `kmp-wgpu-native/npm/kmp_wgpu_native.js` + `_bg.wasm` | `KuiklyScene3d/h5App/src/jsMain/resources/kmp-wgpu-native/` |
+| Android | `kmp-wgpu/src/androidMain/jniLibs/arm64-v8a/libkmp_wgpu_native.so`、`androidApp/src/main/jniLibs/…` | 随 `kmp-wgpu` AAR 打包；宿主 Demo 壳自带副本仅作示例 |
+| iOS | `kmp-wgpu-native/dist/ios/KmpWgpuNative.xcframework` + `dist/ios/headers` | 由消费方 Xcode / KMP cinterop 链接 |
+| HarmonyOS | `kmp-wgpu-native/dist/ohos/…`、`ohpm/src/main/…`、`ohosApp/entry/libs/…` | 消费方按 ohpm 包或手动拷入 `entry/libs/arm64-v8a/`（该目录被 `.gitignore` 忽略） |
+| H5 | `kmp-wgpu-native/npm/kmp_wgpu_native.js` + `_bg.wasm` | 消费方拷入宿主页面的静态资源目录 |
 
 改 Rust 后还要注意：**wasm 也要重编**（历史上出现过 Android 修了 `multisample.mask` 但 wasm 没重编，导致 H5 画面纯黑）。Kotlin 里 `internal` 的 `external` 函数会被名称修饰，JNI 找不到符号——对外 JNI 方法必须 `public external`。
 
@@ -105,15 +105,15 @@ HOLM_H5_RES=../../KuiklyScene3d/h5App/src/jsMain/resources/kmp-wgpu-native ./bui
 设备冒烟：
 
 - `com.jlj.kmp.wgpu.samples.SmokeRunner.runAll(context?)` 跑九组样例（caps/compute/clear/triangle/blendMsaaDepth/texture/query/renderBundle/errorScope）+ 可选 `canvasPresent`，每项输出 `WG_SMOKE <name>: PASS|FAIL|SKIP <detail>`。
-- 临时在 `KuiklyScene3d` 壳注入调用并打印后还原；结果登记到 [docs/device-check-list-0.9.md](docs/device-check-list-0.9.md)，不通过不勾。
-- H5：`cd ../KuiklyScene3d && PATH=/opt/homebrew/bin:$PATH npm run h5-smoke`（4/4 页 + 0.9 wasm 契约）。
+- 临时在外部宿主壳注入调用并打印后还原；结果登记到 [docs/device-check-list-0.9.md](docs/device-check-list-0.9.md)，不通过不勾。
+- H5：在外部宿主工程跑其浏览器冒烟（4/4 页 + 0.9 wasm 契约；`PATH` 含 `/opt/homebrew/bin` 以拿到 node）。
 
 ## 6. 编码规则速记
 
 - 单公开面：`com.jlj.kmp.wgpu` / `com.jlj.kmp.wgpu.surface`；不恢复 0.8 或 `com.jlj.kmp.wgpu.idl` 旧包。
 - 异步只用 `suspend`，不要新增公开 `*Sync` / 回调式 `*Async` / `*Blocking`；同步辅助只能 `private`（样例/测试内部）。
 - 画布入口唯一：`*Surfaces.createCanvasContext`；不要恢复 `GPU.createCanvasContext`；`GPUCanvasContext` 的 `configure/getCurrentTexture/present` 是唯一上屏路径。
-- 模块边界：`kmp-wgpu` 放全部标准对象与扩展；`kmp-wgpu-surface` 只放平台入口 + 三个糖；引擎类下游不得用糖。
+- 模块边界：`kmp-wgpu` 放全部标准对象与扩展；`kmp-wgpu-surface` 只放平台入口 + 三个糖；引擎类项目不得用糖。
 - `GPUCommandEncoder` 只通过 `IdlCommands.record` 录制，`finish()` 批量提交；不要在 encoder/pass 方法里逐条直调原生。
 - 非标准扩展集中 `GpuExtensions.kt`（`textureCopyBytesPerRow`、`timestampPeriodNs`、`isAvailable`/`blockedMessage`、`preferredFormat`/`resizeCanvas`、`nativeCanvasContext`），不要往标准类里塞。
 - 诚实失败：不支持的能力（`importExternalTexture`、`copyExternalImageToTexture` 等）抛明确 `GpuException`，不换图形栈假装成功。
@@ -133,8 +133,8 @@ HOLM_H5_RES=../../KuiklyScene3d/h5App/src/jsMain/resources/kmp-wgpu-native ./bui
 # H5：  cd kmp-wgpu-native/npm && npm publish --access public
 ```
 
-发版前：四端 `build-*.sh` 重跑入库 → `tools/check.sh` 全绿 → 同步下游 `kmp-scene-3d` / `KuiklyScene3d` → 在 `CHANGELOG.md` 写清版本条目。本次 0.9 只推了分支，Maven / npm / ohpm 均未发布。
+发版前：四端 `build-*.sh` 重跑入库 → `tools/check.sh` 全绿 → 通知消费方同步版本 → 在 `CHANGELOG.md` 写清版本条目。本次 0.9 只推了分支，Maven / npm / ohpm 均未发布。
 
-## 8. 下游本地联调
+## 8. 宿主工程本地联调
 
-下游工程 `local.properties` 设 `kmp.wgpu.local=true`：Android / iOS / H5 的 settings `includeBuild` 本仓根；鸿蒙 `settings.ohos.gradle.kts` `includeBuild("../../kmp-wgpu/ohosInclude")`。依赖坐标 `io.github.sofarnobug:kmp-wgpu:0.9.0` / `kmp-wgpu-surface:0.9.0` 会被 `includeBuild` 替换为本地源码。
+宿主工程 `local.properties` 设 `kmp.wgpu.local=true`：Android / iOS / H5 的 settings `includeBuild` 本仓根；鸿蒙 `settings.ohos.gradle.kts` `includeBuild("../../kmp-wgpu/ohosInclude")`。依赖坐标 `io.github.sofarnobug:kmp-wgpu:0.9.0` / `kmp-wgpu-surface:0.9.0` 会被 `includeBuild` 替换为本地源码。
