@@ -335,4 +335,113 @@ mod tests {
         assert!(decode(&[TAG_NULL, 0]).is_err());
         assert!(decode(&[99]).is_err());
     }
+
+    #[test]
+    fn writer_round_trips_through_decode() {
+        let mut w = Writer::new();
+        w.begin_dict(2);
+        w.kv_str("kind", "ok");
+        w.key("value");
+        w.begin_list(1);
+        w.handle(7);
+        let bytes = w.into_bytes();
+        let v = decode(&bytes).expect("decode");
+        assert_eq!(v.str_field("kind"), Some("ok"));
+        assert_eq!(v.field("value").unwrap().as_handles(), vec![7u64]);
+    }
+}
+
+/// TLV encoder matching the Kotlin `IdlBinary.Writer` wire format.
+#[derive(Default)]
+pub struct Writer {
+    buf: Vec<u8>,
+}
+
+impl Writer {
+    pub fn new() -> Self {
+        Self { buf: Vec::new() }
+    }
+
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.buf
+    }
+
+    pub fn u8(&mut self, v: u8) {
+        self.buf.push(v);
+    }
+
+    fn raw_str(&mut self, s: &str) {
+        self.buf.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        self.buf.extend_from_slice(s.as_bytes());
+    }
+
+    pub fn null(&mut self) {
+        self.u8(TAG_NULL);
+    }
+
+    pub fn bool(&mut self, v: bool) {
+        self.u8(TAG_BOOL);
+        self.u8(if v { 1 } else { 0 });
+    }
+
+    pub fn int(&mut self, v: i64) {
+        self.u8(TAG_INT);
+        self.buf.extend_from_slice(&v.to_le_bytes());
+    }
+
+    pub fn float(&mut self, v: f64) {
+        self.u8(TAG_FLOAT);
+        self.buf.extend_from_slice(&v.to_bits().to_le_bytes());
+    }
+
+    pub fn str(&mut self, s: &str) {
+        self.u8(TAG_STR);
+        self.raw_str(s);
+    }
+
+    pub fn handle(&mut self, h: u64) {
+        self.u8(TAG_HANDLE);
+        self.buf.extend_from_slice(&(h as i64).to_le_bytes());
+    }
+
+    pub fn bytes(&mut self, b: &[u8]) {
+        self.u8(TAG_BYTES);
+        self.buf.extend_from_slice(&(b.len() as u32).to_le_bytes());
+        self.buf.extend_from_slice(b);
+    }
+
+    pub fn begin_list(&mut self, n: usize) {
+        self.u8(TAG_LIST);
+        self.buf.extend_from_slice(&(n as u32).to_le_bytes());
+    }
+
+    pub fn begin_dict(&mut self, n: usize) {
+        self.u8(TAG_DICT);
+        self.buf.extend_from_slice(&(n as u32).to_le_bytes());
+    }
+
+    /// dict key (raw string, no tag)
+    pub fn key(&mut self, k: &str) {
+        self.raw_str(k);
+    }
+
+    pub fn kv_int(&mut self, k: &str, v: i64) {
+        self.key(k);
+        self.int(v);
+    }
+
+    pub fn kv_u64(&mut self, k: &str, v: u64) {
+        self.key(k);
+        self.int(v as i64);
+    }
+
+    pub fn kv_str(&mut self, k: &str, v: &str) {
+        self.key(k);
+        self.str(v);
+    }
+
+    pub fn kv_handle(&mut self, k: &str, v: u64) {
+        self.key(k);
+        self.handle(v);
+    }
 }

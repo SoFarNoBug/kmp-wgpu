@@ -13,6 +13,9 @@ mod idl_convert;
 #[cfg(feature = "wgpu_backend")]
 mod idl_features;
 
+#[cfg(all(feature = "wgpu_backend", not(target_arch = "wasm32")))]
+mod idl_runtime;
+
 #[cfg(feature = "wgpu_backend")]
 mod shaders;
 
@@ -64,8 +67,8 @@ mod ohos_c_api;
 pub const BACKEND_ID: &str = "wgpu-m0";
 
 pub(crate) fn abi_version_inner() -> u32 {
-    // 3: Engine substrate — fine API depth (ops v5)
-    3
+    // 4: 0.9 WebGPU 1.0 IDL alignment (ops v7)
+    4
 }
 
 pub(crate) fn has_wgpu_inner() -> u32 {
@@ -125,7 +128,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_three() {
-        assert_eq!(abi_version_inner(), 3);
+    fn abi_version_is_four() {
+        assert_eq!(abi_version_inner(), 4);
     }
 }

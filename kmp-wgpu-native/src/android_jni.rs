@@ -7,7 +7,7 @@ use crate::model_pass::ModelSessionCore;
 use jni::objects::{
     JByteArray, JClass, JFloatArray, JIntArray, JObject, JString, JValue, ReleaseMode,
 };
-use jni::sys::{jboolean, jfloat, jint, jlong, jlongArray, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jbyteArray, jfloat, jint, jlong, jlongArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use raw_window_handle::{
     AndroidDisplayHandle, AndroidNdkWindowHandle, DisplayHandle, HandleError, HasDisplayHandle,
@@ -1919,4 +1919,31 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeDrainErro
         let _ = env.set_object_array_element(&arr, (i * 2 + 1) as i32, jm);
     }
     arr.into_raw()
+}
+
+/// ADR 0011: generic IDL TLV dispatch (0.9). Input/output are TLV bytes; never panics across FFI.
+#[no_mangle]
+pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidWgpuPlatform_nativeIdlCall<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    op: jint,
+    args: JByteArray<'local>,
+) -> jbyteArray {
+    let input = if args.is_null() {
+        Vec::new()
+    } else {
+        env.convert_byte_array(&args).unwrap_or_default()
+    };
+    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::idl_runtime::call_raw(op.max(0) as u32, &input)
+    }))
+    .unwrap_or_else(|_| {
+        let mut w = crate::idl_codec::Writer::new();
+        w.begin_dict(1);
+        w.kv_str("err", "native panic in IDL runtime");
+        w.into_bytes()
+    });
+    env.byte_array_from_slice(&out)
+        .map(|a| a.into_raw())
+        .unwrap_or(std::ptr::null_mut())
 }

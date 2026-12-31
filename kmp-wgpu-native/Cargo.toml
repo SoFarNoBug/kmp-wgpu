@@ -36,6 +36,12 @@ ndk-sys = "0.6"
 raw-window-handle = "0.6"
 pollster = "0.4"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Host unit tests on dev Macs (same as iOS Metal deps).
+wgpu = { version = "30.0.2", default-features = false, features = ["wgsl", "metal"] }
+pollster = "0.4"
+raw-window-handle = "0.6"
+
 [target.'cfg(target_os = "ios")'.dependencies]
 # ADR 0009：Metal + C Session；勿静默换非 wgpu
 wgpu = { version = "30.0.2", default-features = false, features = ["wgsl", "metal"] }

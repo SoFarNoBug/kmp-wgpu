@@ -2196,7 +2196,7 @@ async fn map_buffer_sync(
 
 #[cfg(target_os = "android")]
 #[derive(Debug)]
-struct AndroidDisplayOwner;
+pub(crate) struct AndroidDisplayOwner;
 
 #[cfg(target_os = "android")]
 impl raw_window_handle::HasDisplayHandle for AndroidDisplayOwner {
@@ -2213,7 +2213,7 @@ impl raw_window_handle::HasDisplayHandle for AndroidDisplayOwner {
 
 #[cfg(target_env = "ohos")]
 #[derive(Debug)]
-struct OhosDisplayOwner;
+pub(crate) struct OhosDisplayOwner;
 
 #[cfg(target_env = "ohos")]
 impl raw_window_handle::HasDisplayHandle for OhosDisplayOwner {
