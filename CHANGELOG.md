@@ -15,6 +15,7 @@
 - [ADD] 原生画布接线：`GPUCanvasContext`（`configure` / `unconfigure` / `getConfiguration` / `getCurrentTexture` / `present`）+ 平台入口 `GPU.createCanvasContext`（Android `Surface` / iOS `CAMetalLayer*` / 鸿蒙 `OHNativeWindow*`；H5 诚实报错），C 导出 `kmp_wgpu_idl_canvas_create_{metal,ohos}`、JNI `nativeIdlCanvasCreate`
 - [FIX] 手写 TLV 请求可选字段缺省时补齐 `null`（`mapAsync` / `writeBuffer` / `copyBufferToBuffer` / `clearBuffer` / `setVertexBuffer` / `setIndexBuffer` / `setImmediates` / `requiredLimits`），修正 `setIndexBuffer`、`setImmediates` 字典计数；`GPUBuffer.mapSync`、`GPUCommandEncoder` debug 组、`dispatchIndirect` 字段名等真机冒烟验证通过
 - [FIX] `GPUPass` debug 组命令 op 号统一为 85/86/87；RenderBundle debug 使用 kind；CommandEncoder 级 debug 接受为 no-op；后端标签按 `wgpu::Backend` 如实返回（不再一律 `wgpu-other`）
+- [TEST] H5 浏览器冒烟通过（KuiklyScene3d h5-smoke，使用 0.9 重编 wasm）：home / models-SittingBox / models-LittlestTokyo / lights 4/4；0.9 IDL TLV 运行时仍未编入 wasm（H5 调用新 IDL API 诚实报错）
 - [FIX] Android `AndroidWgpuPlatform.nativeIdlCall` / `nativeIdlCanvasCreate` 改为公开 `external`（原 `internal` 触发 Kotlin 名称修饰 `$kmp_wgpu_debug`，JNI 找不到实现）
 - [FIX] 老 Exynos/Mali 设备（SM-A505F / exynos9610）Android Present / ModelPass 采用 GL 优先（Vulkan 会话创建成功但首帧崩溃）；其余设备仍 Vulkan→GL
 - [FIX] 鸿蒙 IDL `wgpu` 实例改用 GLES（Vulkan 后端在华为驱动连续创建设备会在 `vkCreateBindGroupLayout` 原生崩溃）；真机 8/8 冒烟通过（Mate 60 Pro / ALN-AL00）
