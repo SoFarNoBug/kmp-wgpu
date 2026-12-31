@@ -1,4 +1,6 @@
-# kmp-wgpu 0.9 · AI 编码手册（按任务抄）
+# kmp-wgpu 0.9 · 宿主编码 AI 任务手册（按任务抄）
+
+给**接入/依赖本库的编码 AI** 按任务抄的模板；API 总览与逐类用法看 [guide.md](guide.md)，逐字段签名看 [api-reference.md](api-reference.md)。
 
 先选入口：
 - 只需无窗口算力 / 回读：**糖** `ComputeReadback`（`com.jlj.kmp.wgpu.surface`）。
