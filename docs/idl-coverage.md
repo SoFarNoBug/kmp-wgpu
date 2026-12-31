@@ -110,10 +110,10 @@
 | `createCommandEncoder(GPUCommandEncoderDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 | `createRenderBundleEncoder(GPURenderBundleEncoderDescriptor descriptor)` | ✅ | 0.9 IDL 运行时（wgpu RenderBundleEncoder） |
 | `createQuerySet(GPUQuerySetDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
-| `attribute lost: Promise<GPUDeviceLostInfo>` | ⚠️ | ⚠️ 设备丢失监听未接线 |
+| `attribute lost: Promise<GPUDeviceLostInfo>` | ✅ | 0.9 IDL 运行时设备丢失捕获；Kotlin 提供 suspend lost() 非阻塞轮询 + onlost 回调 |
 | `pushErrorScope(GPUErrorFilter filter)` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
 | `popErrorScope()` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
-| `attribute onuncapturederror: EventHandler` | ⚠️ | ⚠️ 未接线 |
+| `attribute onuncapturederror: EventHandler` | ✅ | 0.9 IDL 运行时未捕获错误捕获；Kotlin onuncapturederror 回调由事件泵投递 |
 | `attribute label: USVString` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 
 ## GPUBuffer

@@ -93,7 +93,7 @@ internal object IdlVals {
     }
 }
 
-internal fun idlCall(op: Int, build: IdlBinary.Writer.() -> Unit): IdlVal {
+internal fun idlRaw(op: Int, build: IdlBinary.Writer.() -> Unit): IdlVal {
     if (!IdlNativeBridge.available()) {
         throw IdlException("kmp-wgpu 0.9 native runtime unavailable (rebuild native artifacts / run build-*.sh)")
     }
@@ -104,6 +104,36 @@ internal fun idlCall(op: Int, build: IdlBinary.Writer.() -> Unit): IdlVal {
     val err = resp.str("err")
     if (err != null) throw IdlException(err)
     return resp.field("ok") ?: IdlVal.Null
+}
+
+internal fun idlCall(op: Int, build: IdlBinary.Writer.() -> Unit): IdlVal {
+    val out = idlRaw(op, build)
+    IdlEventPump.pump()
+    return out
+}
+
+internal object IdlEventPump {
+    private val devices = mutableListOf<GPUDevice>()
+    private var pumping = false
+    private var depth = 0
+
+    fun register(d: GPUDevice) {
+        if (devices.none { it.deviceHandle == d.deviceHandle }) devices.add(d)
+    }
+
+    fun pump() {
+        if (pumping || depth > 1) return
+        pumping = true
+        depth++
+        try {
+            for (d in devices.toList()) d.dispatchEvents()
+        } catch (_: Throwable) {
+            // Never let event pumping break the caller's GPU operation.
+        } finally {
+            depth--
+            pumping = false
+        }
+    }
 }
 
 /** Helper to run an async method synchronously into a Result callback. */

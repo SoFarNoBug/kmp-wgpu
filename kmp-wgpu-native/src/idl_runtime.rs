@@ -50,6 +50,8 @@ pub const OP_IMPORT_EXTERNAL_TEXTURE: u32 = 42;
 pub const OP_PIPELINE_GET_BGL: u32 = 44;
 pub const OP_PUSH_ERROR_SCOPE: u32 = 50;
 pub const OP_POP_ERROR_SCOPE: u32 = 51;
+pub const OP_DEVICE_POLL_LOST: u32 = 52;
+pub const OP_DEVICE_TAKE_UNCAPTURED: u32 = 53;
 
 pub const OP_QUEUE_WRITE_BUFFER: u32 = 60;
 pub const OP_QUEUE_WRITE_TEXTURE: u32 = 61;
@@ -166,6 +168,8 @@ struct IdlDevice {
     features: wgpu::Features,
     limits: wgpu::Limits,
     error_scopes: RefCell<Vec<wgpu::ErrorScopeGuard>>,
+    lost_info: std::sync::Arc<Mutex<Option<(String, String)>>>,
+    uncaptured: std::sync::Arc<Mutex<Vec<(String, String)>>>,
 }
 
 struct IdlEncoder {
@@ -497,6 +501,15 @@ fn new_headless_instance() -> wgpu::Instance {
     }
 }
 
+
+fn wgpu_error_parts(e: &wgpu::Error) -> (&'static str, String) {
+    match e {
+        wgpu::Error::Validation { description, .. } => ("validation", description.clone()),
+        wgpu::Error::OutOfMemory { .. } => ("out-of-memory", "out of memory".to_string()),
+        wgpu::Error::Internal { description, .. } => ("internal", description.clone()),
+    }
+}
+
 fn op_request_adapter(args: &Val) -> Result<Vec<u8>, String> {
     let instance = new_headless_instance();
     let power = match args.str_field("powerPreference") {
@@ -611,6 +624,24 @@ fn op_adapter_request_device(args: &Val) -> Result<Vec<u8>, String> {
         experimental_features: Default::default(),
     }))
     .map_err(|e| format!("requestDevice failed: {e}"))?;
+    let lost_info: std::sync::Arc<Mutex<Option<(String, String)>>> = std::sync::Arc::new(Mutex::new(None));
+    let uncaptured: std::sync::Arc<Mutex<Vec<(String, String)>>> = std::sync::Arc::new(Mutex::new(Vec::new()));
+    {
+        let l = lost_info.clone();
+        device.set_device_lost_callback(move |reason, msg| {
+            let r = match reason {
+                wgpu::DeviceLostReason::Destroyed => "destroyed",
+                _ => "unknown",
+            };
+            *l.lock().unwrap_or_else(|e| e.into_inner()) = Some((r.to_string(), msg));
+        });
+        let u = uncaptured.clone();
+        let handler: std::sync::Arc<dyn wgpu::UncapturedErrorHandler> = std::sync::Arc::new(move |err: wgpu::Error| {
+            let (ty, msg) = wgpu_error_parts(&err);
+            u.lock().unwrap_or_else(|e| e.into_inner()).push((ty.to_string(), msg));
+        });
+        device.on_uncaptured_error(handler);
+    }
     let info = adapter.adapter.get_info();
     let actual_limits = device.limits();
     let actual_features = device.features();
@@ -625,6 +656,8 @@ fn op_adapter_request_device(args: &Val) -> Result<Vec<u8>, String> {
             features: actual_features,
             limits: actual_limits.clone(),
             error_scopes: RefCell::new(Vec::new()),
+            lost_info,
+            uncaptured,
         }),
         Kind::Device,
     );
@@ -647,8 +680,9 @@ fn op_device_caps(args: &Val) -> Result<Vec<u8>, String> {
 
 fn op_device_destroy(args: &Val) -> Result<Vec<u8>, String> {
     let h = args.handle_field("device").ok_or("destroy: missing device")?;
-    let dev = unsafe { take::<IdlDevice>(h, Kind::Device)? };
-    drop(dev);
+    let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
+    dev.device.destroy();
+    let _ = dev.device.poll(wgpu::PollType::Poll);
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 
@@ -673,6 +707,48 @@ fn op_pipeline_get_bgl(args: &Val) -> Result<Vec<u8>, String> {
     Ok(ok_response(|w| {
         w.begin_dict(1);
         w.kv_handle("layout", id);
+    }))
+}
+
+
+fn op_device_poll_lost(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("device").ok_or("pollLost: missing device")?;
+    let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
+    let _ = dev.device.poll(wgpu::PollType::Poll);
+    let info = dev.lost_info.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.key("lost");
+        match info {
+            None => w.null(),
+            Some((reason, msg)) => {
+                w.begin_dict(2);
+                w.kv_str("reason", &reason);
+                w.kv_str("message", &msg);
+            }
+        }
+    }))
+}
+
+fn op_device_take_uncaptured(args: &Val) -> Result<Vec<u8>, String> {
+    let h = args.handle_field("device").ok_or("takeUncaptured: missing device")?;
+    let dev = unsafe { get::<IdlDevice>(h, Kind::Device)? };
+    let _ = dev.device.poll(wgpu::PollType::Poll);
+    let first = {
+        let mut q = dev.uncaptured.lock().unwrap_or_else(|e| e.into_inner());
+        if q.is_empty() { None } else { Some(q.remove(0)) }
+    };
+    Ok(ok_response(|w| {
+        w.begin_dict(1);
+        w.key("error");
+        match first {
+            None => w.null(),
+            Some((ty, msg)) => {
+                w.begin_dict(2);
+                w.kv_str("type", &ty);
+                w.kv_str("message", &msg);
+            }
+        }
     }))
 }
 
@@ -2546,6 +2622,8 @@ pub fn dispatch(op: u32, args: &[u8]) -> Vec<u8> {
             OP_PIPELINE_GET_BGL => op_pipeline_get_bgl(&val),
             OP_PUSH_ERROR_SCOPE => op_push_error_scope(&val),
             OP_POP_ERROR_SCOPE => op_pop_error_scope(&val),
+            OP_DEVICE_POLL_LOST => op_device_poll_lost(&val),
+            OP_DEVICE_TAKE_UNCAPTURED => op_device_take_uncaptured(&val),
             OP_QUEUE_WRITE_BUFFER => op_queue_write_buffer(&val),
             OP_QUEUE_WRITE_TEXTURE => op_queue_write_texture(&val),
             OP_QUEUE_SUBMIT => op_queue_submit(&val),
@@ -3225,6 +3303,38 @@ fn fs() -> @location(0) vec4f {
         ));
         let b = bytes.field("bytes").and_then(|v| v.as_bytes()).unwrap();
         assert_eq!(&b[0..4], &[0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn uncaptured_error_callback_and_lost_on_host() {
+        let adapter = unwrap_ok(&call_raw(OP_REQUEST_ADAPTER, &dict_val(vec![])))
+            .handle_field("adapter").unwrap();
+        let device = unwrap_ok(&call_raw(
+            OP_ADAPTER_REQUEST_DEVICE,
+            &dict_val(vec![("adapter", handle_val(adapter))]),
+        )).handle_field("device").unwrap();
+        // force an uncaptured validation error (bad WGSL, no error scope)
+        let _ = call_raw(
+            OP_CREATE_SHADER_MODULE,
+            &dict_val(vec![
+                ("device", handle_val(device)),
+                ("descriptor", dict_val(vec![("code", str_val("not wgsl"))])),
+            ]),
+        );
+        let r = unwrap_ok(&call_raw(
+            OP_DEVICE_TAKE_UNCAPTURED,
+            &dict_val(vec![("device", handle_val(device))]),
+        ));
+        let err = r.field("error").expect("uncaptured error recorded");
+        assert_eq!(err.str_field("type"), Some("validation"));
+        // destroyed device reports lost reason destroyed after poll
+        unwrap_ok(&call_raw(OP_DEVICE_DESTROY, &dict_val(vec![("device", handle_val(device))])));
+        let r = unwrap_ok(&call_raw(
+            OP_DEVICE_POLL_LOST,
+            &dict_val(vec![("device", handle_val(device))]),
+        ));
+        let lost = r.field("lost").expect("lost info after destroy");
+        assert_eq!(lost.str_field("reason"), Some("destroyed"));
     }
 
     #[test]

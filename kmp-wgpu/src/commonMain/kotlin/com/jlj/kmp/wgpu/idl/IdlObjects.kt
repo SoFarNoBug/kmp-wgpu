@@ -312,8 +312,80 @@ class GPUDevice internal constructor(
         idlAsyncResult(onDone) { popErrorScopeBlocking() }
 
     var onuncapturederror: ((GPUError) -> Unit)? = null
-    val lost: GPUDeviceLostInfo
-        get() = throw IdlException("device lost tracking is not wired in this runtime build")
+
+    /** Extension mirror of the IDL `lost` promise: non-blocking poll; pair with [lost]. */
+    var onlost: ((GPUDeviceLostInfo) -> Unit)? = null
+    private var notifiedLost: GPUDeviceLostInfo? = null
+
+    init {
+        IdlEventPump.register(this)
+    }
+
+    internal fun dispatchEvents() {
+        if (!IdlNativeBridge.available()) return
+        // Drain uncaptured errors.
+        repeat(8) {
+            val ok = try {
+                idlRaw(53) { beginDict(1); putHandleField("device", deviceHandle) }
+            } catch (_: Throwable) {
+                return@repeat
+            }
+            val e = ok.field("error") ?: return@repeat
+            val err = errorFromVal(e)
+            val cb = onuncapturederror
+            if (cb != null) {
+                try { cb(err) } catch (_: Throwable) {}
+            }
+        }
+        // Check device-lost state.
+        val lostVal = try {
+            idlRaw(52) { beginDict(1); putHandleField("device", deviceHandle) }.field("lost")
+        } catch (_: Throwable) {
+            null
+        }
+        if (lostVal != null) {
+            val info = lostInfoFromVal(lostVal)
+            if (notifiedLost == null || notifiedLost?.message != info.message) {
+                notifiedLost = info
+                try { onlost?.invoke(info) } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun lostInfoFromVal(v: IdlVal): GPUDeviceLostInfo {
+        val reason = when (v.str("reason")) {
+            "destroyed" -> GPUDeviceLostReason.DESTROYED
+            else -> GPUDeviceLostReason.UNKNOWN
+        }
+        return GPUDeviceLostInfo(reason, v.str("message") ?: "")
+    }
+
+    private fun errorFromVal(e: IdlVal): GPUError {
+        val msg = e.str("message") ?: ""
+        return when (e.str("type")) {
+            "out-of-memory" -> GPUOutOfMemoryError(msg)
+            "internal" -> GPUInternalError(msg)
+            else -> GPUValidationError(msg)
+        }
+    }
+
+    /**
+     * IDL `lost` is a Promise<GPUDeviceLostInfo>; Kotlin exposes this as a non-blocking suspend
+     * query plus [onlost] callback (delivered by the event pump after any GPU call).
+     */
+    private fun lostBlocking(): GPUDeviceLostInfo? {
+        val v = try {
+            idlRaw(52) { beginDict(1); putHandleField("device", deviceHandle) }.field("lost")
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return lostInfoFromVal(v)
+    }
+
+    suspend fun lost(): GPUDeviceLostInfo? = lostBlocking()
+
+    fun lostAsync(onDone: (Result<GPUDeviceLostInfo?>) -> Unit) =
+        idlAsyncResult(onDone) { lostBlocking() }
 }
 
 class GPUBuffer internal constructor(
@@ -383,6 +455,7 @@ class GPUTexture internal constructor(
     val dimension: GPUTextureDimension get() = descriptor.dimension
     val format: GPUTextureFormat get() = descriptor.format
     val usage: Int get() = descriptor.usage
+    val textureBindingViewDimension: GPUTextureViewDimension? get() = descriptor.textureBindingViewDimension
 
     fun createView(descriptor: GPUTextureViewDescriptor = GPUTextureViewDescriptor()): GPUTextureView {
         val ok = idlCall(22) {
