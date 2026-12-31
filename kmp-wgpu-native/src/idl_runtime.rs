@@ -507,7 +507,9 @@ fn new_headless_instance() -> wgpu::Instance {
         let mut desc = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(
             crate::compute_readback::OhosDisplayOwner,
         ));
-        desc.backends = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+        // HarmonyOS: Vulkan surface path is unsupported and multi-device creation hits a
+        // driver crash in vkCreateBindGroupLayout; use GLES/EGL which is the shipping path.
+        desc.backends = wgpu::Backends::GL;
         wgpu::Instance::new(desc)
     }
     #[cfg(target_os = "ios")]
@@ -564,13 +566,12 @@ fn op_request_adapter(args: &Val) -> Result<Vec<u8>, String> {
         apply_limit_buckets: false,
     }))
     .map_err(|e| format!("request_adapter failed: {e}"))?;
-    let backend = crate::fullscreen_pass::backend_label(adapter.get_info().backend).to_string();
-    let backend_static: &'static str = match backend.as_str() {
-        "wgpu-vulkan" => "wgpu-vulkan",
-        "wgpu-metal" => "wgpu-metal",
-        "wgpu-gl" => "wgpu-gl",
-        "wgpu-webgpu" => "wgpu-webgpu",
-        "wgpu-dx12" => "wgpu-dx12",
+    let backend_static: &'static str = match adapter.get_info().backend {
+        wgpu::Backend::Vulkan => "wgpu-vulkan",
+        wgpu::Backend::Metal => "wgpu-metal",
+        wgpu::Backend::Gl => "wgpu-gl",
+        wgpu::Backend::BrowserWebGpu => "wgpu-webgpu",
+        wgpu::Backend::Dx12 => "wgpu-dx12",
         _ => "wgpu-other",
     };
     let features = adapter.features();
@@ -2147,8 +2148,11 @@ fn op_pass_debug(args: &Val, kind: u8) -> Result<Vec<u8>, String> {
         }
         return Ok(ok_response(|w| w.begin_dict(0)));
     }
-    let rp = open_render_mut(enc, "debug")?;
-    rp.cmds.push(cmd);
+    if let Some(rp) = enc.open_render.as_mut() {
+        rp.cmds.push(cmd);
+        return Ok(ok_response(|w| w.begin_dict(0)));
+    }
+    // GPUCommandEncoder debug markers have no wgpu encoder-level equivalent; accept as no-op.
     Ok(ok_response(|w| w.begin_dict(0)))
 }
 

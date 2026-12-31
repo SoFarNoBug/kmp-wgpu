@@ -110,10 +110,8 @@ class GPUAdapter internal constructor(
             field("requiredLimits")
             beginDict(descriptor.requiredLimits.size)
             for ((k, vl) in descriptor.requiredLimits) {
-                if (vl != null) {
-                    field(k)
-                    i64Value(vl)
-                }
+                field(k)
+                if (vl != null) i64Value(vl) else nullValue()
             }
             field("defaultQueue")
             writeGPUQueueDescriptor(descriptor.defaultQueue)
@@ -436,7 +434,8 @@ class GPUBuffer internal constructor(
             putHandleField("buffer", handle)
             field("mode"); i64Value(mode.toLong())
             field("offset"); i64Value(offset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
         val bytes = ok.bytes("bytes") ?: ByteArray(0)
         mappedBytes = bytes
@@ -645,7 +644,8 @@ open class GPUQueue internal constructor(internal val device: GPUDevice) : IdlOb
             field("bufferOffset"); i64Value(bufferOffset)
             field("data"); bytesValue(data)
             field("dataOffset"); i64Value(dataOffset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
 
@@ -704,7 +704,8 @@ class GPUCommandEncoder internal constructor(
             field("sourceOffset"); i64Value(0)
             putHandleField("destination", destination.handle)
             field("destinationOffset"); i64Value(0)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
 
@@ -722,7 +723,8 @@ class GPUCommandEncoder internal constructor(
             field("sourceOffset"); i64Value(sourceOffset)
             putHandleField("destination", destination.handle)
             field("destinationOffset"); i64Value(destinationOffset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
 
@@ -762,7 +764,8 @@ class GPUCommandEncoder internal constructor(
             putHandleField("encoder", handle)
             putHandleField("buffer", buffer.handle)
             field("offset"); i64Value(offset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
 
@@ -778,9 +781,9 @@ class GPUCommandEncoder internal constructor(
         }
     }
 
-    fun pushDebugGroup(groupLabel: String) = debug(99, groupLabel)
-    fun popDebugGroup() = debug(100, "")
-    fun insertDebugMarker(markerLabel: String) = debug(101, markerLabel)
+    fun pushDebugGroup(groupLabel: String) = debug(85, groupLabel)
+    fun popDebugGroup() = debug(86, "")
+    fun insertDebugMarker(markerLabel: String) = debug(87, markerLabel)
     private fun debug(opcode: Int, label: String) {
         idlCall(opcode) {
             beginDict(2)
@@ -837,12 +840,13 @@ class GPUComputePassEncoder internal constructor(
     }
     fun setImmediates(rangeOffset: Int, data: ByteArray, dataOffset: Long = 0, dataSize: Long? = null) {
         idlCall(113) {
-            beginDict(4)
+            beginDict(5)
             putHandleField("encoder", encoderHandle)
             field("rangeOffset"); i64Value(rangeOffset.toLong())
             field("data"); bytesValue(data)
             field("dataOffset"); i64Value(dataOffset)
-            if (dataSize != null) { field("dataSize"); i64Value(dataSize) }
+            field("dataSize")
+            if (dataSize != null) i64Value(dataSize) else nullValue()
         }
     }
     fun pushDebugGroup(groupLabel: String) = debug(85, groupLabel)
@@ -940,17 +944,19 @@ class GPURenderPassEncoder internal constructor(
             field("slot"); i64Value(slot.toLong())
             if (buffer != null) { field("buffer"); handleValue(buffer.handle) } else { field("buffer"); nullValue() }
             field("offset"); i64Value(offset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
     fun setIndexBuffer(buffer: GPUBuffer, indexFormat: GPUIndexFormat, offset: Long = 0, size: Long? = null) {
         idlCall(103) {
-            beginDict(6)
+            beginDict(5)
             putHandleField("encoder", encoderHandle)
             putHandleField("buffer", buffer.handle)
             field("indexFormat"); strValue(indexFormat.idlName)
             field("offset"); i64Value(offset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
     fun draw(vertexCount: Int, instanceCount: Int = 1, firstVertex: Int = 0, firstInstance: Int = 0) {
@@ -998,12 +1004,13 @@ class GPURenderPassEncoder internal constructor(
     }
     fun setImmediates(rangeOffset: Int, data: ByteArray, dataOffset: Long = 0, dataSize: Long? = null) {
         idlCall(113) {
-            beginDict(4)
+            beginDict(5)
             putHandleField("encoder", encoderHandle)
             field("rangeOffset"); i64Value(rangeOffset.toLong())
             field("data"); bytesValue(data)
             field("dataOffset"); i64Value(dataOffset)
-            if (dataSize != null) { field("dataSize"); i64Value(dataSize) }
+            field("dataSize")
+            if (dataSize != null) i64Value(dataSize) else nullValue()
         }
     }
     fun pushDebugGroup(groupLabel: String) = debug(85, groupLabel)
@@ -1050,17 +1057,19 @@ class GPURenderBundleEncoder internal constructor(
             field("slot"); i64Value(slot.toLong())
             if (buffer != null) { field("buffer"); handleValue(buffer.handle) } else { field("buffer"); nullValue() }
             field("offset"); i64Value(offset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
     fun setIndexBuffer(buffer: GPUBuffer, indexFormat: GPUIndexFormat, offset: Long = 0, size: Long? = null) {
         idlCall(103) {
-            beginDict(6)
+            beginDict(5)
             putHandleField("encoder", handle)
             putHandleField("buffer", buffer.handle)
             field("indexFormat"); strValue(indexFormat.idlName)
             field("offset"); i64Value(offset)
-            if (size != null) { field("size"); i64Value(size) }
+            field("size")
+            if (size != null) i64Value(size) else nullValue()
         }
     }
     fun draw(vertexCount: Int, instanceCount: Int = 1, firstVertex: Int = 0, firstInstance: Int = 0) {
@@ -1102,12 +1111,13 @@ class GPURenderBundleEncoder internal constructor(
     }
     fun setImmediates(rangeOffset: Int, data: ByteArray, dataOffset: Long = 0, dataSize: Long? = null) {
         idlCall(113) {
-            beginDict(4)
+            beginDict(5)
             putHandleField("encoder", handle)
             field("rangeOffset"); i64Value(rangeOffset.toLong())
             field("data"); bytesValue(data)
             field("dataOffset"); i64Value(dataOffset)
-            if (dataSize != null) { field("dataSize"); i64Value(dataSize) }
+            field("dataSize")
+            if (dataSize != null) i64Value(dataSize) else nullValue()
         }
     }
     fun pushDebugGroup(groupLabel: String) = debug(0, groupLabel)

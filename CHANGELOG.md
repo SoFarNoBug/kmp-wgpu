@@ -13,6 +13,9 @@
 - [ADD] `GPUPipelineBase.getBindGroupLayout`（自动布局回查）、计算通道 `setImmediates`、`GPUSupportedLimits` 36 字段全量输出
 - [ADD] 设备丢失与未捕获错误捕获：`set_device_lost_callback` / `on_uncaptured_error`，`pollLost` / `takeUncaptured` 运行时 ops；Kotlin `GPUDevice.lost()`（非阻塞查询）、`onlost`、`onuncapturederror`（事件泵在每次 GPU 调用后投递）
 - [ADD] 原生画布接线：`GPUCanvasContext`（`configure` / `unconfigure` / `getConfiguration` / `getCurrentTexture` / `present`）+ 平台入口 `GPU.createCanvasContext`（Android `Surface` / iOS `CAMetalLayer*` / 鸿蒙 `OHNativeWindow*`；H5 诚实报错），C 导出 `kmp_wgpu_idl_canvas_create_{metal,ohos}`、JNI `nativeIdlCanvasCreate`
+- [FIX] 手写 TLV 请求可选字段缺省时补齐 `null`（`mapAsync` / `writeBuffer` / `copyBufferToBuffer` / `clearBuffer` / `setVertexBuffer` / `setIndexBuffer` / `setImmediates` / `requiredLimits`），修正 `setIndexBuffer`、`setImmediates` 字典计数；`GPUBuffer.mapSync`、`GPUCommandEncoder` debug 组、`dispatchIndirect` 字段名等真机冒烟验证通过
+- [FIX] `GPUPass` debug 组命令 op 号统一为 85/86/87；RenderBundle debug 使用 kind；CommandEncoder 级 debug 接受为 no-op；后端标签按 `wgpu::Backend` 如实返回（不再一律 `wgpu-other`）
+- [FIX] 鸿蒙 IDL `wgpu` 实例改用 GLES（Vulkan 后端在华为驱动连续创建设备会在 `vkCreateBindGroupLayout` 原生崩溃）；真机 8/8 冒烟通过（Mate 60 Pro / ALN-AL00）
 - [ADD] 回调调度器 `GPUCallbackScheduler`：`*Async(onDone)` 默认投递各端主线程（Android Main Looper / iOS 主队列 / H5 事件循环；鸿蒙当前 inline）；`GPUAdapter.requestDevice(descriptor, scheduler)` 可传自定义调度器；native 同步便捷面 `requestAdapterSync` / `requestDeviceSync` / `mapSync` / `popErrorScopeSync`
 - [ADD] `GPUAdapterInfo.subgroupMinSize` / `subgroupMaxSize`；样例 `IdlComputeSample` + `IdlFeatureSamples`（caps、render clear、render triangle、render bundle、error scope、external texture 诚实失败、canvas clear+present）；`kmp-wgpu-surface` 增 `*Surfaces.createCanvasContext`
 - [NOTE] 仍未接线：`GPUExternalTexture`（上游 wgpu 30 限制，诚实失败）、`copyExternalImageToTexture`、H5 wasm IDL 运行时（JS 桥诚实报错）；旧 0.8 API 暂保留兼容层、`kmp-scene-3d` 未迁移
