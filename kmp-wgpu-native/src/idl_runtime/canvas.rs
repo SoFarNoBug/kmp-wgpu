@@ -237,12 +237,28 @@ pub(super) fn op_canvas_configure(args: &Val) -> Result<Vec<u8>, String> {
         }
     }
     let canvas = unsafe { get_mut::<IdlCanvas>(canvas_h, Kind::Canvas)? };
+    let present_mode = wgpu::PresentMode::AutoVsync;
+    let caps = canvas.surface.get_capabilities(&dev.adapter);
+    if !caps.formats.contains(&format) {
+        return Err(format!("canvas.configure: 不支持的格式 {format:?}（可用: {:?}）", caps.formats));
+    }
+    // Some Android surfaces only support Inherit; fall back to the first supported mode.
+    let alpha_mode = if caps.alpha_modes.contains(&alpha_mode) {
+        alpha_mode
+    } else {
+        caps.alpha_modes.first().copied().unwrap_or(alpha_mode)
+    };
+    let present_mode = if caps.present_modes.contains(&present_mode) {
+        present_mode
+    } else {
+        caps.present_modes.first().copied().unwrap_or(wgpu::PresentMode::Fifo)
+    };
     let desc = wgpu::SurfaceConfiguration {
         usage,
         format,
         width: canvas.width,
         height: canvas.height,
-        present_mode: wgpu::PresentMode::AutoVsync,
+        present_mode,
         desired_maximum_frame_latency: 2,
         alpha_mode,
         view_formats,

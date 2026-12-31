@@ -59,10 +59,17 @@ pub extern "system" fn Java_com_jlj_kmp_wgpu_AndroidIdlNative_nativeIdlCall<'loc
     let out = catch_unwind(AssertUnwindSafe(|| {
         crate::idl_runtime::call_raw(op.max(0) as u32, &input)
     }))
-    .unwrap_or_else(|_| {
+    .unwrap_or_else(|e| {
+        let detail = if let Some(s) = e.downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = e.downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "unknown panic".to_string()
+        };
         let mut w = crate::idl_codec::Writer::new();
         w.begin_dict(1);
-        w.kv_str("err", "native panic in IDL runtime");
+        w.kv_str("err", &format!("native panic in IDL runtime: {detail}"));
         w.into_bytes()
     });
     env.byte_array_from_slice(&out)

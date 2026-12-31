@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### 0.9.0 — 收口后全量验证与缺陷修复（2026-12-31）
+
+- [FIX] `pipeline_render.rs` `multisample.mask`：Kotlin `Int` `0xFFFFFFFF`(-1) 经 TLV 为 i64，`u32_field` 负数夹成 0 → 管线 mask=0 丢弃全部片段（H5 引擎画面纯黑 / HDR 只有清屏色）；改 `as_i64` 取低 32 位
+- [FIX] `canvas.rs` `op_canvas_configure`：按 `surface.get_capabilities` 校验格式，`alphaMode`/`presentMode` 不支持时回退首个可用项（Android Surface 仅支持 `Inherit` 曾报 `Surface is not configured`）
+- [FIX] `android_jni.rs`：panic 响应带 `detail`
+- [TEST] 四端 native 产物最终重编（android so / ios xcframework / ohos so / npm wasm；wasm 必含 mask 修复）；Rust 宿主单测 19/19；`tools/check.sh` ALL CHECKS PASS
+- [TEST] Android 三星 SM-A505F：`SmokeRunner.runAll(ctx)` 10/10 PASS（含 `canvasPresent` 64x64 / `backend=wgpu-vulkan`）+ 迁移引擎 `pbrEngine` PASS
+- [TEST] iOS iPhone Duo 模拟器（iOS 27.1）：`SmokeRunner.runAll(ctx)` 10/10 PASS（含 `canvasPresent` 256x256 / `backend=wgpu-metal`）+ App 首页 PBR 立方体可见；物理真机未跑
+- [TEST] 鸿蒙 Mate 60 Pro（ALN-AL00，HarmonyOS 6.0.0.125）：`SmokeRunner.runAll(ctx)` 10/10 PASS（含 `canvasPresent` 256x256 / `backend=wgpu-gl`）+ App 首页 PBR 立方体可见（`draws=1 tris=12 fps=28`）
+- [TEST] H5：`npm run h5-smoke` ALL PASS 4/4 页（home / models-SittingBox / models-LittlestTokyo / lights），使用 0.9 IDL wasm（WebGPU 后端，HDR 后处理路径）
+- [DOC] `docs/device-check-list-0.9.md` 更新为最终结果；生成器画布备注改为含 H5 `HTMLCanvasElement`；`docs/idl-coverage.md` 重生成
+
 ### 0.9.0 — 公开面收口 + AI 友好改造（分支 `feat/wgpu-0.9-webgpu-idl`，本地提交、未发渠道）
 
 - [BREAK] 删除全部旧 0.8 公开 API（`WgpuTypes`/`DeviceApi`/`PresentDeviceApi`/`GenerateMipmap` 及旧平台 `Wgpu*`/旧样例/根 `sample/`），不设 `@Deprecated`；标准公开面包名由 `com.jlj.kmp.wgpu.idl` **迁回 `com.jlj.kmp.wgpu`**；版本号 `0.9.0`

@@ -996,19 +996,19 @@
         },
         "configure": {
           "status": "✅",
-          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow / H5 HTMLCanvasElement）"
         },
         "unconfigure": {
           "status": "✅",
-          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow / H5 HTMLCanvasElement）"
         },
         "getConfiguration": {
           "status": "✅",
-          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow / H5 HTMLCanvasElement）"
         },
         "getCurrentTexture": {
           "status": "✅",
-          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）"
+          "note": "0.9 IDL 运行时 + 原生画布（Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow / H5 HTMLCanvasElement）"
         }
       }
     },

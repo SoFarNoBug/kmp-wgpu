@@ -162,7 +162,12 @@ pub(super) fn op_create_render_pipeline(args: &Val) -> Result<Vec<u8>, String> {
     let ms_val = desc.field("multisample");
     let multisample = wgpu::MultisampleState {
         count: ms_val.and_then(|m| m.u32_field("count")).unwrap_or(1),
-        mask: ms_val.and_then(|m| m.u64_field("mask")).unwrap_or(0xFFFF_FFFF) as u64,
+        // WebGPU mask is u32; Kotlin Int 0xFFFFFFFF arrives as i64 -1 -> reinterpret low 32 bits.
+        mask: ms_val
+            .and_then(|m| m.field("mask"))
+            .and_then(|v| v.as_i64())
+            .map(|v| (v as u32) as u64)
+            .unwrap_or(0xFFFF_FFFF),
         alpha_to_coverage_enabled: ms_val.and_then(|m| m.bool_field("alphaToCoverageEnabled")).unwrap_or(false),
     };
     let depth_stencil = match desc.field("depthStencil") {
