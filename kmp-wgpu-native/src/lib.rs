@@ -1,7 +1,8 @@
-//! **kmp_wgpu_native**（ADR 0013 / 0014 / 0015）— wgpu 原语 + FullscreenPass。
+//! **kmp_wgpu_native** — wgpu 0.9 IDL runtime (ADR 0011 / 0012).
 //!
 //! 产物 / 符号：`kmp_wgpu_native` / `kmp_wgpu_*`。
-//! 内部：[`primitives`] + [`fullscreen_pass`]；JNI / C / wasm 薄封装。
+//! 内部仅保留 0.9 IDL 运行时（[`idl_runtime`]）与 TLV 编解码（[`idl_codec`]）；
+//! 旧 0.8 primitives / session / C API / JNI 已在 0.9 收口时删除。
 
 #![allow(dead_code)]
 
@@ -16,53 +17,8 @@ mod idl_features;
 #[cfg(all(feature = "wgpu_backend", not(target_arch = "wasm32")))]
 mod idl_runtime;
 
-#[cfg(feature = "wgpu_backend")]
-mod shaders;
-
-#[cfg(feature = "wgpu_backend")]
-mod error_bridge;
-
-#[cfg(feature = "wgpu_backend")]
-mod primitives;
-
-#[cfg(feature = "wgpu_backend")]
-mod fullscreen_pass;
-
-#[cfg(feature = "wgpu_backend")]
-mod model_pass;
-
-#[cfg(feature = "wgpu_backend")]
-mod compute_readback;
-
-#[cfg(feature = "wgpu_backend")]
-mod device_caps;
-
-#[cfg(feature = "wgpu_backend")]
-mod fine_api_ops;
-
-#[cfg(feature = "wgpu_backend")]
-mod handle_kind;
-
-#[cfg(any(
-    all(target_os = "ios", feature = "wgpu_backend"),
-    all(target_env = "ohos", feature = "wgpu_backend"),
-))]
-mod offscreen_fine_c;
-
-#[cfg(all(target_arch = "wasm32", feature = "wgpu_backend"))]
-mod session;
-
-#[cfg(all(target_arch = "wasm32", feature = "wgpu_backend"))]
-pub use session::KmpWgpuSession;
-
 #[cfg(all(target_os = "android", feature = "wgpu_backend"))]
 mod android_jni;
-
-#[cfg(all(target_os = "ios", feature = "wgpu_backend"))]
-mod ios_c_api;
-
-#[cfg(all(target_env = "ohos", feature = "wgpu_backend"))]
-mod ohos_c_api;
 
 pub const BACKEND_ID: &str = "wgpu-m0";
 
@@ -92,19 +48,6 @@ pub extern "C" fn kmp_wgpu_abi_version() -> u32 {
 #[no_mangle]
 pub extern "C" fn kmp_wgpu_has_wgpu() -> u32 {
     has_wgpu_inner()
-}
-
-/// 遗留 stub：通面请走 Android JNI / iOS C Session / H5 KmpWgpuSession。
-#[cfg(not(target_arch = "wasm32"))]
-#[no_mangle]
-pub extern "C" fn kmp_wgpu_m0_clear(_width: u32, _height: u32) -> i32 {
-    -1
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[no_mangle]
-pub extern "C" fn kmp_wgpu_m0_triangle(_width: u32, _height: u32) -> i32 {
-    -1
 }
 
 #[cfg(target_arch = "wasm32")]
