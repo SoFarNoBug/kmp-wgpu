@@ -90,6 +90,7 @@ pub fn texture_format(name: &str) -> Result<wgpu::TextureFormat, String> {
                 } else {
                     (rest, false)
                 };
+                let dims = dims.strip_suffix("-unorm").unwrap_or(dims);
                 let block = match dims {
                     "4x4" => B::B4x4,
                     "5x4" => B::B5x4,
