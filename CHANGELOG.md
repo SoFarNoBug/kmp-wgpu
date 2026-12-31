@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.9.0 — WebGPU 1.0 IDL 对齐（分支 `feat/wgpu-0.9-webgpu-idl`，实现中）
+
+- [ADD] 固定官方 `docs/idl/webgpu.idl`（W3C CRD 2026-11-16）+ `tools/idlgen` 零依赖生成器（枚举 / 字典 / TLV 编解码 / 覆盖账本；账本缺项构建失败）
+- [ADD] Rust 通用 IDL TLV 运行时（`idl_runtime.rs`）：requestAdapter/requestDevice、Buffer/Texture/Sampler/Shader/CompilationInfo、BGL/BindGroup/PipelineLayout、ComputePipeline / RenderPipeline（blend/多 target/MSAA/模板/深度偏移/顶点布局）、QuerySet、Queue、CommandEncoder + ComputePass / RenderPass 全命令、错误作用域；`kmp_wgpu_idl_call/free` C ABI、Android `nativeIdlCall` JNI、wasm 入口
+- [ADD] Kotlin 0.9 IDL 公开面（`com.jlj.kmp.wgpu.idl`）：生成枚举/字典 + `GPU`/`GPUAdapter`/`GPUDevice`/`GPUBuffer`/`GPUTexture`… 资源与管线类、`FeatureSet`（枚举+字符串双视图）、完整 `GPUSupportedLimits` 属性、错误作用域、计算/渲染通道命令、四端 `IdlNativeBridge`（H5 当前诚实报错）
+- [BREAK] Native ABI → **4**（`kmp_wgpu_abi_version = 4`）
+- [NOTE] 已重编入库四端 native 产物：Android jniLibs / iOS xcframework / 鸿蒙 dist+ohpm+ohosApp / npm wasm；`GPUSupportedLimits` 部分字段按 wgpu 30 可得值填充
+- [NOTE] 仍未接线：`GPUCanvasContext` 原生画布、RenderBundleEncoder/executeBundles、设备丢失与未捕获错误回调、`setImmediates` 计算通道、`GPUExternalTexture`（上游 wgpu 30 不支持，诚实失败）、`GPUPipelineBase.getBindGroupLayout` 默认布局回查；旧 0.8 API 暂保留兼容层，`kmp-scene-3d` 未迁移
+- [NOTE] 旧 0.8 ops v6 命令包与 0.9 IDL TLV 运行时并存；0.7/0.8 渠道包不单独发，0.9 渠道包待上述缺口闭环后另行确认
+
+
 ### 0.8 · Engine-HDR（ADR 0010 · Wave A tip 可用）
 
 - [BREAK] Encoder ops **version=6 唯一**（增 `COPY_TEXTURE_TO_TEXTURE=16` / `WRITE_TIMESTAMP=17`；拒收 v5）

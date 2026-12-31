@@ -162,7 +162,7 @@ uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out
 
 /**
  * Create a 2D texture (P2/P3 offscreen).
- * @param format  0=RGBA8Unorm, 1=RGBA8UnormSrgb
+ * @param format  0=RGBA8Unorm, 1=RGBA8UnormSrgb, … 5=RGBA16Float, 6=Depth32Float, 7=Rg11b10Ufloat
  * @param usage   TextureUsage bitset (non-zero)
  * @param mip_level_count  >=1
  * @return opaque handle, or 0 on failure
@@ -170,6 +170,16 @@ uint32_t kmp_wgpu_device_map_read(uint64_t device, uint64_t buffer, uint8_t *out
 uint64_t kmp_wgpu_device_create_texture(
     uint64_t device, uint32_t width, uint32_t height, uint32_t format, uint32_t usage,
     uint32_t mip_level_count);
+
+/**
+ * ADR 0010：2D / cube / 2D-array texture.
+ * @param depth_or_array_layers  2D=1；cube=6；2D array=N
+ * @param view_dimension  0=D2, 1=CUBE, 2=D2_ARRAY
+ * @return opaque handle, or 0 on failure
+ */
+uint64_t kmp_wgpu_device_create_texture_ex(
+    uint64_t device, uint32_t width, uint32_t height, uint32_t format, uint32_t usage,
+    uint32_t mip_level_count, uint32_t depth_or_array_layers, uint32_t view_dimension);
 void kmp_wgpu_device_destroy_texture(uint64_t device, uint64_t texture);
 
 /**
@@ -180,7 +190,27 @@ void kmp_wgpu_device_destroy_texture(uint64_t device, uint64_t texture);
  */
 uint64_t kmp_wgpu_device_create_texture_view(
     uint64_t device, uint64_t texture, uint32_t base_mip_level, uint32_t mip_level_count);
+/**
+ * ADR 0010：mip + array + dimension（0=D2, 1=CUBE, 2=D2_ARRAY）。
+ * array_layer_count=0 表示从 base 到末层。
+ */
+uint64_t kmp_wgpu_device_create_texture_view_ex(
+    uint64_t device, uint64_t texture,
+    uint32_t base_mip_level, uint32_t mip_level_count,
+    uint32_t base_array_layer, uint32_t array_layer_count,
+    uint32_t dimension);
 void kmp_wgpu_device_destroy_texture_view(uint64_t device, uint64_t view);
+
+/** QuerySet：type 0=occlusion, 1=timestamp；失败返回 0。 */
+uint64_t kmp_wgpu_device_create_query_set(uint64_t device, uint32_t type, uint32_t count);
+void kmp_wgpu_device_destroy_query_set(uint64_t device, uint64_t query_set);
+/** resolve → destination buffer；成功返回 1。 */
+uint32_t kmp_wgpu_device_resolve_query_set(
+    uint64_t device, uint64_t query_set,
+    uint32_t first_query, uint32_t query_count,
+    uint64_t destination, uint64_t destination_offset);
+/** 纳秒/tick；坏句柄返回 0。 */
+float kmp_wgpu_device_timestamp_period(uint64_t device);
 
 /**
  * Host write into texture (near queue.writeTexture).
@@ -312,6 +342,14 @@ uint32_t kmp_wgpu_model_tick(uint64_t handle, float dt_secs);
 uint32_t kmp_wgpu_model_backend_id(uint64_t handle, char *out_buf, uint32_t out_len);
 uint32_t kmp_wgpu_model_last_error_code(uint64_t handle, char *out_buf, uint32_t out_len);
 uint32_t kmp_wgpu_model_last_error_message(uint64_t handle, char *out_buf, uint32_t out_len);
+
+/* ADR 0011: generic IDL TLV dispatch. Returns heap buffer; free with kmp_wgpu_idl_free. */
+uint8_t *kmp_wgpu_idl_call(
+    uint32_t op,
+    const uint8_t *args_ptr,
+    uint32_t args_len,
+    uint32_t *out_len);
+void kmp_wgpu_idl_free(uint8_t *ptr, uint32_t len);
 
 #ifdef __cplusplus
 }

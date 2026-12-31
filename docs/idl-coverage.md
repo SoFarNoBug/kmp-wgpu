@@ -111,8 +111,8 @@
 | `createRenderBundleEncoder(GPURenderBundleEncoderDescriptor descriptor)` | ⚠️ | ⚠️ 未接线（RenderBundle 运行时待补） |
 | `createQuerySet(GPUQuerySetDescriptor descriptor)` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 | `attribute lost: Promise<GPUDeviceLostInfo>` | ⚠️ | ⚠️ 设备丢失监听未接线 |
-| `pushErrorScope(GPUErrorFilter filter)` | ⚠️ | ⚠️ 错误作用域未接线 |
-| `popErrorScope()` | ⚠️ | ⚠️ 错误作用域未接线 |
+| `pushErrorScope(GPUErrorFilter filter)` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
+| `popErrorScope()` | ✅ | 0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope） |
 | `attribute onuncapturederror: EventHandler` | ⚠️ | ⚠️ 未接线 |
 | `attribute label: USVString` | ⚠️ | API 暴露；能力/原生接线按端如实报告 |
 

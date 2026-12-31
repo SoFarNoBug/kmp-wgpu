@@ -276,11 +276,26 @@ class GPUDevice internal constructor(
     }
 
     fun pushErrorScope(filter: GPUErrorFilter) {
-        throw IdlException("pushErrorScope is not wired in this runtime build")
+        idlCall(50) {
+            beginDict(2)
+            putHandleField("device", deviceHandle)
+            field("filter")
+            strValue(filter.idlName)
+        }
     }
 
     private fun popErrorScopeBlocking(): GPUError? {
-        throw IdlException("popErrorScope is not wired in this runtime build")
+        val ok = idlCall(51) {
+            beginDict(1)
+            putHandleField("device", deviceHandle)
+        }
+        val e = ok.field("error") ?: return null
+        val msg = e.str("message") ?: ""
+        return when (e.str("type")) {
+            "out-of-memory" -> GPUOutOfMemoryError(msg)
+            "internal" -> GPUInternalError(msg)
+            else -> GPUValidationError(msg)
+        }
     }
 
     suspend fun popErrorScope(): GPUError? = popErrorScopeBlocking()

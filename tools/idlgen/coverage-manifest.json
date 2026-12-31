@@ -344,12 +344,12 @@
           "note": "⚠️ 设备丢失监听未接线"
         },
         "pushErrorScope": {
-          "status": "⚠️",
-          "note": "⚠️ 错误作用域未接线"
+          "status": "✅",
+          "note": "0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope）"
         },
         "popErrorScope": {
-          "status": "⚠️",
-          "note": "⚠️ 错误作用域未接线"
+          "status": "✅",
+          "note": "0.9 IDL 运行时错误作用域（wgpu push/pop_error_scope）"
         },
         "onuncapturederror": {
           "status": "⚠️",

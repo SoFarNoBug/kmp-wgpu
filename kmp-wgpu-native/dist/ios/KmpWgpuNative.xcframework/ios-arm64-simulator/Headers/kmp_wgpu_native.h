@@ -343,6 +343,14 @@ uint32_t kmp_wgpu_model_backend_id(uint64_t handle, char *out_buf, uint32_t out_
 uint32_t kmp_wgpu_model_last_error_code(uint64_t handle, char *out_buf, uint32_t out_len);
 uint32_t kmp_wgpu_model_last_error_message(uint64_t handle, char *out_buf, uint32_t out_len);
 
+/* ADR 0011: generic IDL TLV dispatch. Returns heap buffer; free with kmp_wgpu_idl_free. */
+uint8_t *kmp_wgpu_idl_call(
+    uint32_t op,
+    const uint8_t *args_ptr,
+    uint32_t args_len,
+    uint32_t *out_len);
+void kmp_wgpu_idl_free(uint8_t *ptr, uint32_t len);
+
 #ifdef __cplusplus
 }
 #endif
