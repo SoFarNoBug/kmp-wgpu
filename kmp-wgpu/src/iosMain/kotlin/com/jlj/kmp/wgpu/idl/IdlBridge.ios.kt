@@ -4,6 +4,9 @@ package com.jlj.kmp.wgpu.idl
 
 import kotlinx.cinterop.*
 import com.jlj.kmp.wgpu.IosWgpuPlatform
+import platform.Foundation.NSThread
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 import kmp.wgpu.native.cinterop.kmp_wgpu_idl_call
 import kmp.wgpu.native.cinterop.kmp_wgpu_idl_free
 import kmp.wgpu.native.cinterop.kmp_wgpu_idl_canvas_create_metal
@@ -53,3 +56,11 @@ fun GPU.createCanvasContext(
     }
     return GPUCanvasContext(handle, w, h)
 }
+
+private object IosMainScheduler : GPUCallbackScheduler {
+    override fun post(block: () -> Unit) {
+        if (NSThread.isMainThread) block() else dispatch_async(dispatch_get_main_queue()) { block() }
+    }
+}
+
+actual fun defaultGpuCallbackScheduler(): GPUCallbackScheduler = IosMainScheduler

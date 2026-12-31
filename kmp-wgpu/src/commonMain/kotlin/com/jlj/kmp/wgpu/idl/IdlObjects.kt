@@ -22,10 +22,14 @@ object GPU {
     suspend fun requestAdapter(options: GPURequestAdapterOptions = GPURequestAdapterOptions()): GPUAdapter =
         requestAdapterBlocking(options)
 
+    /** Synchronous convenience for native callers. */
+    fun requestAdapterSync(options: GPURequestAdapterOptions = GPURequestAdapterOptions()): GPUAdapter =
+        requestAdapterBlocking(options)
+
     fun requestAdapterAsync(
         options: GPURequestAdapterOptions = GPURequestAdapterOptions(),
         onDone: (Result<GPUAdapter>) -> Unit,
-    ) = idlAsyncResult(onDone) { requestAdapterBlocking(options) }
+    ) = idlAsyncResult(null, onDone) { requestAdapterBlocking(options) }
 
     private fun requestAdapterBlocking(options: GPURequestAdapterOptions): GPUAdapter {
         val ok = idlCall(1) {
@@ -40,6 +44,8 @@ object GPU {
             architecture = infoVal?.str("architecture") ?: "",
             device = infoVal?.str("device") ?: "",
             description = infoVal?.str("description") ?: "",
+            subgroupMinSize = infoVal?.int("subgroupMinSize")?.toInt() ?: 0,
+            subgroupMaxSize = infoVal?.int("subgroupMaxSize")?.toInt() ?: 0,
             backend = infoVal?.str("backend") ?: "",
             isFallbackAdapter = infoVal?.bool("isFallbackAdapter") ?: false,
             backendId = infoVal?.str("backendId") ?: "",
@@ -74,13 +80,25 @@ class GPUAdapter internal constructor(
 ) {
     fun requestDeviceAsync(
         descriptor: GPUDeviceDescriptor = GPUDeviceDescriptor(),
+        scheduler: GPUCallbackScheduler = defaultGpuCallbackScheduler(),
         onDone: (Result<GPUDevice>) -> Unit,
-    ) = idlAsyncResult(onDone) { requestDeviceBlocking(descriptor) }
+    ) = idlAsyncResult(scheduler, onDone) { requestDeviceBlocking(descriptor, scheduler) }
 
-    suspend fun requestDevice(descriptor: GPUDeviceDescriptor = GPUDeviceDescriptor()): GPUDevice =
-        requestDeviceBlocking(descriptor)
+    suspend fun requestDevice(
+        descriptor: GPUDeviceDescriptor = GPUDeviceDescriptor(),
+        scheduler: GPUCallbackScheduler = defaultGpuCallbackScheduler(),
+    ): GPUDevice = requestDeviceBlocking(descriptor, scheduler)
 
-    private fun requestDeviceBlocking(descriptor: GPUDeviceDescriptor): GPUDevice {
+    /** Synchronous convenience for native callers. */
+    fun requestDeviceSync(
+        descriptor: GPUDeviceDescriptor = GPUDeviceDescriptor(),
+        scheduler: GPUCallbackScheduler = defaultGpuCallbackScheduler(),
+    ): GPUDevice = requestDeviceBlocking(descriptor, scheduler)
+
+    private fun requestDeviceBlocking(
+        descriptor: GPUDeviceDescriptor,
+        scheduler: GPUCallbackScheduler,
+    ): GPUDevice {
         val ok = idlCall(2) {
             beginDict(5)
             putHandleField("adapter", adapterHandle)
@@ -110,11 +128,13 @@ class GPUAdapter internal constructor(
             architecture = infoVal?.str("architecture") ?: "",
             device = infoVal?.str("device") ?: "",
             description = infoVal?.str("description") ?: "",
+            subgroupMinSize = infoVal?.int("subgroupMinSize")?.toInt() ?: 0,
+            subgroupMaxSize = infoVal?.int("subgroupMaxSize")?.toInt() ?: 0,
             backend = infoVal?.str("backend") ?: "",
             isFallbackAdapter = infoVal?.bool("isFallbackAdapter") ?: false,
             backendId = infoVal?.str("backendId") ?: "",
         )
-        return GPUDevice(devHandle, devFeatures, devLimits, info)
+        return GPUDevice(devHandle, devFeatures, devLimits, info, scheduler)
     }
 }
 
@@ -123,6 +143,7 @@ class GPUDevice internal constructor(
     val features: FeatureSet,
     val limits: GPUSupportedLimits,
     val adapterInfo: GPUAdapterInfo,
+    val scheduler: GPUCallbackScheduler = defaultGpuCallbackScheduler(),
 ) : IdlObject(deviceHandle, "device") {
     val queue: GPUQueue = GPUQueue(this)
 
@@ -246,7 +267,7 @@ class GPUDevice internal constructor(
     fun createComputePipelineAsync(
         descriptor: GPUComputePipelineDescriptor,
         onDone: (Result<GPUComputePipeline>) -> Unit,
-    ) = idlAsyncResult(onDone) { createComputePipeline(descriptor) }
+    ) = idlAsyncResult(this.scheduler, onDone) { createComputePipeline(descriptor) }
 
     suspend fun createRenderPipelineAsync(descriptor: GPURenderPipelineDescriptor): GPURenderPipeline =
         createRenderPipeline(descriptor)
@@ -254,7 +275,7 @@ class GPUDevice internal constructor(
     fun createRenderPipelineAsync(
         descriptor: GPURenderPipelineDescriptor,
         onDone: (Result<GPURenderPipeline>) -> Unit,
-    ) = idlAsyncResult(onDone) { createRenderPipeline(descriptor) }
+    ) = idlAsyncResult(this.scheduler, onDone) { createRenderPipeline(descriptor) }
 
     fun createCommandEncoder(descriptor: GPUCommandEncoderDescriptor = GPUCommandEncoderDescriptor()): GPUCommandEncoder {
         val ok = idlCall(70) {
@@ -314,8 +335,11 @@ class GPUDevice internal constructor(
 
     suspend fun popErrorScope(): GPUError? = popErrorScopeBlocking()
 
+    /** Synchronous convenience for native callers. */
+    fun popErrorScopeSync(): GPUError? = popErrorScopeBlocking()
+
     fun popErrorScopeAsync(onDone: (Result<GPUError?>) -> Unit) =
-        idlAsyncResult(onDone) { popErrorScopeBlocking() }
+        idlAsyncResult(this.scheduler, onDone) { popErrorScopeBlocking() }
 
     var onuncapturederror: ((GPUError) -> Unit)? = null
 
@@ -391,7 +415,7 @@ class GPUDevice internal constructor(
     suspend fun lost(): GPUDeviceLostInfo? = lostBlocking()
 
     fun lostAsync(onDone: (Result<GPUDeviceLostInfo?>) -> Unit) =
-        idlAsyncResult(onDone) { lostBlocking() }
+        idlAsyncResult(this.scheduler, onDone) { lostBlocking() }
 }
 
 class GPUBuffer internal constructor(
@@ -423,8 +447,11 @@ class GPUBuffer internal constructor(
 
     suspend fun mapAsync(mode: Int, offset: Long = 0, size: Long? = null): ByteArray = mapBlocking(mode, offset, size)
 
+    /** Synchronous convenience for native callers. */
+    fun mapSync(mode: Int, offset: Long = 0, size: Long? = null): ByteArray = mapBlocking(mode, offset, size)
+
     fun mapAsyncAsync(mode: Int, offset: Long = 0, size: Long? = null, onDone: (Result<ByteArray>) -> Unit) =
-        idlAsyncResult(onDone) { mapBlocking(mode, offset, size) }
+        idlAsyncResult(device.scheduler, onDone) { mapBlocking(mode, offset, size) }
 
     fun getMappedRange(offset: Long = 0, size: Long? = null): ByteArray {
         val all = mappedBytes ?: throw IdlException("getMappedRange: buffer is not mapped")
@@ -510,7 +537,7 @@ class GPUShaderModule internal constructor(
     }
     suspend fun getCompilationInfo(): GPUCompilationInfo = compilationInfoBlocking()
     fun getCompilationInfoAsync(onDone: (Result<GPUCompilationInfo>) -> Unit) =
-        idlAsyncResult(onDone) { compilationInfoBlocking() }
+        idlAsyncResult(device.scheduler, onDone) { compilationInfoBlocking() }
 }
 
 data class GPUCompilationMessage(
@@ -608,7 +635,7 @@ open class GPUQueue internal constructor(internal val device: GPUDevice) : IdlOb
     }
     suspend fun onSubmittedWorkDone() = onSubmittedWorkDoneBlocking()
     fun onSubmittedWorkDoneAsync(onDone: (Result<Unit>) -> Unit) =
-        idlAsyncResult(onDone) { onSubmittedWorkDoneBlocking() }
+        idlAsyncResult(device.scheduler, onDone) { onSubmittedWorkDoneBlocking() }
 
     fun writeBuffer(buffer: GPUBuffer, bufferOffset: Long, data: ByteArray, dataOffset: Long = 0, size: Long? = null) {
         idlCall(60) {

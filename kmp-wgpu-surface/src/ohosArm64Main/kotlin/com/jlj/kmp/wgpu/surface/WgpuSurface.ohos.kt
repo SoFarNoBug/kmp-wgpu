@@ -7,6 +7,9 @@ import com.jlj.kmp.wgpu.SurfaceDevice
 import com.jlj.kmp.wgpu.WgpuRuntime
 import com.jlj.kmp.wgpu.featureBits
 import com.jlj.kmp.wgpu.ohosPlatform
+import com.jlj.kmp.wgpu.idl.GPU
+import com.jlj.kmp.wgpu.idl.GPUCanvasContext
+import com.jlj.kmp.wgpu.idl.createCanvasContext
 import kotlinx.cinterop.COpaquePointer
 
 /**
@@ -34,6 +37,10 @@ object OhosSurfaces {
             initialConfig = SurfaceConfiguration(width.coerceAtLeast(1), height.coerceAtLeast(1)),
         )
     }
+
+    /** 0.9: bind an OHNativeWindow as a [GPUCanvasContext] for the IDL runtime. */
+    fun createCanvasContext(nativeWindow: COpaquePointer?, width: Int, height: Int): GPUCanvasContext =
+        GPU.createCanvasContext(nativeWindow, width, height)
 
     fun lastCreateError(): String = ohosPlatform().lastCreateError()
 }

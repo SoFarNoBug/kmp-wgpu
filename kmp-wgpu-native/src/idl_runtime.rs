@@ -466,11 +466,13 @@ fn write_limits(w: &mut Writer, limits: &wgpu::Limits) {
 }
 
 fn write_info(w: &mut Writer, info: &wgpu::AdapterInfo, backend: &str) {
-    w.begin_dict(7);
+    w.begin_dict(9);
     w.kv_str("vendor", &info.vendor.to_string());
     w.kv_str("architecture", &info.driver);
     w.kv_str("device", &info.device.to_string());
     w.kv_str("description", &info.driver_info);
+    w.kv_u64("subgroupMinSize", info.subgroup_min_size as u64);
+    w.kv_u64("subgroupMaxSize", info.subgroup_max_size as u64);
     w.kv_str("backend", backend);
     w.key("isFallbackAdapter");
     w.bool(info.device_type == wgpu::DeviceType::Cpu);

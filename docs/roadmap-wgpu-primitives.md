@@ -60,7 +60,8 @@
 | **0.6** | **P5 查询** | `availableFeatures` / `limits`；超限诚实失败 | 随 **0.6.1** |
 | **0.6.1** | **P5 扩展** | 按表开启 `requiredFeatures`；缺则 create 失败 | **渠道包**（ADR 0008） |
 | **0.7** | **Engine substrate** | depth；Instance + instanced draw；无糖多 draw；IDL 账本骨架 | tip 已实现（ADR 0009）；渠道待发 |
-| **0.8** | **Engine-HDR** | RGBA16F / DEPTH32 / RG11B10；T→T；cube/array；mip blit；Query；`surfaceBackendId` | **当前 tip**（ADR 0010 · Wave A） |
+| **0.8** | **Engine-HDR** | RGBA16F / DEPTH32 / RG11B10；T→T；cube/array；mip blit；Query；`surfaceBackendId` | 已完成（ADR 0010 · Wave A）；旧 API 暂留兼容 |
+| **0.9** | **WebGPU 1.0 IDL 对齐** | 固定 IDL 快照 + 生成器；`com.jlj.kmp.wgpu.idl` 全量对象/管线/Pass/Query/错误模型；原生 `GPUCanvasContext`；回调调度器；ABI 4 | **当前分支**（ADR 0011）；旧 API 硬破清理 / scene-3d 迁移 / H5 IDL 运行时待收尾 |
 
 ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道；**0.7 起**新引擎主路径推荐 `kmp-scene-3d`，糖保留兼容。
 
@@ -78,6 +79,7 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 | 0.6.1 | 按表开启 `requiredFeatures`；糖不透传；删无参 create | [0008](adr/0008-p5-required-features-enable.md) |
 | 0.7 | Engine substrate：depth；Instance；IDL 账本骨架 | [0009](adr/0009-engine-substrate-0.7.md) |
 | 0.8 | Engine-HDR：HDR 格式；T→T；cube/array；mip blit | [0010](adr/0010-engine-hdr-0.8.md) |
+| 0.9 | WebGPU 1.0 IDL 全量对齐：IDL 生成 + 统一 GPUDevice + Canvas + 全量 Feature/Limits | [0011](adr/0011-webgpu-idl-alignment-0.9.md) |
 
 ## 5. 每期统一门禁（四端同一水位）
 
@@ -119,6 +121,14 @@ ModelPass（网格 + 贴图/MR）随 **0.6.1** 写入发行说明与四端渠道
 - [x] 0.8 · Engine-HDR Wave 0 + Wave A 接线（ADR 0010）— **当前 tip**
 - [x] 0.8 · Android Present 分后端：先 Vulkan 再 GL；`SurfaceDevice.backendId`
 - [ ] 0.8 · 渠道包（Maven / tag / npm / ohpm / Pod）
+- [x] 0.9 · IDL 快照 + 生成器 + 覆盖账本（ADR 0011）
+- [x] 0.9 · Rust TLV 运行时（全量对象/管线/Pass/Query/错误模型/Bundle/Canvas）+ 宿主测试
+- [x] 0.9 · Kotlin `com.jlj.kmp.wgpu.idl` 公开面 + 四端桥（H5 诚实报错）+ 回调调度器 + 样例
+- [x] 0.9 · 原生 Canvas 接线（Android/iOS/Ohos）
+- [ ] 0.9 · 旧 0.8 API 硬破清理与 `kmp-wgpu-surface` 重划
+- [ ] 0.9 · `kmp-scene-3d` 迁移
+- [ ] 0.9 · H5 IDL wasm 运行时
+- [ ] 0.9 · 四端真机/浏览器门禁留档、渠道包（验收后另行确认）
 
 ---
 

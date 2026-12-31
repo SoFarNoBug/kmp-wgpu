@@ -6,7 +6,8 @@
 
 你可以用它：
 
-- **细 API（主路径）**：按 WebGPU 心智自拼 Device / Buffer / Compute / 离屏 Render / 纹理 / 细 Present / caps / `requiredFeatures`（**0.6.1**）
+- **0.9 WebGPU 1.0 IDL 公开面（分支 `feat/wgpu-0.9-webgpu-idl`）**：`com.jlj.kmp.wgpu.idl` 包 —— 以 `docs/idl/webgpu.idl` 固定快照生成的枚举/字典 + 手写 `GPU` / `GPUAdapter` / `GPUDevice` / `GPUBuffer` / `GPUTexture` / 管线 / `GPUCommandEncoder` / `GPUCanvasContext` / 错误作用域 / Query 等，统一 `GPUDevice`，显式 `GPUCanvasContext.present()`；Android/iOS/鸿蒙原生就绪，H5 当前诚实报错
+- **0.8 细 API（兼容保留）**：按 WebGPU 心智自拼 Device / Buffer / Compute / 离屏 Render / 纹理 / 细 Present / caps / `requiredFeatures`
 - **粗块糖**：无窗口 `ComputeReadback`；全屏片元 `FullscreenPass`；网格 `ModelPass`（与 Fullscreen **分表**）
 
 任意 KMP 工程或原生壳都能接；特效内容、业务算法由你自己写。库不内置特效目录；**不**在本库解析 glTF / PNG。
@@ -53,10 +54,11 @@ kmp_wgpu_native（Rust + wgpu 30）
 | `availableFeatures` / `limits`（超限诚实失败） | **已有** | 0.6 · ADR 0007 |
 | 按表开启 `requiredFeatures` | **已有** | 0.6.1 · ADR 0008；糖不透传 |
 | depth + Instance（引擎地板） | **已有（tip）** | 0.7 · ADR 0009；含于 tip |
-| **Engine-HDR（中间缓冲 / cube / Query）** | **tip 0.8** | ADR 0010；ops **v6** · ABI 3 加法；见 guide |
+| **Engine-HDR（中间缓冲 / cube / Query）** | **0.8** | ADR 0010；ops v6 · ABI 3 加法；旧 API 保留兼容 |
+| **WebGPU 1.0 IDL 全量对齐** | **开发中（0.9 分支）** | ADR 0011；ABI **4**；`com.jlj.kmp.wgpu.idl` 全量公开面 + 原生画布；账本 [idl-coverage.md](docs/idl-coverage.md) |
 | 全屏片元 / 网格 Present / 无窗口回读糖 | **已有** | FullscreenPass · ModelPass · ComputeReadback |
 | 上层 3D 引擎 | **另仓** | [`kmp-scene-3d`](../kmp-scene-3d) |
-| `optionalFeatures` / 真 Adapter / IDL~95% | **规划中** | 另波；账本 [idl-coverage.md](docs/idl-coverage.md) |
+| `optionalFeatures` / 真 Adapter / IDL~95% | **0.9 分支已落地** | 见上；H5 IDL 运行时与旧 API 硬破清理仍待收尾 |
 | 系统毛玻璃 / 内置特效目录 / 库内 glTF·PNG | **非目标** | 业务自写 WGSL；解析留给上层 |
 | 完整游戏 / CAD 引擎 | **非目标** | 本库是原语层，不是引擎 |
 

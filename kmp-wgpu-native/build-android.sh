@@ -25,5 +25,7 @@ mkdir -p "$JNI_LIBS_ROOT"
 cargo ndk -t arm64-v8a -o "$JNI_LIBS_ROOT" build --release
 SO="$JNI_LIBS_ROOT/arm64-v8a/libkmp_wgpu_native.so"
 test -f "$SO"
+mkdir -p "$ROOT/../kmp-wgpu/src/androidMain/jniLibs/arm64-v8a"
+cp "$SO" "$ROOT/../kmp-wgpu/src/androidMain/jniLibs/arm64-v8a/libkmp_wgpu_native.so"
 echo "ok: $SO ($(wc -c < "$SO") bytes)"
 echo "note: JNI class = com.jlj.kmp.wgpu.AndroidWgpuPlatform (kmp-wgpu v1)"

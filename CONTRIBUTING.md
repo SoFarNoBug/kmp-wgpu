@@ -14,14 +14,18 @@
 | `sample/` | 独立冒烟说明 |
 | `docs/guide.md` | 接入手册 |
 | `docs/roadmap-wgpu-primitives.md` | 原语 Roadmap SoT |
-| `docs/device-check-list-0.8.md` | tip 0.8 四端门禁 |
+| `docs/device-check-list-0.8.md` | 0.8 四端门禁 |
+| `docs/device-check-list-0.9.md` | 0.9 分支四端门禁 |
+| `tools/idlgen/` | IDL 快照 → Kotlin 生成类型 + 覆盖账本（零依赖 Node） |
 | `docs/idl-coverage.md` | WebGPU IDL 覆盖账本 |
 | `docs/adr/` | 切片 ADR |
 | `CONTEXT.md` | 领域术语 |
 
 本仓是跨端 **wgpu 原语层**。不要把上层业务 Session / glTF 解析 / 特效目录塞回本仓。
 
-**当前 tip：0.8**（Engine-HDR · ops v6 · ADR 0010）。公开发渠道仍为 **0.6.1** / ABI 2，直至 0.8 发车。
+**当前分支：`feat/wgpu-0.9-webgpu-idl`**（WebGPU 1.0 IDL 对齐 · ABI 4 · ADR 0011）。0.9 新公开面在 `com.jlj.kmp.wgpu.idl`；旧 0.8 API 暂保留兼容（硬破清理与 `kmp-scene-3d` 迁移待收尾）。公开发渠道仍为 **0.6.1** / ABI 2。
+
+改 IDL 或生成器后重跑：`/opt/homebrew/bin/node tools/idlgen/index.mjs`（生成 `IdlGenerated.kt` + `docs/idl-coverage.md`；账本缺项非零退出）。
 
 ## 本地构建 Native
 

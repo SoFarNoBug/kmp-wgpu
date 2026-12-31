@@ -53,3 +53,9 @@ fun GPU.createCanvasContext(
     }
     return GPUCanvasContext(handle, w, h)
 }
+
+private object OhosInlineScheduler : GPUCallbackScheduler {
+    override fun post(block: () -> Unit) = block()
+}
+
+actual fun defaultGpuCallbackScheduler(): GPUCallbackScheduler = OhosInlineScheduler

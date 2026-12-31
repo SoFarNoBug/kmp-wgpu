@@ -1,5 +1,7 @@
 package com.jlj.kmp.wgpu.idl
 
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import com.jlj.kmp.wgpu.AndroidWgpuPlatform
 
@@ -37,3 +39,12 @@ fun GPU.createCanvasContext(
     }
     return GPUCanvasContext(handle, w, h)
 }
+
+private object AndroidMainScheduler : GPUCallbackScheduler {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    override fun post(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
+}
+
+actual fun defaultGpuCallbackScheduler(): GPUCallbackScheduler = AndroidMainScheduler

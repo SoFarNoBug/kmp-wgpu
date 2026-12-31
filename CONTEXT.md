@@ -2,13 +2,25 @@
 
 跨端 **wgpu 原语库**（Kotlin 脸 + Rust/`wgpu`）：业务按 WebGPU 心智自由组合 GPU 工作；粗块仅为糖。与 Holm / Kuikly 无关。上层 3D 引擎另仓 `kmp-scene-3d`（不进本库）。
 
-**当前 tip 水位：** 细 API **0.8** Engine-HDR（RGBA16F / T→T / cube·array / Query；ops **v6**；Native **ABI 3** 加法；ADR **0010**）。**0.7** Engine substrate（depth + Instance；ADR 0009）已含于 tip。公开发渠道仍可能停在 **0.6.1**，直至 0.8 渠道包发车。粗块含 ComputeReadback / FullscreenPass / ModelPass。渠道见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md) / [idl-coverage](docs/idl-coverage.md)。
+**当前分支水位（`feat/wgpu-0.9-webgpu-idl`）：** WebGPU 1.0 IDL 全量对齐（ADR **0011**；Native **ABI 4**）。新公开面在 `com.jlj.kmp.wgpu.idl` 包：`docs/idl/webgpu.idl` 固定快照 → `tools/idlgen` 生成的枚举/字典 + 手写 `GPU` / `GPUAdapter` / `GPUDevice` / 资源 / 管线 / Pass / `GPUCanvasContext`（原生画布：Android Surface / iOS CAMetalLayer / Ohos OHNativeWindow；H5 诚实报错）。**旧 0.8 细 API 暂保留兼容**（未硬破清理，`kmp-scene-3d` 未迁移），公开渠道仍停在 **0.6.1**。粗块含 ComputeReadback / FullscreenPass / ModelPass。渠道见 [CHANGELOG](CHANGELOG.md) / [Roadmap](docs/roadmap-wgpu-primitives.md) / [idl-coverage](docs/idl-coverage.md)。
 
 ## Language
 
-**Device**:
+**GPUDevice**（0.9 新面）:
+WebGPU 1.0 IDL 单一设备：创建 Buffer/Texture/Pipeline/BindGroup/QuerySet、错误作用域、丢失/未捕获错误事件；可作为 `GPUCanvasContext.configure` 的 `device`。与画布上屏共用。`com.jlj.kmp.wgpu.idl.GPUDevice`。
+_Avoid_: 与 0.8 旧 `Device` / `SurfaceDevice` 混称；把新 IDL 设备叫 SurfaceDevice
+
+**Device**（0.8 旧面，暂留兼容）:
 细 API 的无窗口 GPU 设备：资源创建归属（Buffer / Texture / Pipeline / Sampler 等）。与 Present Session 分表。
 _Avoid_: HeadlessDevice, Surface Session 壳叫 Device
+
+**GPUCanvasContext**（0.9 新面）:
+WebGPU 画布上下文：`configure(GPUCanvasConfiguration)` / `unconfigure` / `getConfiguration` / `getCurrentTexture` / 扩展 `present()`。由平台入口 `GPU.createCanvasContext(原生 surface)`（surface 模块包装为 `*Surfaces.createCanvasContext`）创建；Android/iOS/鸿蒙可用，H5 诚实报错。
+_Avoid_: 把 0.8 的 `GpuSurface` / `SurfaceDevice` 当新画布上下文
+
+**IdlNativeBridge** / **TLV ops**（0.9 新面）:
+Kotlin 与 Rust 之间的通用 TLV 调度桥（`kmp_wgpu_idl_call` / JNI `nativeIdlCall`）；ops 号见 `idl_runtime.rs`（1 requestAdapter、10+ buffer、30+ pipeline、70+ encoder、100+ render pass、200+ canvas）。旧 0.8 ops v6 包暂与并存。
+_Avoid_: 把旧 ops v6 编号与新 TLV ops 号混读
 
 **Queue**:
 隶属于细 API `Device` 的提交队列：`submit`、以及 host 写入 `writeBuffer` / `writeTexture`（近 WebGPU `GPUQueue`）。

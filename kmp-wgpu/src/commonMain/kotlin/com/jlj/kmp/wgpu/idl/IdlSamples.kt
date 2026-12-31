@@ -14,8 +14,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 """
 
     fun runSync(): Result<FloatArray> = runCatching {
-        val adapter = GPU.requestAdapterBlockingForSample()
-        val device = adapter.requestDeviceBlockingForSample()
+        val adapter = GPU.requestAdapterSync()
+        val device = adapter.requestDeviceSync()
         val input = device.createBuffer(
             GPUBufferDescriptor(size = 16, usage = GPUBufferUsage.STORAGE or GPUBufferUsage.COPY_DST),
         )
@@ -86,55 +86,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    private fun outputBytes(device: GPUDevice, readback: GPUBuffer): ByteArray {
-        // Test/sample helper: use synchronous bridge call path via Kotlin suspend-free wrapper.
-        val ok = idlCall(12) {
-            beginDict(4)
-            field("device"); handleValue(device.handle)
-            field("buffer"); handleValue(readback.handle)
-            field("mode"); i64Value(GPUMapMode.READ.toLong())
-            field("offset"); i64Value(0)
-        }
-        return ok.bytes("bytes") ?: ByteArray(0)
-    }
+    private fun outputBytes(device: GPUDevice, readback: GPUBuffer): ByteArray =
+        readback.mapSync(GPUMapMode.READ)
 
     fun runAsync(onDone: (Result<FloatArray>) -> Unit) {
         onDone(runSync())
     }
 
-}
-
-private fun GPU.requestAdapterBlockingForSample(): GPUAdapter {
-    val ok = idlCall(1) { writeGPURequestAdapterOptions(GPURequestAdapterOptions()) }
-    val h = ok.handle("adapter")!!
-    val feats = FeatureSet((ok.list("features") ?: emptyList()).mapNotNull { (it as? IdlVal.StrV)?.v }.toSet())
-    val info = ok.field("info")
-    return GPUAdapter(
-        h, feats, parseLimits(ok.field("limits")),
-        GPUAdapterInfo(
-            info?.str("vendor") ?: "", info?.str("architecture") ?: "", info?.str("device") ?: "",
-            info?.str("description") ?: "", info?.str("backend") ?: "",
-            info?.bool("isFallbackAdapter") ?: false, info?.str("backendId") ?: "",
-        ),
-    )
-}
-
-private fun GPUAdapter.requestDeviceBlockingForSample(): GPUDevice {
-    val ok = idlCall(2) {
-        beginDict(2)
-        field("adapter"); handleValue(adapterHandle)
-        field("requiredFeatures"); beginList(0)
-    }
-    val h = ok.handle("device")!!
-    val caps = ok.field("caps")
-    val feats = FeatureSet((caps?.list("features") ?: emptyList()).mapNotNull { (it as? IdlVal.StrV)?.v }.toSet())
-    val info = caps?.field("info")
-    return GPUDevice(
-        h, feats, parseLimits(caps?.field("limits")),
-        GPUAdapterInfo(
-            info?.str("vendor") ?: "", info?.str("architecture") ?: "", info?.str("device") ?: "",
-            info?.str("description") ?: "", info?.str("backend") ?: "",
-            info?.bool("isFallbackAdapter") ?: false, info?.str("backendId") ?: "",
-        ),
-    )
 }

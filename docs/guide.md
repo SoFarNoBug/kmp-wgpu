@@ -242,6 +242,27 @@ staging.mapRead() // H5：mapReadAsync
 
 ---
 
+## API · 0.9 WebGPU 1.0 IDL（分支 `feat/wgpu-0.9-webgpu-idl`）
+
+- 新包：`com.jlj.kmp.wgpu.idl`（生成类型 `IdlGenerated.kt` + 手写 `IdlObjects.kt`）。公开面按 [docs/idl/webgpu.idl](idl/webgpu.idl)（W3C CRD 2026-11-16）全量提供，覆盖率见 [idl-coverage.md](idl-coverage.md)。
+- Feature：`FeatureSet` 同时支持枚举 `Feature` 与标准字符串查询；`GPUSupportedLimits` 36 字段；`GPUAdapterInfo` 含 subgroup 范围。
+- 异步：每个 Promise 方法提供 `suspend` + `*Async(onDone)` 双轨，native 侧另有 `*Sync` 便捷面；回调默认投递各端主线程（`GPUCallbackScheduler`），`GPUAdapter.requestDevice(descriptor, scheduler)` 可覆盖。
+- 画布：`GPUCanvasContext.configure / unconfigure / getConfiguration / getCurrentTexture` + 显式 `present()`；平台入口 `GPU.createCanvasContext(...)`（Android `Surface` / iOS `CAMetalLayer*` / Ohos `OHNativeWindow*`），`kmp-wgpu-surface` 的 `AndroidSurfaces/IosSurfaces/OhosSurfaces.createCanvasContext` 已转发。H5 当前诚实报错。
+- 诚实失败：`importExternalTexture`（宿主外部映像源）、`copyExternalImageToTexture`、RenderBundle 内 debug/immediates（wgpu 30 限制）按标准语义报错。
+- 样例：`Com.jlj.kmp.wgpu.idl.IdlComputeSample`、`IdlFeatureSamples`（caps、render clear、triangle pipeline、render bundle、error scope、external texture 失败路径、canvas 清屏 present）。
+
+```kotlin
+import com.jlj.kmp.wgpu.idl.*
+
+val adapter = GPU.requestAdapterSync()
+val device = adapter.requestDeviceSync()
+val scene = IdlFeatureSamples.renderClearReadback() // Result<IntArray>
+```
+
+- 门禁 → [device-check-list-0.9.md](device-check-list-0.9.md)。
+
+---
+
 ## API · 细 API 纹理采样（P3）与 B→T（0.4）
 
 离屏采样（ADR 0004）。**tip Encoder ops 当前 version=6 唯一**（0.8；含 `copyBufferToTexture` / `copyTextureToTexture`）。`generateMipmap` 见上节（半尺寸 blit）。

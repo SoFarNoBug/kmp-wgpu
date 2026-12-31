@@ -136,13 +136,27 @@ internal object IdlEventPump {
     }
 }
 
-/** Helper to run an async method synchronously into a Result callback. */
-internal inline fun <T> idlAsyncResult(onDone: (Result<T>) -> Unit, block: () -> T) {
-    try {
-        onDone(Result.success(block()))
+/** Scheduler used to deliver `*Async(onDone)` callbacks (ADR 0011: default main thread). */
+interface GPUCallbackScheduler {
+    fun post(block: () -> Unit)
+}
+
+/** Platform default scheduler: dispatches onto the UI thread / event loop. */
+expect fun defaultGpuCallbackScheduler(): GPUCallbackScheduler
+
+/** Helper to run an async method into a Result callback, delivered via [scheduler]. */
+internal inline fun <T> idlAsyncResult(
+    scheduler: GPUCallbackScheduler? = null,
+    crossinline onDone: (Result<T>) -> Unit,
+    block: () -> T,
+) {
+    val result = try {
+        Result.success(block())
     } catch (t: Throwable) {
-        onDone(Result.failure(t))
+        Result.failure(t)
     }
+    val target = scheduler ?: defaultGpuCallbackScheduler()
+    target.post { onDone(result) }
 }
 
 /** Feature set with typed enum constants and standard string-name queries (ADR 0011). */
@@ -202,7 +216,9 @@ class GPUAdapterInfo internal constructor(
     val architecture: String,
     val device: String,
     val description: String,
-    val backend: String,
-    val isFallbackAdapter: Boolean,
-    val backendId: String,
+    val subgroupMinSize: Int = 0,
+    val subgroupMaxSize: Int = 0,
+    val backend: String = "",
+    val isFallbackAdapter: Boolean = false,
+    val backendId: String = "",
 )
